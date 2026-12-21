@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PasteArc — Offline-First Clipboard Studio for macOS</title>
+  <meta name="description" content="Native Apple Silicon clipboard manager with Revolver cursor paste, 120Hz Shake Wheel transforms, Pin to Air, Finder Cut, and zero-telemetry local SQLite FTS5." />
+  <link rel="icon" type="image/png" href="assets/app-icon.png" />
+  <style>
+    :root {
+      --bg: #07090f;
+      --bg-elev: rgba(255, 255, 255, 0.045);
+      --bg-elev-hover: rgba(255, 255, 255, 0.075);
+      --border: rgba(255, 255, 255, 0.10);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --text: #f4f6fb;
+      --muted: #98a2b8;
+      --subtle: #667085;
+      --accent: #4c8dff;
+      --accent-soft: rgba(76, 141, 255, 0.16);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.15);
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --max-w: 1080px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+      background:
+        radial-gradient(900px 520px at 50% -80px, rgba(76, 141, 255, 0.18), transparent 65%),
+        radial-gradient(700px 420px at 85% 24%, rgba(52, 211, 153, 0.08), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      background: rgba(7, 9, 15, 0.72);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 650;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 26px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .nav-links a:hover { color: var(--text); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .btn:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #5c98ff 0%, #3b7ef6 100%);
+      color: #ffffff;
+      box-shadow: 0 8px 26px rgba(59, 126, 246, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(180deg, #6da4ff 0%, #4989ff 100%);
+      box-shadow: 0 10px 30px rgba(59, 126, 246, 0.44);
+    }
+
+    .btn-glass {
+      background: var(--bg-elev);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .btn-glass:hover {
+      background: var(--bg-elev-hover);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .btn-sm { padding: 7px 14px; font-size: 13px; }
+
+    .hero {
+      padding: 84px 0 56px;
+      text-align: center;
+    }
+
+    .hero-icon {
+      width: 84px;
+      height: 84px;
+      border-radius: 20px;
+      margin: 0 auto 24px;
+      display: block;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+
+    h1 {
+      font-size: clamp(36px, 5.6vw, 60px);
+      line-height: 1.07;
+      letter-spacing: -0.035em;
+      font-weight: 700;
+      max-width: 820px;
+      margin: 0 auto 18px;
+      background: linear-gradient(180deg, #ffffff 30%, #b8c4dc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      font-size: clamp(16px, 2vw, 19px);
+      color: var(--muted);
+      max-width: 620px;
+      margin: 0 auto 32px;
+      font-weight: 400;
+    }
+
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .trust-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 18px;
+      font-size: 12.5px;
+      color: var(--subtle);
+      margin-top: 12px;
+    }
+
+    .stage-wrap {
+      margin: 40px auto 0;
+      max-width: 920px;
+      border-radius: 24px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.025) 100%);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      text-align: left;
+    }
+
+    .stage-tabs {
+      display: flex;
+      gap: 6px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
+      overflow-x: auto;
+    }
+
+    .stage-tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 550;
+      padding: 7px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+
+    .stage-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+    .stage-tab.active {
+      color: var(--text);
+      background: var(--accent-soft);
+      border-color: rgba(76, 141, 255, 0.42);
+    }
+
+    .stage-body {
+      padding: 28px;
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 24px;
+      align-items: center;
+      min-height: 250px;
+    }
+
+    .stage-meta h3 {
+      font-size: 22px;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+
+    .stage-meta p {
+      font-size: 14.5px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .kbd-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .kbd {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11.5px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-strong);
+      color: #d6deee;
+    }
+
+    .stage-card-visual {
+      background: rgba(8, 12, 20, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 12px;
+      color: #c9d4ea;
+      line-height: 1.65;
+    }
+
+    .stage-card-visual .tag {
+      display: inline-block;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 10.5px;
+      font-weight: 650;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      color: var(--green);
+      margin-bottom: 10px;
+    }
+
+    section { padding: 72px 0; }
+
+    .section-head {
+      text-align: center;
+      max-width: 640px;
+      margin: 0 auto 44px;
+    }
+
+    .section-head h2 {
+      font-size: clamp(26px, 3.6vw, 38px);
+      letter-spacing: -0.03em;
+      margin-bottom: 12px;
+    }
+
+    .section-head p {
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+    }
+
+    .card:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-elev-hover);
+      transform: translateY(-2px);
+    }
+
+    .card-span-2 { grid-column: span 2; }
+
+    .card-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .card h3 {
+      font-size: 18px;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .card p {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-top: 28px;
+    }
+
+    .metric {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      text-align: center;
+    }
+
+    .metric strong {
+      display: block;
+      font-size: 26px;
+      letter-spacing: -0.03em;
+      margin-bottom: 4px;
+    }
+
+    .metric span {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+      max-width: 820px;
+      margin: 0 auto;
+    }
+
+    .price-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .price-card.featured {
+      background: linear-gradient(180deg, rgba(76, 141, 255, 0.12) 0%, rgba(255, 255, 255, 0.035) 100%);
+      border-color: rgba(76, 141, 255, 0.45);
+      box-shadow: 0 20px 60px rgba(59, 126, 246, 0.14);
+    }
+
+    .price-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 650;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      color: var(--green);
+      width: fit-content;
+      margin-bottom: 14px;
+    }
+
+    .price-amount {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin: 12px 0 8px;
+    }
+
+    .price-amount .now {
+      font-size: 40px;
+      font-weight: 750;
+      letter-spacing: -0.04em;
+    }
+
+    .price-amount .was {
+      font-size: 18px;
+      color: var(--subtle);
+      text-decoration: line-through;
+    }
+
+    .price-amount .term {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .price-list {
+      list-style: none;
+      margin: 20px 0 26px;
+      display: grid;
+      gap: 10px;
+      font-size: 14px;
+      color: #d7dfef;
+    }
+
+    .price-list li::before {
+      content: "✓";
+      color: var(--green);
+      font-weight: 700;
+      margin-right: 9px;
+    }
+
+    .faq-list {
+      max-width: 760px;
+      margin: 0 auto;
+      display: grid;
+      gap: 12px;
+    }
+
+    details {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+    }
+
+    summary {
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    summary::after {
+      content: "+";
+      color: var(--muted);
+      font-size: 18px;
+      font-weight: 400;
+    }
+
+    details[open] summary::after { content: "−"; }
+
+    details p {
+      margin-top: 12px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 48px;
+      font-size: 13px;
+      color: var(--subtle);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 20px;
+    }
+
+    .footer-links a:hover { color: var(--text); }
+
+    @media (max-width: 820px) {
+      .bento, .pricing-grid, .stage-body { grid-template-columns: 1fr; }
+      .card-span-2 { grid-column: span 1; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <img src="assets/app-icon.png" alt="PasteArc icon" />
+        <span>PasteArc</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+      </div>
+      <a class="btn btn-primary btn-sm" href="#pricing">Download Trial</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="container">
+      <img class="hero-icon" src="assets/app-icon.png" alt="PasteArc for macOS" />
+      <div class="pill">
+        <span class="pill-dot"></span>
+        <span>Built natively in Swift 6 for Apple Silicon · macOS 14+</span>
+      </div>
+      <h1>Your Mac's clipboard, built for flow and zero noise.</h1>
+      <p class="hero-sub">
+        Summon recent clips right at your cursor, transform anything with a 120Hz Shake Wheel, pin references above every window, and keep 100% of your history offline on your Mac.
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="#pricing" id="hero-download-btn">Download 14-Day Free Trial</a>
+        <a class="btn btn-glass" href="#pricing">Buy Lifetime — $14.99</a>
+      </div>
+      <div class="trust-strip">
+        <span>100% Offline SQLite + FTS5</span>
+        <span>·</span>
+        <span>Zero Accounts or Cloud Sync</span>
+        <span>·</span>
+        <span>Ed25519 Local License</span>
+        <span>·</span>
+        <span>No Subscription</span>
+      </div>
+
+      <div class="stage-wrap" aria-label="Interactive feature preview">
+        <div class="stage-tabs" role="tablist">
+          <button class="stage-tab active" data-tab="revolver" role="tab" aria-selected="true">Revolver &amp; Inline Hook</button>
+          <button class="stage-tab" data-tab="wheel" role="tab" aria-selected="false">120Hz Shake Wheel</button>
+          <button class="stage-tab" data-tab="air" role="tab" aria-selected="false">Pin to Air</button>
+          <button class="stage-tab" data-tab="finder" role="tab" aria-selected="false">Finder Cut</button>
+          <button class="stage-tab" data-tab="citations" role="tab" aria-selected="false">Academic Citations</button>
+        </div>
+        <div class="stage-body" id="stage-body"></div>
+      </div>
+    </div>
+  </header>
+
+  <section id="features">
+    <div class="container">
+      <div class="section-head">
+        <h2>Everything you expect, plus the parts macOS forgot.</h2>
+        <p>Designed to stay invisible until the exact millisecond you need a clip, transform, or sequence.</p>
+      </div>
+      <div class="bento">
+        <div class="card card-span-2">
+          <span class="card-badge">Cursor-First Workflow</span>
+          <h3>Revolver HUD &amp; Smart Inline Hook</h3>
+          <p>Scroll through recent clips right beside your text caret in Notes, Xcode, Slack, or your browser. Press Enter to paste formatted or Shift+Enter for clean plain text—without ever breaking focus.</p>
+        </div>
+        <div class="card">
+          <span class="card-badge">120Hz ProMotion</span>
+          <h3>Dual-Axis Shake Wheel</h3>
+          <p>Drag any clip or file and flick to run instant offline transforms: OCR text extraction, SHA-256 checksums, JSON formatting, shell-escaped paths, or image conversion.</p>
+        </div>
+        <div class="card">
+          <span class="card-badge">Floating Reference</span>
+          <h3>Pin to Air</h3>
+          <p>Float screenshots, snippets, or hex codes above every workspace with Ghost Mode pass-through and Option-Peek opacity control.</p>
+        </div>
+        <div class="card">
+          <span class="card-badge">Native Finder</span>
+          <h3>Finder Cut (⌘X → ⌘V)</h3>
+          <p>Move files in Finder with standard ⌘X and ⌘V, complete with a subtle HUD and automatic disarming if you copy something else.</p>
+        </div>
+        <div class="card">
+          <span class="card-badge">Multi-Paste</span>
+          <h3>Paste Sequence &amp; Smart Merge</h3>
+          <p>Queue multiple items and paste them sequentially with ⌘V, or merge selected text clips and OCR screenshots in one stroke.</p>
+        </div>
+        <div class="card card-span-2">
+          <span class="card-badge">Research &amp; Writing</span>
+          <h3>Zero-False-Positive Citation Engine &amp; Content Lens</h3>
+          <p>Copy a DOI or reference and format it offline in APA, Vancouver, BibTeX, RIS, or CSL-JSON. Inspect colors, dates, JSON trees, and URLs directly inside the stage.</p>
+        </div>
+        <div class="card">
+          <span class="card-badge">Bilingual &amp; Fast</span>
+          <h3>Multilingual Fuzzy Search</h3>
+          <p>Full English and Persian (RTL/LTR) parity with typo-tolerant search across 10,000+ clips in under 3 milliseconds.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="privacy">
+    <div class="container">
+      <div class="section-head">
+        <h2>Private by architecture, not just by promise.</h2>
+        <p>PasteArc makes zero network requests for your clips or license. Passwords and API keys stay in an ephemeral RAM-only vault that vaporizes on expiry or screen lock.</p>
+      </div>
+      <div class="metrics">
+        <div class="metric">
+          <strong>0 bytes</strong>
+          <span>Sent to external servers</span>
+        </div>
+        <div class="metric">
+          <strong>&lt; 3 ms</strong>
+          <span>FTS5 search @ 10,000 clips</span>
+        </div>
+        <div class="metric">
+          <strong>~72 MB</strong>
+          <span>Peak RAM under 10k stress</span>
+        </div>
+        <div class="metric">
+          <strong>Ed25519</strong>
+          <span>Local cryptographic license</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing">
+    <div class="container">
+      <div class="section-head">
+        <h2>Pay once. Own it forever.</h2>
+        <p>Try every single feature free for 14 days. If you decide not to buy, PasteArc switches to a kind Read-Only mode—your history is never locked away.</p>
+      </div>
+      <div class="pricing-grid">
+        <div class="price-card">
+          <div>
+            <div class="price-tag" style="background: var(--accent-soft); color: var(--accent);">No Card Required</div>
+            <h3>14-Day Free Trial</h3>
+            <div class="price-amount">
+              <span class="now">$0</span>
+              <span class="term">for 14 full days</span>
+            </div>
+            <ul class="price-list">
+              <li>Every feature unlocked from minute one</li>
+              <li>No account, no email gate, no watermark</li>
+              <li>Kind Read-Only expiry: search &amp; export stay accessible forever</li>
+              <li>Apple Silicon native DMG (macOS 14+)</li>
+            </ul>
+          </div>
+          <!-- Replace href with your published .dmg path before deploy -->
+          <a class="btn btn-glass" href="downloads/PasteArc-1.0.0-build3-arm64.dmg">Download PasteArc DMG</a>
+        </div>
+
+        <div class="price-card featured">
+          <div>
+            <div class="price-tag">Launch Offer · Save 40%</div>
+            <h3>PasteArc Lifetime</h3>
+            <div class="price-amount">
+              <span class="now">$14.99</span>
+              <span class="was">$24.99</span>
+              <span class="term">one-time</span>
+            </div>
+            <ul class="price-list">
+              <li>Lifetime license for all personal Macs you own</li>
+              <li>Compact offline Ed25519 key (zero phone-home)</li>
+              <li>1-click activation link in your receipt email</li>
+              <li>All PasteArc 1.x updates included forever</li>
+            </ul>
+          </div>
+          <!-- Replace href with your Lemon Squeezy / Paddle / Polar checkout link -->
+          <a class="btn btn-primary" href="#checkout-link">Get Lifetime License — $14.99</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="container">
+      <div class="section-head">
+        <h2>Questions, answered straight.</h2>
+      </div>
+      <div class="faq-list">
+        <details>
+          <summary>What happens when the 14-day trial ends?</summary>
+          <p>PasteArc enters a kind Read-Only mode. New clipboard capture pauses, while all of your saved history, search, pinning, and export remain 100% accessible. Enter a Lifetime key anytime to resume capturing immediately.</p>
+        </details>
+        <details>
+          <summary>Does PasteArc ever phone home to check my license?</summary>
+          <p>Never. Your license key is signed with Ed25519 and verified locally on your Mac using Apple CryptoKit. Once activated, PasteArc works offline indefinitely.</p>
+        </details>
+        <details>
+          <summary>Can I use one license on my MacBook and Mac Studio?</summary>
+          <p>Yes. One Lifetime license covers all personal Macs you own—no seat deactivation dance required.</p>
+        </details>
+        <details>
+          <summary>What Macs are supported?</summary>
+          <p>PasteArc is built natively in Swift 6 for Apple Silicon (M1, M2, M3, M4 and newer) running macOS 14 Sonoma or later.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>© 2026 PasteArc. Independent macOS software.</span>
+      <div class="footer-links">
+        <a href="#privacy">Privacy</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const stageData = {
+      revolver: {
+        title: "Revolver HUD right beside your caret",
+        desc: "Trigger Revolver anywhere you type. Scroll with arrow keys or trackpad, inspect rich previews, and drop text or images directly into the active field.",
+        keys: ["⌥ Space", "↑ / ↓ Browse", "⏎ Paste", "⇧⏎ Plain Text"],
+        tag: "INLINE FLOW",
+        snippet: "caret: Xcode · AppCoordinator.swift:412\n────────────────────────────────────────\n[1] swift Scripts/license_keygen.swift\n[2] DOI: 10.1056/NEJMoa2401\n[3] #4C8DFF · Accent Blue"
+      },
+      wheel: {
+        title: "120Hz Dual-Axis Shake Wheel",
+        desc: "Drag any clip or Finder file and shake once to open a radial transform menu tailored to its content type—text, code, image, or file.",
+        keys: ["Drag + Shake", "OCR Extract", "SHA-256", "Shell Escape"],
+        tag: "51 OFFLINE TRANSFORMS",
+        snippet: "source: report-final.pdf (2.4 MB)\n────────────────────────────────────────\n• Copy SHA-256 Digest\n• Copy Shell-Escaped Path\n• Extract Folder Tree\n• Pin Preview to Air"
+      },
+      air: {
+        title: "Pin to Air with Ghost Mode",
+        desc: "Float screenshots, color swatches, or code snippets above every window. Toggle Ghost Mode to click right through them, or hold Option to peek.",
+        keys: ["Pin to Air", "Ghost Pass-Through", "⌥ Peek"],
+        tag: "FLOATING REFERENCE",
+        snippet: "AirClip #1 · 88% opacity · Always on Top\n────────────────────────────────────────\nAPI_HOST = localhost:8080/v2\nKEY_ID   = PA-9A8A54D4"
+      },
+      finder: {
+        title: "Native Finder Cut (⌘X → ⌘V)",
+        desc: "Finally move files in macOS Finder with ⌘X and ⌘V. A minimal HUD confirms the pending move and automatically disarms if your clipboard changes.",
+        keys: ["⌘X Cut in Finder", "⌘V Move Here", "⎋ Cancel"],
+        tag: "ZERO-FRICTION FINDER",
+        snippet: "FinderCut Armed · 2 items\n────────────────────────────────────────\n• Architecture_v2.pdf\n• Demo_120Hz.mp4\nPress ⌘V in destination folder to move"
+      },
+      citations: {
+        title: "Offline Academic Citation Formatter",
+        desc: "Detects DOIs and scholarly metadata with zero false positives and converts them locally into APA, Vancouver, BibTeX, RIS, or CSL-JSON.",
+        keys: ["APA 7th", "Vancouver", "BibTeX", "RIS / CSL-JSON"],
+        tag: "LOCAL RESEARCH ENGINE",
+        snippet: "@article{smith2026pastearc,\n  title   = {Offline-First Tools},\n  journal = {J. Mac Systems},\n  year    = {2026},\n  doi     = {10.1000/pastearc.2026}\n}"
+      }
+    };
+
+    const body = document.getElementById("stage-body");
+    const tabs = document.querySelectorAll(".stage-tab");
+
+    function renderStage(key) {
+      const item = stageData[key];
+      body.innerHTML = `
+        <div class="stage-meta">
+          <h3>${item.title}</h3>
+          <p>${item.desc}</p>
+          <div class="kbd-row">${item.keys.map(k => `<span class="kbd">${k}</span>`).join("")}</div>
+        </div>
+        <div class="stage-card-visual">
+          <div class="tag">${item.tag}</div>
+          <pre style="white-space: pre-wrap; font-family: inherit;">${item.snippet}</pre>
+        </div>
+      `;
+    }
+
+    tabs.forEach(btn => {
+      btn.addEventListener("click", () => {
+        tabs.forEach(t => { t.classList.remove("active"); t.setAttribute("aria-selected", "false"); });
+        btn.classList.add("active");
+        btn.setAttribute("aria-selected", "true");
+        renderStage(btn.dataset.tab);
+      });
+    });
+
+    renderStage("revolver");
+  </script>
+</body>
+</html>
