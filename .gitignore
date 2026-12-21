@@ -9,3 +9,5 @@ dist/
 *.dmg
 *.pkg
 *.log
+.pastearc-secrets/
+*.private.key
