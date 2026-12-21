@@ -440,9 +440,11 @@ func runCrossFeatureInteractionSuite(
         "CrossFeature 19J: Ed25519 LicenseKeyCodec signs and verifies lifetime payload offline"
     )
 
-    let tamperedKey = signedKey.dropLast() + (signedKey.last == "A" ? "B" : "A")
+    var tamperedV1 = Array(signedKey)
+    let v1SigMid = tamperedV1.count - 10
+    tamperedV1[v1SigMid] = tamperedV1[v1SigMid] == "A" ? "B" : "A"
     check(
-        LicenseKeyCodec.verify(key: String(tamperedKey), publicKeyBase64: pubKeyBase64) == .failure(.invalidSignature),
+        LicenseKeyCodec.verify(key: String(tamperedV1), publicKeyBase64: pubKeyBase64) == .failure(.invalidSignature),
         "CrossFeature 19J: Tampered signature is rejected"
     )
     check(

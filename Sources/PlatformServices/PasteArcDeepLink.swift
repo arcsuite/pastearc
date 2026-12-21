@@ -13,6 +13,7 @@ public enum PasteArcDeepLink: Equatable, Sendable {
     case resumeCapture
     case clearClipboard
     case revealClip(id: UUID)
+    case activateLicense(key: String)
 
     public static func parse(_ url: URL) -> PasteArcDeepLink? {
         guard let scheme = url.scheme?.lowercased(), scheme == "pastearc" else {
@@ -52,6 +53,12 @@ public enum PasteArcDeepLink: Equatable, Sendable {
                 ?? queryItems.first(where: { $0.name == "id" })?.value
             guard let rawID, let uuid = UUID(uuidString: rawID) else { return nil }
             return .revealClip(id: uuid)
+        case "activate":
+            let rawKey = (queryItems.first(where: { $0.name == "key" || $0.name == "k" })?.value
+                ?? pathSegments.first)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !rawKey.isEmpty, rawKey.count <= 400 else { return nil }
+            return .activateLicense(key: rawKey)
         default:
             return nil
         }

@@ -84,6 +84,10 @@ func runPlatformServicesSuite(tempDir: URL, check: (Bool, String) -> Void) throw
           "PlatformServices DeepLink: maps pause=0 cleanly to resumeCapture")
     check(PasteArcDeepLink.parse(URL(string: "pastearc://clip/\(testUUID.uuidString)")!) == .revealClip(id: testUUID),
           "PlatformServices DeepLink: parses pastearc://clip/<uuid>")
+    check(PasteArcDeepLink.parse(URL(string: "pastearc://activate?key=PA2.sample.sig")!) == .activateLicense(key: "PA2.sample.sig"),
+          "PlatformServices DeepLink: parses pastearc://activate?key=...")
+    check(PasteArcDeepLink.parse(URL(string: "pastearc://activate")!) == nil,
+          "PlatformServices DeepLink: rejects empty activate link")
     check(PasteArcDeepLink.parse(URL(string: "https://example.com/open")!) == nil,
           "PlatformServices DeepLink: rejects non-pastearc schemes")
     check(PasteArcDeepLink.parse(URL(string: "pastearc://unknown-command")!) == nil,

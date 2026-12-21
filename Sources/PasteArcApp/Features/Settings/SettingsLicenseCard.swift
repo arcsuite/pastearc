@@ -19,6 +19,7 @@ struct SettingsLicenseCard: View {
     @State private var licenseKeyDraft: String = ""
     @State private var showKeyInput: Bool = false
     @State private var clipboardCandidateKey: String? = nil
+    @State private var showRemoveConfirmation: Bool = false
 
     // Single-pass activation ceremony states (zero loops, zero clutter)
     @State private var sealPulseActive: Bool = false
@@ -130,17 +131,30 @@ struct SettingsLicenseCard: View {
 
                     Spacer(minLength: 8)
 
-                    if licenseManager.status.isLicensed {
-                        Button("Deactivate") {
-                            withAnimation(reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.32, dampingFraction: 0.86)) {
-                                showCeremonyReceipt = false
-                                sealPulseActive = false
-                                licenseManager.deactivate()
+                    if case .licensed(let payload) = licenseManager.status {
+                        Menu {
+                            Button("Copy License ID (\(payload.keyID))") {
+                                PasteboardCoordinator.shared.writeData(
+                                    Data(payload.keyID.utf8),
+                                    forType: .string
+                                )
+                                state.showStatus("Copied License ID \(payload.keyID).")
                             }
-                            state.showStatus("License removed from this Mac.")
+                            Divider()
+                            Button("Remove License from This Mac…", role: .destructive) {
+                                showRemoveConfirmation = true
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(ColorTokens.secondaryText)
+                                .frame(width: 26, height: 26)
+                                .contentShape(Rectangle())
                         }
-                        .nativeGlassCapsuleButton()
-                        .controlSize(.small)
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help("License options")
                     } else {
                         Button(showKeyInput ? "Hide" : "Activate…") {
                             withAnimation(.easeOut(duration: 0.18)) {
@@ -228,8 +242,28 @@ struct SettingsLicenseCard: View {
                 }
             }
         }
+        .alert("Remove License from This Mac?", isPresented: $showRemoveConfirmation) {
+            Button("Cancel", role: .cancel) {}
+            Button("Remove License", role: .destructive) {
+                withAnimation(reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.32, dampingFraction: 0.86)) {
+                    showCeremonyReceipt = false
+                    sealPulseActive = false
+                    licenseManager.deactivate()
+                }
+                state.showStatus("License removed from this Mac.")
+            }
+        } message: {
+            Text("Useful before selling or handing off this Mac. Your clipboard history stays safe, and you can re-activate anytime with the same key.")
+        }
         .onAppear {
             licenseManager.refresh()
+        }
+        .onChange(of: licenseManager.activationCeremonyToken) { _, newValue in
+            guard newValue > 0 else { return }
+            licenseKeyDraft = ""
+            clipboardCandidateKey = nil
+            showKeyInput = false
+            triggerActivationCeremony()
         }
     }
 
@@ -278,7 +312,7 @@ struct SettingsLicenseCard: View {
     }
 
     private func detectClipboardKey() {
-        guard let raw = NSPasteboard.general.string(forType: .string)?
+        guard let raw = PasteboardCoordinator.shared.readCurrentString()?
             .trimmingCharacters(in: .whitespacesAndNewlines),
               (raw.hasPrefix("PA2.") || raw.hasPrefix("PA1.")),
               raw.count >= 40,
@@ -295,10 +329,6 @@ struct SettingsLicenseCard: View {
 
         switch licenseManager.activate(licenseKey: candidate) {
         case .success(let payload):
-            licenseKeyDraft = ""
-            clipboardCandidateKey = nil
-            showKeyInput = false
-            triggerActivationCeremony()
             let label = payload.licensee.isEmpty ? payload.keyID : payload.licensee
             state.showStatus("Lifetime seal verified (\(label)).")
         case .failure(let error):

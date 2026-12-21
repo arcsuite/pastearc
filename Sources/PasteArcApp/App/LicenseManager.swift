@@ -11,6 +11,7 @@ public final class LicenseManager {
     public static let shared = LicenseManager()
 
     public private(set) var status: LicenseStatus
+    public private(set) var activationCeremonyToken: Int = 0
 
     public var isCaptureAllowed: Bool {
         TrialPolicyCore.isCaptureAllowed(status: status)
@@ -67,6 +68,7 @@ public final class LicenseManager {
         if case .success(let payload) = result {
             LicenseKeychainStore.saveLicenseKey(licenseKey)
             status = .licensed(payload)
+            activationCeremonyToken += 1
         }
         return result
     }

@@ -557,6 +557,17 @@ struct PasteArcApp: App {
             case .revealClip(let clipID):
                 presentStage()
                 coord.revealClipFromSystem(id: clipID, sourceLabel: "Link")
+            case .activateLicense(let key):
+                openSettingsAction(.general)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    switch LicenseManager.shared.activate(licenseKey: key) {
+                    case .success(let payload):
+                        let label = payload.licensee.isEmpty ? payload.keyID : payload.licensee
+                        coord.notifyTransientFeedback("PasteArc Lifetime activated (\(label))")
+                    case .failure(let error):
+                        coord.notifyTransientFeedback(error.localizedDescription)
+                    }
+                }
             }
         }
         appDelegate.onWillTerminate = {
