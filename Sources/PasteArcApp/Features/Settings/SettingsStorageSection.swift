@@ -64,22 +64,15 @@ struct SettingsStorageSection: View {
                 fontScale: scale
             ) {
                 VStack(alignment: .leading, spacing: 12) {
-                    LazyVGrid(
-                        columns: [
-                            GridItem(.flexible(minimum: 110), spacing: 10),
-                            GridItem(.flexible(minimum: 110), spacing: 10),
-                            GridItem(.flexible(minimum: 110), spacing: 10),
-                            GridItem(.flexible(minimum: 110), spacing: 10)
-                        ],
-                        spacing: 10
-                    ) {
+                    // Single-pass HStack eliminates LazyVGrid two-pass height jump & narrow-window horizontal overflow
+                    HStack(spacing: 10) {
                         storageTile(value: "\(summary.totalClips)", label: "Active Clips", symbol: "doc.on.clipboard")
                         storageTile(value: "\(summary.pinnedClips)", label: "Pinned", symbol: "pin.fill")
                         storageTile(value: "\(summary.imageClips)", label: "Images", symbol: "photo")
                         storageTile(value: onDiskStr, label: "On Disk", symbol: "internaldrive")
                     }
 
-                    // Compact live quota progress bar (database + deduplicated blobs vs. budget)
+                    // Compact live quota progress bar (zero GeometryReader -> zero initial-frame layout shift)
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
                             Text("Disk Budget Used")
@@ -92,17 +85,18 @@ struct SettingsStorageSection: View {
                                 .foregroundStyle(ColorTokens.primaryText)
                         }
 
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.08))
-                                Capsule()
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.08))
+                            if quotaRatio > 0 {
+                                Rectangle()
                                     .fill(quotaBarTint)
-                                    .frame(width: max(quotaRatio > 0 ? 6 : 0, geo.size.width * quotaRatio))
+                                    .scaleEffect(x: max(0.015, quotaRatio), y: 1, anchor: .leading)
                                     .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: quotaRatio)
                             }
                         }
                         .frame(height: 6)
+                        .clipShape(Capsule())
                     }
                     .padding(.top, 2)
                 }
@@ -329,11 +323,13 @@ struct SettingsStorageSection: View {
                 .contentTransition(.numericText())
                 .foregroundStyle(ColorTokens.primaryText)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.75)
+                .frame(height: ceil(21 * scale), alignment: .leading)
 
             Text(label)
                 .font(.system(size: 10.5 * scale))
                 .foregroundStyle(ColorTokens.secondaryText)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)

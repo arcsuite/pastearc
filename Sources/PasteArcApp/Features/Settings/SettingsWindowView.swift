@@ -53,6 +53,11 @@ struct SettingsWindowView: View {
         .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: state.statusMessage)
         .onAppear {
             state.refreshSystemState()
+            if state.actualDiskBytes == nil {
+                Task {
+                    state.actualDiskBytes = await coordinator.computeActualStorageDirectoryBytes()
+                }
+            }
         }
     }
 
@@ -292,6 +297,7 @@ struct SettingsWindowView: View {
             }
             .id(section)
         }
+        .animation(nil, value: section)
     }
 
     @ViewBuilder
