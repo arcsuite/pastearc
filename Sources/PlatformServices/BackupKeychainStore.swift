@@ -7,6 +7,8 @@ public enum BackupKeychainStore {
     private static let service = "com.pastearc.backup.passphrase"
     private static let account = "default"
 
+    private static let savedFlagKey = "com.pastearc.backup.hasKeychainPassphrase"
+
     @discardableResult
     public static func savePassphrase(_ passphrase: String) -> Bool {
         guard let data = passphrase.data(using: .utf8), !data.isEmpty else { return false }
@@ -18,7 +20,11 @@ public enum BackupKeychainStore {
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             kSecValueData as String: data
         ]
-        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+        let ok = SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+        if ok {
+            UserDefaults.standard.set(true, forKey: savedFlagKey)
+        }
+        return ok
     }
 
     public static func loadPassphrase() -> String? {
@@ -35,15 +41,9 @@ public enum BackupKeychainStore {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Returns whether the user has previously saved a backup passphrase without probing Keychain on Settings open.
     public static func hasSavedPassphrase() -> Bool {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnAttributes as String: false,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+        UserDefaults.standard.bool(forKey: savedFlagKey)
     }
 
     public static func deletePassphrase() {
@@ -53,5 +53,6 @@ public enum BackupKeychainStore {
             kSecAttrAccount as String: account
         ]
         SecItemDelete(query as CFDictionary)
+        UserDefaults.standard.set(false, forKey: savedFlagKey)
     }
 }
