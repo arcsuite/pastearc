@@ -1,0 +1,391 @@
+import SwiftUI
+import AppCore
+import CoreModels
+import DesignSystem
+import PasteDispatch
+
+/// General settings: Direct Paste & Accessibility status, paste behavior, startup/visibility,
+/// context-aware auto-rules, sensory feedback, screenshots capture, and feature guide.
+struct SettingsGeneralSection: View {
+    @Bindable var coordinator: AppCoordinator
+    @Bindable var state: SettingsViewState
+    let isSolid: Bool
+    var onReplayFeatureGuide: () -> Void = {}
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var scale: CGFloat { coordinator.userFontScale }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if AccessibilityPermissionHelper.isDirectBuild {
+                accessibilityBannerCard
+            }
+
+            SettingsGroupCard(title: "Paste Behavior", isSolid: isSolid, fontScale: scale) {
+                SettingsToggleRow(
+                    "Auto-Paste into Active App",
+                    subtitle: "Pressing Return or double-clicking pastes immediately into the previous app.",
+                    isOn: $coordinator.autoPasteEnabled,
+                    fontScale: scale
+                )
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    "Plain Text by Default",
+                    subtitle: "Strip web fonts, backgrounds, and rich formatting automatically.",
+                    isOn: $coordinator.defaultPlainTextPaste,
+                    fontScale: scale
+                )
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    "Single-Click to Copy or Paste",
+                    subtitle: "Act on a clip with one click instead of double-clicking.",
+                    isOn: $coordinator.singleClickToCopy,
+                    fontScale: scale
+                )
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    "Paste Sequence",
+                    subtitle: "Multi-step FIFO paste queue, reusable Form-Fill templates, burst recording, and floating mini-HUD pill.",
+                    isOn: $coordinator.pasteSequenceEnabled,
+                    fontScale: scale
+                )
+                if coordinator.pasteSequenceEnabled && !coordinator.pasteQueue.savedPresets.isEmpty {
+                    let formCount = coordinator.pasteQueue.savedPresets.filter(\.isFormFillTemplate).count
+                    let seqCount = coordinator.pasteQueue.savedPresets.count - formCount
+                    let badgeSummary: String = {
+                        if formCount > 0 && seqCount > 0 { return "\(formCount) Form-Fill · \(seqCount) Sequence" }
+                        if formCount > 0 { return "\(formCount) Form-Fill" }
+                        return "\(seqCount) saved"
+                    }()
+                    SettingsRowDivider()
+                    SettingsControlRow(
+                        "Saved Form-Fill & Sequence Templates",
+                        subtitle: "Available in the Paste Sequence rail and Menu Bar quick-launch.",
+                        fontScale: scale
+                    ) {
+                        Text(badgeSummary)
+                            .font(.system(size: 11 * scale, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(ColorTokens.accent)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3)
+                            .background(ColorTokens.accent.opacity(0.13))
+                            .clipShape(Capsule())
+                            .accessibilityLabel("\(badgeSummary) templates saved")
+                    }
+                }
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    "Smart Pinboards",
+                    subtitle: "Show automatic collections for Today's Links, Code & Terminal, Images & OCR, and Citations.",
+                    isOn: $coordinator.showSmartPinboards,
+                    fontScale: scale
+                )
+            }
+
+            SettingsGroupCard(
+                title: "Visibility & Startup",
+                footer: (!coordinator.showInDock && !coordinator.showInMenuBar)
+                    ? "Running silently. Reopen via global shortcut, Inline Hook, or Spotlight."
+                    : "Choose where PasteArc appears in macOS, or hide both to run silently in the background.",
+                isSolid: isSolid,
+                fontScale: scale
+            ) {
+                SettingsToggleRow("Show in Menu Bar", isOn: $coordinator.showInMenuBar, fontScale: scale)
+                SettingsRowDivider()
+                SettingsToggleRow("Show in Dock", isOn: $coordinator.showInDock, fontScale: scale)
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    "Launch at Login",
+                    isOn: Binding(
+                        get: { coordinator.launchAtLogin },
+                        set: { coordinator.setLaunchAtLogin($0) }
+                    ),
+                    fontScale: scale
+                )
+            }
+
+            SettingsGroupCard(
+                title: "Context-Aware Auto-Rules",
+                footer: "100% offline rules that adapt copied content to the destination app (e.g. Shell-Escaped Paths in Terminal, HEX in Figma, Clean URLs in Slack).",
+                isSolid: isSolid,
+                fontScale: scale
+            ) {
+                SettingsToggleRow(
+                    "Adapt Clips to Destination App",
+                    isOn: $coordinator.contextAutoRulesEnabled,
+                    fontScale: scale
+                )
+
+                if coordinator.contextAutoRulesEnabled {
+                    SettingsRowDivider()
+                    VStack(spacing: 6) {
+                        ForEach($coordinator.contextPasteRules) { $rule in
+                            HStack(spacing: 10) {
+                                Toggle("", isOn: $rule.isEnabled)
+                                    .labelsHidden()
+                                    .toggleStyle(.checkbox)
+
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(rule.appDisplayName)
+                                        .font(.system(size: 12 * scale, weight: .medium))
+                                        .foregroundStyle(ColorTokens.primaryText)
+                                    Text("\(rule.targetKind.displayName) → \(rule.action.displayName)")
+                                        .font(.system(size: 10.5 * scale))
+                                        .foregroundStyle(ColorTokens.secondaryText)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                Text(rule.action.shortBadge)
+                                    .font(.system(size: 10 * scale, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(ColorTokens.accent)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2.5)
+                                    .background(ColorTokens.accent.opacity(0.14))
+                                    .clipShape(Capsule())
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.primary.opacity(colorScheme == .dark ? 0.045 : 0.035))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                    }
+                    .padding(12)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: coordinator.contextAutoRulesEnabled)
+
+            SettingsGroupCard(title: "Sensory Feedback & Capture", isSolid: isSolid, fontScale: scale) {
+                SettingsControlRow(
+                    "Sound Effects Volume",
+                    subtitle: coordinator.soundVolumePercent == 0
+                        ? "Acoustic feedback is muted."
+                        : "Subtle acoustic cues for clipboard and dial actions.",
+                    fontScale: scale
+                ) {
+                    Picker("", selection: Binding(
+                        get: { coordinator.soundVolumePercent },
+                        set: { newValue in
+                            coordinator.soundVolumePercent = newValue
+                            if newValue > 0 {
+                                RevolverSoundEngine.shared.playVolumePreview()
+                            }
+                        }
+                    )) {
+                        ForEach(AppCoordinator.supportedSoundVolumeLevels, id: \.self) { level in
+                            Text("\(level)%").tag(level)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 245)
+                }
+                SettingsRowDivider()
+                SettingsControlRow(
+                    "Trackpad Haptic Feedback",
+                    subtitle: coordinator.hapticFeedbackStrength.subtitle,
+                    fontScale: scale
+                ) {
+                    Picker("", selection: Binding(
+                        get: { coordinator.hapticFeedbackStrength },
+                        set: { newLevel in
+                            coordinator.hapticFeedbackStrength = newLevel
+                            HapticDetentEngine.playPreview(for: newLevel)
+                        }
+                    )) {
+                        ForEach(HapticFeedbackStrength.allCases) { level in
+                            Text(level.displayName).tag(level)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 196)
+                }
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    "Pause Clipboard Capture",
+                    subtitle: "Temporarily stop recording new clipboard items.",
+                    isOn: $coordinator.isCapturePaused,
+                    fontScale: scale
+                )
+            }
+
+            SettingsGroupCard(
+                title: "Screenshots & Vision OCR",
+                footer: "On-device Apple Vision extracts searchable text from images offline on Apple Silicon. Authorize your Screenshots folder to capture saved screenshots with zero polling CPU.",
+                isSolid: isSolid,
+                fontScale: scale
+            ) {
+                SettingsToggleRow(
+                    "Auto-Index Text in Images (OCR)",
+                    subtitle: "Automatically extract searchable text from newly copied images and screenshots offline.",
+                    isOn: $coordinator.autoOCREnabled,
+                    fontScale: scale
+                )
+                SettingsRowDivider()
+                SettingsControlRow(
+                    "Watched Screenshots Folder",
+                    subtitle: coordinator.watchedScreenshotsPath ?? "Not configured",
+                    fontScale: scale
+                ) {
+                    HStack(spacing: 8) {
+                        if coordinator.watchedScreenshotsPath != nil {
+                            Button("Stop") {
+                                coordinator.stopWatchingScreenshots()
+                                state.showStatus("Stopped watching screenshots folder.")
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
+                        }
+                        Button(coordinator.watchedScreenshotsPath == nil ? "Choose Folder…" : "Change…") {
+                            state.chooseScreenshotsFolder(coordinator: coordinator)
+                        }
+                        .nativeGlassCapsuleButton()
+                        .controlSize(.small)
+                    }
+                    .fixedSize()
+                }
+            }
+
+            #if DIRECT_DISTRIBUTION
+            softwareUpdatesCard
+            #endif
+
+            SettingsGroupCard(
+                title: "Guide & Walkthrough",
+                isSolid: isSolid,
+                fontScale: scale
+            ) {
+                SettingsControlRow(
+                    "Feature & Gesture Guide",
+                    subtitle: "Replay the interactive tour of Revolver, Shake Wheel, Paste Sequence, and Privacy.",
+                    fontScale: scale
+                ) {
+                    Button("Replay Guide…") {
+                        onReplayFeatureGuide()
+                    }
+                    .nativeGlassCapsuleButton()
+                    .controlSize(.small)
+                }
+            }
+
+        }
+    }
+
+    #if DIRECT_DISTRIBUTION
+    private var softwareUpdatesCard: some View {
+        let updater = SparkleUpdaterController.shared
+        return SettingsGroupCard(
+            title: "Software Updates",
+            footer: updater.isFeedConfigured
+                ? "Powered by Sparkle 2 (MIT) with EdDSA-signed delta updates."
+                : "Sparkle 2 (MIT) is embedded and ready. Set SUFeedURL & SUPublicEDKey in Info.plist before publishing a release.",
+            isSolid: isSolid,
+            fontScale: scale
+        ) {
+            SettingsControlRow(
+                "Current Version",
+                subtitle: "PasteArc Direct Edition · v\(updater.currentVersionString)",
+                fontScale: scale
+            ) {
+                Button("Check for Updates…") {
+                    updater.checkForUpdates {
+                        state.showStatus("Configure SUFeedURL in Info.plist to enable Sparkle appcast checks.")
+                    }
+                }
+                .nativeGlassCapsuleButton()
+                .controlSize(.small)
+                .disabled(updater.isFeedConfigured && !updater.canCheckForUpdates)
+            }
+            if updater.isFeedConfigured {
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    "Automatically Check for Updates",
+                    subtitle: "Quietly check for signed Direct Edition releases in the background.",
+                    isOn: Binding(
+                        get: { updater.automaticallyChecksForUpdates },
+                        set: { updater.automaticallyChecksForUpdates = $0 }
+                    ),
+                    fontScale: scale
+                )
+            }
+        }
+    }
+    #endif
+
+    private var accessibilityBannerCard: some View {
+        let granted = coordinator.isAccessibilityGranted
+        let tint = granted ? Color(nsColor: .systemGreen) : ColorTokens.sensitiveWarning
+        return SettingsGroupCard(isSolid: isSolid, fontScale: scale) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(tint.opacity(0.16))
+                        .frame(width: 34, height: 34)
+                    Image(systemName: granted ? "checkmark.seal.fill" : "exclamationmark.shield.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(tint)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(granted ? "Direct Auto-Paste & Caret Anchoring Active" : "Grant Accessibility for Direct Auto-Paste")
+                        .font(.system(size: 12.5 * scale, weight: .semibold))
+                        .foregroundStyle(ColorTokens.primaryText)
+                    Text(granted
+                        ? "PasteArc can stamp clips directly into your active app and anchor Revolver at your cursor."
+                        : "Enable PasteArc in System Settings → Privacy & Security → Accessibility.")
+                        .font(.system(size: 11 * scale))
+                        .foregroundStyle(ColorTokens.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                if !granted {
+                    HStack(spacing: 6) {
+                        Button {
+                            coordinator.refreshAccessibilityStatus()
+                            state.accessibilityGranted = coordinator.isAccessibilityGranted
+                            if coordinator.isAccessibilityGranted {
+                                state.showStatus("Accessibility permission verified.")
+                            }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .nativeGlassCapsuleButton()
+                        .controlSize(.small)
+                        .accessibilityLabel("Refresh Accessibility Permission Status")
+                        .accessibilityHint("Re-checks whether macOS Accessibility permission is now enabled.")
+                        .help("Re-check Accessibility permission")
+
+                        Button("Grant…") {
+                            coordinator.requestAccessibilityForAutoPaste()
+                        }
+                        .nativeProminentCapsuleButton()
+                        .controlSize(.small)
+                        .accessibilityLabel("Grant Accessibility Permission")
+                        .accessibilityHint("Opens macOS Accessibility settings for Direct Auto-Paste and Caret Anchoring.")
+                    }
+                    .fixedSize()
+                } else {
+                    Button("Refresh") {
+                        coordinator.refreshAccessibilityStatus()
+                        state.accessibilityGranted = coordinator.isAccessibilityGranted
+                        state.showStatus("Accessibility permission verified.")
+                    }
+                    .nativeGlassCapsuleButton()
+                    .controlSize(.small)
+                    .accessibilityLabel("Refresh Accessibility Permission Status")
+                    .accessibilityHint("Re-verifies that macOS Accessibility permission is active.")
+                }
+            }
+            .padding(14)
+        }
+    }
+}

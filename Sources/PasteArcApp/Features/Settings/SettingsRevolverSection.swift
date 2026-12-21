@@ -1,0 +1,146 @@
+import SwiftUI
+import AppCore
+import CoreModels
+import DesignSystem
+import PasteDispatch
+import PlatformServices
+
+/// Dedicated Revolver & Sticky Text-Box Hook settings:
+/// master enable/disable, outer-lip micro-notch appearance mode, and per-app mute controls.
+struct SettingsRevolverSection: View {
+    @Bindable var coordinator: AppCoordinator
+    @Bindable var state: SettingsViewState
+    let isSolid: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var scale: CGFloat { coordinator.userFontScale }
+
+    private var revolverShortcutDisplay: String {
+        coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌥⌘V"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            SettingsGroupCard(
+                title: "3D Quick-Paste Cylinder",
+                footer: "Turning off Revolver frees its global shortcut (\(revolverShortcutDisplay)) and hides Revolver buttons from the Command Bar.",
+                isSolid: isSolid,
+                fontScale: scale
+            ) {
+                SettingsToggleRow(
+                    "Enable Revolver",
+                    subtitle: "3D revolving quick-paste dial anchored right at your cursor or active text box.",
+                    isOn: $coordinator.revolverEnabled,
+                    fontScale: scale
+                )
+
+                if coordinator.revolverEnabled {
+                    SettingsRowDivider()
+                    SettingsToggleRow(
+                        "Show Item Icons",
+                        subtitle: "Display app, file, color swatch, or thumbnail icons on the left side of Revolver items.",
+                        isOn: $coordinator.revolverShowItemIcons,
+                        fontScale: scale
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+
+                    SettingsRowDivider()
+                    SettingsControlRow(
+                        "Quick Controls",
+                        subtitle: "Scroll or ↑/↓ to spin · Click or Return to paste · ⇧Return plain text · ⌘⌫ remove.",
+                        fontScale: scale
+                    ) {
+                        Button("Shortcut (\(revolverShortcutDisplay))") {
+                            withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
+                                coordinator.selectedSettingsSection = .shortcuts
+                            }
+                            HapticDetentEngine.scrubTick()
+                        }
+                        .nativeGlassCapsuleButton()
+                        .controlSize(.small)
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: coordinator.revolverEnabled)
+
+            if AccessibilityPermissionHelper.isDirectBuild {
+                SettingsGroupCard(
+                    title: "Sticky Text-Box Hook",
+                    footer: "Attaches a whisper-quiet outer-lip notch to active text fields so you can launch Revolver with one click. Automatically skips password fields, terminals, and Privacy Shield apps.",
+                    isSolid: isSolid,
+                    fontScale: scale
+                ) {
+                    SettingsToggleRow(
+                        "Enable Sticky Text-Box Hook",
+                        subtitle: coordinator.revolverEnabled
+                            ? "Show a subtle micro-notch on the outer edge of focused text inputs."
+                            : "Requires Revolver to be enabled above.",
+                        isOn: Binding(
+                            get: { coordinator.revolverEnabled && coordinator.inlineTextHookEnabled },
+                            set: { coordinator.inlineTextHookEnabled = $0 }
+                        ),
+                        fontScale: scale
+                    )
+                    .disabled(!coordinator.revolverEnabled)
+                    .opacity(coordinator.revolverEnabled ? 1.0 : 0.55)
+
+                    if coordinator.revolverEnabled && coordinator.inlineTextHookEnabled {
+                        SettingsRowDivider()
+                        SettingsControlRow(
+                            "Hook Appearance Mode",
+                            subtitle: coordinator.inlineTextHookMode.subtitle,
+                            fontScale: scale
+                        ) {
+                            Picker("", selection: $coordinator.inlineTextHookMode) {
+                                Text("Empty Only").tag(InlineTextHookMode.emptyFieldsOnly)
+                                Text("Smart").tag(InlineTextHookMode.smart)
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .frame(width: 196)
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+
+                    if coordinator.revolverEnabled && !coordinator.inlineHookMutedBundleIDs.isEmpty {
+                        SettingsRowDivider()
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Muted Hook Apps (\(coordinator.inlineHookMutedBundleIDs.count))")
+                                .font(.system(size: 11 * scale, weight: .semibold))
+                                .foregroundStyle(ColorTokens.secondaryText)
+                            VStack(spacing: 4) {
+                                ForEach(coordinator.inlineHookMutedBundleIDs, id: \.self) { bundleID in
+                                    HStack(spacing: 8) {
+                                        Text(bundleID)
+                                            .font(.system(size: 11 * scale, design: .monospaced))
+                                            .foregroundStyle(ColorTokens.primaryText)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                        Spacer(minLength: 8)
+                                        Button("Unmute") {
+                                            coordinator.unmuteInlineHook(forBundleID: bundleID)
+                                            state.showStatus("Unmuted Inline Hook for \(bundleID)")
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .font(.system(size: 11 * scale, weight: .medium))
+                                        .foregroundStyle(ColorTokens.accent)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Color.primary.opacity(colorScheme == .dark ? 0.045 : 0.035))
+                                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                }
+                            }
+                        }
+                        .padding(12)
+                    }
+                }
+                .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: coordinator.revolverEnabled)
+                .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: coordinator.inlineTextHookEnabled)
+            }
+        }
+    }
+}

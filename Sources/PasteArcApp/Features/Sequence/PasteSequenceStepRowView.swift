@@ -1,0 +1,288 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import CoreModels
+import ContentIntelligence
+import DesignSystem
+import PasteDispatch
+
+@MainActor
+@Observable
+private final class StepRowHoverBox {
+    var isHovered: Bool = false
+}
+
+/// Hover-aware step row for `PasteSequenceDrawerView` with drag-grip hint, quick Edit/Remove controls,
+/// and active `NEXT` accent indicator. Hover state is strictly isolated per-row so hovering never
+/// re-evaluates sibling rows or the drawer chrome.
+struct SequenceStepRowView: View {
+    let step: SequenceStep
+    let index: Int
+    let isNext: Bool
+    let isPaused: Bool
+    let fontScale: CGFloat
+    let coordinator: AppCoordinator
+    let sequence: PasteSequenceController
+    let onSelectClip: (UUID) -> Void
+    let onEditStep: () -> Void
+    let onMakeNext: () -> Void
+    let onRemove: () -> Void
+
+    private let hoverBox = StepRowHoverBox()
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let isHovered = hoverBox.isHovered
+        let preview = step.displayPreview
+        let isAction = (step.actionStep != nil)
+        let isRTL = step.clipItem?.kind != .code && BilingualFontEngine.prefersRightToLeft(preview)
+        let activeTint = isPaused ? ColorTokens.sensitiveWarning : ColorTokens.accent
+
+        HStack(alignment: .center, spacing: 7) {
+            ZStack {
+                if isHovered {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(ColorTokens.secondaryText)
+                } else {
+                    Text("\(index + 1)")
+                        .font(.system(size: 9.5 * fontScale, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(isNext ? .white : ColorTokens.secondaryText)
+                }
+            }
+            .frame(width: 19, height: 19)
+            .background(isHovered ? Color.primary.opacity(0.08) : (isNext ? activeTint : Color.primary.opacity(0.10)))
+            .clipShape(Circle())
+
+            if let action = step.actionStep {
+                Image(systemName: action.symbolName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(activeTint)
+            } else if let clip = step.clipItem {
+                stepMiniIcon(for: clip)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(preview)
+                    .font(BilingualFontEngine.font(for: preview, size: 11.5 * fontScale, weight: isNext ? .semibold : .medium))
+                    .foregroundStyle(ColorTokens.primaryText)
+                    .lineLimit(2)
+                    .bilingualTextLayout(isRTL: isRTL)
+
+                if step.transform != nil || step.forcePlainText || isNext {
+                    HStack(spacing: 5) {
+                        if isNext {
+                            Text(isPaused ? "PAUSED" : "NEXT")
+                                .font(.system(size: 8 * fontScale, weight: .bold, design: .rounded))
+                                .foregroundStyle(activeTint)
+                        }
+                        if let t = step.transform {
+                            Text(t.displayName)
+                                .font(.system(size: 8.5 * fontScale, weight: .medium))
+                                .foregroundStyle(ColorTokens.secondaryText)
+                        } else if step.forcePlainText {
+                            Text("Plain Text")
+                                .font(.system(size: 8.5 * fontScale, weight: .medium))
+                                .foregroundStyle(ColorTokens.secondaryText)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .trailing) {
+            if isHovered {
+                HStack(spacing: 2) {
+                    Button(action: onEditStep) {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(ColorTokens.secondaryText)
+                            .frame(width: 20, height: 20)
+                            .gentlemanHoverIcon(tint: ColorTokens.accent, diameter: 20)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .accessibilityLabel("Edit Step \(index + 1)")
+                    .help("Edit step")
+
+                    Button(action: onRemove) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(ColorTokens.secondaryText)
+                            .frame(width: 20, height: 20)
+                            .gentlemanHoverIcon(tint: Color(nsColor: .systemRed), diameter: 20)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .accessibilityLabel("Remove Step \(index + 1)")
+                    .help("Remove step")
+                }
+                .padding(.horizontal, 4)
+                .padding(.vertical, 3)
+                .background(.ultraThinMaterial)
+                .clipShape(Capsule())
+                .overlay(Capsule().strokeBorder(ColorTokens.hairlineBorder, lineWidth: 0.6))
+                .shadow(color: Color.black.opacity(0.10), radius: 4, y: 1)
+                .padding(.trailing, 7)
+                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(
+                    isNext
+                        ? activeTint.opacity(isHovered ? 0.17 : 0.13)
+                        : (isHovered
+                            ? Color.primary.opacity(0.08)
+                            : (isAction ? ColorTokens.accent.opacity(0.06) : ColorTokens.cardBackground))
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(
+                    isNext
+                        ? activeTint.opacity(colorSchemeContrast == .increased ? 0.88 : 0.55)
+                        : (isHovered
+                            ? ColorTokens.accent.opacity(colorSchemeContrast == .increased ? 0.65 : 0.28)
+                            : (colorSchemeContrast == .increased ? Color.primary.opacity(0.32) : ColorTokens.hairlineBorder)),
+                    lineWidth: isNext ? (colorSchemeContrast == .increased ? 1.5 : 1.05) : (colorSchemeContrast == .increased ? 1.15 : 0.7)
+                )
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onHover { hovering in
+            withAnimation(ProMotionPhysics.gentlemanHover(reduceMotion: reduceMotion)) {
+                hoverBox.isHovered = hovering
+            }
+        }
+        .onTapGesture {
+            let clicks = NSApp.currentEvent?.clickCount ?? 1
+            if clicks >= 2 {
+                onEditStep()
+            } else if let clipID = step.clipItem?.id {
+                onSelectClip(clipID)
+            }
+        }
+        .contextMenu {
+            Button(action: onEditStep) {
+                Label("Edit Step / Label…", systemImage: "pencil")
+            }
+
+            if step.clipItem != nil {
+                Toggle("Force Plain Text", isOn: Binding(
+                    get: { step.forcePlainText },
+                    set: { sequence.updateStep(id: step.id, forcePlainText: $0) }
+                ))
+
+                Menu("Per-Step Transform") {
+                    Button("None") { sequence.updateStep(id: step.id, transform: .some(nil)) }
+                    Divider()
+                    ForEach([TextTransformation.trimWhitespace, .uppercase, .lowercase, .titleCase, .stripURLTrackers, .prettyPrintJSON], id: \.self) { t in
+                        Button(t.displayName) {
+                            sequence.updateStep(id: step.id, transform: .some(t))
+                        }
+                    }
+                }
+            }
+
+            Divider()
+
+            Button(action: onMakeNext) {
+                Label("Make Next Step", systemImage: "play.circle")
+            }
+
+            Button(role: .destructive, action: onRemove) {
+                Label("Remove from Sequence", systemImage: "trash")
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Sequence step \(index + 1): \(preview)")
+        .accessibilityValue(isNext ? (isPaused ? "Paused next step" : "Next to paste") : "Queued")
+        .accessibilityHint("Click to inspect, double-click to edit, or open context menu for step options.")
+        .accessibilityActions {
+            Button("Edit Step", action: onEditStep)
+            Button("Make Next Step", action: onMakeNext)
+            Button("Remove Step", action: onRemove)
+        }
+        .help("Click to inspect · Double-click to edit · Drag to reorder")
+    }
+
+    @ViewBuilder
+    private func stepMiniIcon(for item: ClipItem) -> some View {
+        if item.kind == .color, let c = coordinator.analyzer.detectColor(in: item.plainTextPreview) {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(Color(red: c.red, green: c.green, blue: c.blue))
+                .frame(width: 15, height: 15)
+        } else if item.kind == .image, let thumb = coordinator.thumbnail(for: item, maxPixelSize: 48) {
+            Image(nsImage: thumb)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 16, height: 16)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        } else if let icon = AppIconCache.shared.icon(bundleID: item.sourceBundleID, appName: item.sourceAppName) {
+            Image(nsImage: icon)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 16, height: 16)
+        }
+    }
+}
+
+/// Supports BOTH reordering existing steps inside the vertical rail, dropping a clip dragged from the main clipboard,
+/// AND dropping external text/URLs/files directly before any specific step!
+struct SequenceStepDropDelegate: DropDelegate {
+    let targetID: UUID
+    let ui: SequenceDrawerUIState
+    let coordinator: AppCoordinator
+    let sequence: PasteSequenceController
+    let onSyncHUD: () -> Void
+    let onExternalDrop: ([NSItemProvider], UUID) -> Bool
+
+    func dropEntered(info: DropInfo) {
+        if let draggedID = ui.draggedStepID, draggedID != targetID {
+            HapticDetentEngine.scrubTick()
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+                sequence.reorder(draggedID: draggedID, before: targetID)
+            }
+        } else if ui.draggedStepID == nil {
+            ui.isDropTargeted = true
+            ui.dropTargetStepID = targetID
+            HapticDetentEngine.scrubTick()
+        }
+    }
+
+    func dropExited(info: DropInfo) {
+        if ui.dropTargetStepID == targetID {
+            ui.dropTargetStepID = nil
+        }
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        ui.isDropTargeted = false
+        ui.dropTargetStepID = nil
+        if ui.draggedStepID != nil {
+            ui.draggedStepID = nil
+            return true
+        }
+        let draggedClips = coordinator.consumeInternalDropItems()
+        if !draggedClips.isEmpty {
+            let added = withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
+                coordinator.enqueueClipsIntoSequence(draggedClips, insertBefore: targetID)
+            }
+            if added > 0 {
+                ui.dropShimmerTrigger += 1
+                onSyncHUD()
+            }
+            return true
+        }
+        let providers = info.itemProviders(for: AppCoordinator.internalDropTypes)
+        return onExternalDrop(providers, targetID)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: ui.draggedStepID != nil ? .move : .copy)
+    }
+}

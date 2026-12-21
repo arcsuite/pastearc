@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Mac App Store Mandatory App Sandbox -->
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+
+    <!-- User-selected file access ONLY for encrypted local backup import/export -->
+    <key>com.apple.security.files.user-selected.read-write</key>
+    <true/>
+
+    <!--
+        PRIVACY GUARANTEE:
+        com.apple.security.network.client is INTENTIONALLY OMITTED.
+        PasteArc cannot make outbound network connections at the OS level.
+
+        MACOS APP GROUP RULE:
+        When adding an App Group for extensions, ALWAYS use $(TeamIdentifierPrefix)com.pastearc.macos
+        and NEVER iOS-style group.com.* to avoid repeated macOS data-access prompts.
+    -->
+</dict>
+</plist>
