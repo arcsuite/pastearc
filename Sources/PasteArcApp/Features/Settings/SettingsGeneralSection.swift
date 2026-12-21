@@ -251,6 +251,8 @@ struct SettingsGeneralSection: View {
                 }
             }
 
+            SettingsLicenseCard(state: state, isSolid: isSolid, fontScale: scale)
+
             #if DIRECT_DISTRIBUTION
             softwareUpdatesCard
             #endif

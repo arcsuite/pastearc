@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 import Observation
 import os
@@ -418,6 +419,61 @@ func runCrossFeatureInteractionSuite(
         "CrossFeature 19I: SpotlightResizeHitTestCore excludes outer shadow & interior while detecting visible borders and corners"
     )
 
+    // MARK: - 19J: Offline Ed25519 LicenseKeyCodec & Clock-Rollback-Resistant TrialPolicyCore
+    let privKey = Curve25519.Signing.PrivateKey()
+    let pubKeyBase64 = privKey.publicKey.rawRepresentation.base64EncodedString()
+    let privKeyBase64 = privKey.rawRepresentation.base64EncodedString()
+    let otherPubBase64 = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
+
+    let issued = Date(timeIntervalSince1970: 1_766_000_000)
+    let samplePayload = LicensePayload(
+        edition: "lifetime",
+        licensee: "Alireza Test",
+        email: "test@example.com",
+        issuedAt: issued,
+        keyID: "LIC-001"
+    )
+    let signedKey = LicenseKeyCodec.sign(payload: samplePayload, privateKeyBase64: privKeyBase64) ?? ""
+    let verifiedRes = LicenseKeyCodec.verify(key: signedKey, publicKeyBase64: pubKeyBase64)
+    check(
+        (try? verifiedRes.get()) == samplePayload,
+        "CrossFeature 19J: Ed25519 LicenseKeyCodec signs and verifies lifetime payload offline"
+    )
+
+    let tamperedKey = signedKey.dropLast() + (signedKey.last == "A" ? "B" : "A")
+    check(
+        LicenseKeyCodec.verify(key: String(tamperedKey), publicKeyBase64: pubKeyBase64) == .failure(.invalidSignature),
+        "CrossFeature 19J: Tampered signature is rejected"
+    )
+    check(
+        LicenseKeyCodec.verify(key: signedKey, publicKeyBase64: otherPubBase64) == .failure(.invalidSignature),
+        "CrossFeature 19J: Wrong Ed25519 public key rejects valid signature"
+    )
+    check(
+        LicenseKeyCodec.verify(key: "PA1.bad", publicKeyBase64: pubKeyBase64) == .failure(.malformedFormat),
+        "CrossFeature 19J: Malformed key format is rejected"
+    )
+    check(
+        LicenseKeyCodec.verify(key: signedKey, publicKeyBase64: "") == .failure(.publicKeyMissing),
+        "CrossFeature 19J: Missing public key reports .publicKeyMissing explicitly"
+    )
+
+    let launchDate = Date(timeIntervalSince1970: 1_766_000_000)
+    let day1 = TrialPolicyCore.evaluate(firstLaunchAt: launchDate, lastObservedAt: launchDate, now: launchDate.addingTimeInterval(3600), verifiedLicense: nil)
+    let day14 = TrialPolicyCore.evaluate(firstLaunchAt: launchDate, lastObservedAt: launchDate.addingTimeInterval(13 * 86_400), now: launchDate.addingTimeInterval(13.5 * 86_400), verifiedLicense: nil)
+    let expired = TrialPolicyCore.evaluate(firstLaunchAt: launchDate, lastObservedAt: launchDate.addingTimeInterval(14 * 86_400), now: launchDate.addingTimeInterval(14.01 * 86_400), verifiedLicense: nil)
+    let rollbackAttempt = TrialPolicyCore.evaluate(firstLaunchAt: launchDate, lastObservedAt: launchDate.addingTimeInterval(15 * 86_400), now: launchDate.addingTimeInterval(2 * 86_400), verifiedLicense: nil)
+    let licensedStatus = TrialPolicyCore.evaluate(firstLaunchAt: launchDate, lastObservedAt: launchDate.addingTimeInterval(20 * 86_400), now: launchDate.addingTimeInterval(20 * 86_400), verifiedLicense: samplePayload)
+
+    if case .trialActive(let d1, _) = day1, case .trialActive(let d14, _) = day14 {
+        check(d1 == 14 && d14 == 1 && TrialPolicyCore.isCaptureAllowed(status: day1), "CrossFeature 19J: 14-day trial counts down cleanly from 14 to 1 day remaining")
+    } else {
+        check(false, "CrossFeature 19J: 14-day trial counts down cleanly from 14 to 1 day remaining")
+    }
+    check(expired.isTrialExpired && !TrialPolicyCore.isCaptureAllowed(status: expired), "CrossFeature 19J: Expired trial switches to Read-Only (capture blocked)")
+    check(rollbackAttempt.isTrialExpired, "CrossFeature 19J: Rolling system clock backward cannot extend an expired trial")
+    check(licensedStatus.isLicensed && TrialPolicyCore.isCaptureAllowed(status: licensedStatus), "CrossFeature 19J: Verified Lifetime license unlocks capture permanently")
+
     await store.checkpointWAL()
-    print("✅ Suite 19 (Cross-Feature Interaction — Surfaces, Focus, Pasteboard, PinToAir, Stores, SelectionCore, FilterCore, PolicyCore, StageGeometry & Tripwires): PASS")
+    print("✅ Suite 19 (Cross-Feature Interaction — Surfaces, Focus, Pasteboard, PinToAir, Stores, SelectionCore, FilterCore, PolicyCore, StageGeometry, LicenseCore & Tripwires): PASS")
 }

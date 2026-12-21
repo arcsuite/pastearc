@@ -46,6 +46,10 @@ extension AppCoordinator {
     }
 
     func handleCaptured(_ item: ClipItem) async {
+        // Kind Read-Only mode: once the 14-day trial expires without activation, pause new captures
+        // while keeping existing history, search, pinning, and export 100% accessible.
+        guard LicenseManager.shared.isCaptureAllowed else { return }
+
         let panelVisible = isMainPanelVisible
         let wasAtFront = (selectedIndex == 0 && timeMachineMinutesBack == 0 && searchText.isEmpty && !showRecentlyDeleted)
         if item.sensitivity == .sensitiveSecret {
