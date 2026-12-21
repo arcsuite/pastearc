@@ -34,7 +34,8 @@
       --bg: #f7f7f5;
       --surface: #ffffff;
       --surface-muted: #f0f1ee;
-      --surface-inset: #f4f5f2;
+      --surface-inset: #f3f4f1;
+      --glass: rgba(255, 255, 255, 0.84);
       --border: rgba(15, 23, 42, 0.09);
       --border-strong: rgba(15, 23, 42, 0.17);
       --ink: #111318;
@@ -42,13 +43,17 @@
       --ink-3: #717b8a;
       --accent: #0b63f6;
       --accent-ink: #ffffff;
-      --accent-soft: rgba(11, 99, 246, 0.10);
+      --accent-soft: rgba(11, 99, 246, 0.11);
       --green: #0f8a5f;
-      --green-soft: rgba(15, 138, 95, 0.11);
+      --green-soft: rgba(15, 138, 95, 0.12);
       --danger: #d93025;
       --danger-soft: rgba(217, 48, 37, 0.11);
+      --wedge-fill: rgba(255, 255, 255, 0.92);
+      --wedge-hover: rgba(11, 99, 246, 0.14);
+      --wedge-stroke: rgba(15, 23, 42, 0.12);
       --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
       --shadow-lg: 0 24px 64px -20px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.04);
+      --shadow-float: 0 20px 44px -12px rgba(15, 23, 42, 0.20), 0 0 0 1px rgba(15, 23, 42, 0.08);
       --nav-bg: rgba(247, 247, 245, 0.80);
       --max-w: 1060px;
       --radius: 18px;
@@ -62,7 +67,8 @@
       --bg: #0a0b0e;
       --surface: #12141a;
       --surface-muted: #181b23;
-      --surface-inset: #0e1015;
+      --surface-inset: #0d0f14;
+      --glass: rgba(22, 25, 34, 0.84);
       --border: rgba(255, 255, 255, 0.085);
       --border-strong: rgba(255, 255, 255, 0.16);
       --ink: #f3f4f7;
@@ -70,13 +76,17 @@
       --ink-3: #6e7788;
       --accent: #4c8dff;
       --accent-ink: #ffffff;
-      --accent-soft: rgba(76, 141, 255, 0.15);
+      --accent-soft: rgba(76, 141, 255, 0.16);
       --green: #34d399;
       --green-soft: rgba(52, 211, 153, 0.14);
       --danger: #f87171;
       --danger-soft: rgba(248, 113, 113, 0.14);
+      --wedge-fill: rgba(24, 27, 36, 0.94);
+      --wedge-hover: rgba(76, 141, 255, 0.24);
+      --wedge-stroke: rgba(255, 255, 255, 0.12);
       --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
       --shadow-lg: 0 32px 84px -24px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.05);
+      --shadow-float: 0 24px 56px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.12);
       --nav-bg: rgba(10, 11, 14, 0.80);
     }
 
@@ -136,28 +146,11 @@
       flex-shrink: 0;
     }
 
-    .brand img {
-      width: 26px;
-      height: 26px;
-      border-radius: 6.5px;
-      box-shadow: var(--shadow-sm);
-    }
+    .brand img { width: 26px; height: 26px; border-radius: 6.5px; box-shadow: var(--shadow-sm); }
 
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 24px;
-      font-size: 13.5px;
-      color: var(--ink-2);
-    }
-
+    .nav-links { display: flex; align-items: center; gap: 24px; font-size: 13.5px; color: var(--ink-2); }
     .nav-links a:hover { color: var(--ink); }
-
-    .nav-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
+    .nav-controls { display: flex; align-items: center; gap: 8px; }
 
     .lang-select {
       appearance: none;
@@ -185,11 +178,9 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
     }
 
     .icon-btn:hover { border-color: var(--border-strong); color: var(--ink); }
-    .icon-btn:active { transform: scale(0.94); }
 
     .btn {
       display: inline-flex;
@@ -209,7 +200,6 @@
 
     html[dir="rtl"] .btn { letter-spacing: 0; }
     .btn:active { transform: scale(0.98); }
-
     .btn-primary { background: var(--ink); color: var(--bg); box-shadow: var(--shadow-sm); }
     .btn-primary:hover { opacity: 0.9; }
     .btn-accent { background: var(--accent); color: var(--accent-ink); }
@@ -219,14 +209,8 @@
     .btn-sm { padding: 6.5px 13px; font-size: 12.5px; }
 
     /* Hero */
-    .hero { padding: 68px 0 40px; }
-
-    .hero-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      justify-items: center;
-      text-align: center;
-    }
+    .hero { padding: 66px 0 40px; }
+    .hero-grid { display: grid; grid-template-columns: 1fr; justify-items: center; text-align: center; }
 
     .eyebrow {
       display: inline-flex;
@@ -256,35 +240,15 @@
 
     html[dir="rtl"] h1 { letter-spacing: 0; line-height: 1.3; }
 
-    .hero-sub {
-      font-size: clamp(15.5px, 1.85vw, 18px);
-      color: var(--ink-2);
-      max-width: 620px;
-      margin-bottom: 28px;
-    }
+    .hero-sub { font-size: clamp(15.5px, 1.85vw, 18px); color: var(--ink-2); max-width: 620px; margin-bottom: 28px; }
+    .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 16px; }
+    .hero-note { font-size: 12.5px; color: var(--ink-3); display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
 
-    .hero-actions {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 10px;
-      margin-bottom: 16px;
-    }
-
-    .hero-note {
-      font-size: 12.5px;
-      color: var(--ink-3);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 14px;
-    }
-
-    /* Live Authentic Instrument Sandbox */
+    /* Authentic PasteArc UI/UX Sandbox */
     .sandbox {
       margin: 42px auto 0;
       width: 100%;
-      max-width: 960px;
+      max-width: 980px;
       background: var(--surface);
       border: 1px solid var(--border-strong);
       border-radius: 22px;
@@ -332,24 +296,305 @@
       transition: background 0.15s ease, color 0.15s ease;
     }
 
-    .mode-pill.active {
-      background: var(--surface);
-      color: var(--ink);
-      box-shadow: var(--shadow-sm);
-    }
+    .mode-pill.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
 
     .sandbox-stage {
       padding: 24px;
+      min-height: 390px;
+      position: relative;
+      background:
+        radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0);
+      background-size: 20px 20px;
+    }
+
+    /* 1) REAL RADIAL SLICE SHAKE WHEEL */
+    .wheel-layout {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 20px;
-      min-height: 320px;
-      align-items: stretch;
+      grid-template-columns: 340px 1fr;
+      gap: 24px;
+      align-items: center;
+    }
+
+    .wheel-canvas-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       position: relative;
     }
 
-    .pane {
+    .radial-svg {
+      width: 310px;
+      height: 310px;
+      overflow: visible;
+      filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.16));
+      user-select: none;
+    }
+
+    .radial-slice {
+      cursor: pointer;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: 155px 155px;
+    }
+
+    .radial-slice path {
+      fill: var(--wedge-fill);
+      stroke: var(--wedge-stroke);
+      stroke-width: 1.25;
+      transition: fill 0.16s ease, stroke 0.16s ease;
+    }
+
+    .radial-slice:hover path,
+    .radial-slice.active path {
+      fill: var(--wedge-hover);
+      stroke: var(--accent);
+      stroke-width: 1.6;
+    }
+
+    .radial-slice text {
+      fill: var(--ink);
+      font-size: 10.5px;
+      font-weight: 650;
+      text-anchor: middle;
+      dominant-baseline: middle;
+      pointer-events: none;
+    }
+
+    .radial-slice.active text { fill: var(--accent); }
+
+    .wheel-hub {
+      fill: var(--surface);
+      stroke: var(--border-strong);
+      stroke-width: 1.4;
+    }
+
+    .wheel-hub-title {
+      fill: var(--ink);
+      font-size: 10.5px;
+      font-weight: 700;
+      text-anchor: middle;
+      pointer-events: none;
+    }
+
+    .wheel-hub-sub {
+      fill: var(--ink-3);
+      font-size: 9px;
+      font-family: var(--font-mono);
+      text-anchor: middle;
+      pointer-events: none;
+    }
+
+    /* 2) REAL CARET-SIDE FLOATING REVOLVER HUD */
+    .revolver-desktop {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .editor-chrome {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
       background: var(--surface-inset);
+      flex-wrap: wrap;
+    }
+
+    .editor-area-wrap {
+      display: grid;
+      grid-template-columns: 1fr 310px;
+      min-height: 290px;
+    }
+
+    .live-editor {
+      width: 100%;
+      min-height: 290px;
+      resize: none;
+      border: none;
+      background: var(--surface);
+      padding: 18px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.7;
+      outline: none;
+    }
+
+    .revolver-hud {
+      margin: 14px;
+      background: var(--glass);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      box-shadow: var(--shadow-float);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-self: start;
+    }
+
+    .revolver-hud-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--ink-3);
+      padding: 2px 6px 4px;
+    }
+
+    .rev-row {
+      width: 100%;
+      text-align: start;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 9px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    .rev-row:hover { background: var(--surface-muted); }
+    .rev-row.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    .rev-row-text {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      direction: auto;
+    }
+
+    .rev-row-idx {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-3);
+      flex-shrink: 0;
+    }
+
+    /* 3) REAL CRYPTOGRAPHIC SEAL LICENSE CARD */
+    .license-card-replica {
+      max-width: 680px;
+      margin: 10px auto;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .seal-sheen {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(108deg, transparent 35%, rgba(255, 255, 255, 0.24) 50%, transparent 65%);
+      transform: translateX(-110%);
+    }
+
+    .seal-sheen.animate {
+      animation: sheenSweep 0.85s ease-in-out forwards;
+    }
+
+    @keyframes sheenSweep {
+      from { transform: translateX(-110%); }
+      to { transform: translateX(120%); }
+    }
+
+    @keyframes sealWave {
+      0% { transform: scale(1); opacity: 0.7; }
+      100% { transform: scale(2.15); opacity: 0; }
+    }
+
+    .seal-icon-wrap {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .seal-pulse-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px solid var(--green);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .seal-pulse-ring.animate {
+      animation: sealWave 0.78s ease-out forwards;
+    }
+
+    .seal-icon-box {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 16px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .seal-icon-box.ok { background: var(--green-soft); color: var(--green); }
+    .seal-icon-box.bad { background: var(--danger-soft); color: var(--danger); }
+
+    .license-top {
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .license-divider { height: 1px; background: var(--border); }
+
+    .engraved-strip {
+      padding: 14px 20px;
+      background: linear-gradient(90deg, var(--green-soft), transparent);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+    }
+
+    .engraved-cell small {
+      display: block;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--ink-3);
+    }
+
+    .engraved-cell span {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* Shared Pane & Inputs */
+    .pane {
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
       padding: 16px;
@@ -372,129 +617,48 @@
 
     html[dir="rtl"] .pane-label { letter-spacing: 0; text-transform: none; }
 
-    .capture-row {
-      display: flex;
-      gap: 8px;
-    }
-
     .input-field {
       width: 100%;
-      background: var(--surface);
+      background: var(--surface-inset);
       border: 1px solid var(--border);
       border-radius: 9px;
       padding: 8px 11px;
       font-size: 12.5px;
       outline: none;
-      transition: border-color 0.15s ease;
     }
 
     .input-field:focus { border-color: var(--accent); }
-
     .mono-input { font-family: var(--font-mono); font-size: 11.5px; direction: ltr; text-align: left; }
-
-    .clip-list { display: grid; gap: 7px; max-height: 200px; overflow-y: auto; }
-
-    .clip-item {
-      width: 100%;
-      text-align: start;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 9px 11px;
-      cursor: pointer;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      transition: border-color 0.14s ease, background 0.14s ease;
-    }
-
-    .clip-item:hover { border-color: var(--border-strong); }
-    .clip-item.selected { border-color: var(--accent); background: var(--accent-soft); }
-
-    .clip-text {
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      direction: auto;
-    }
-
-    .clip-tag {
-      font-size: 10px;
-      font-weight: 600;
-      color: var(--ink-3);
-      flex-shrink: 0;
-    }
-
-    .live-editor {
-      width: 100%;
-      flex: 1;
-      min-height: 175px;
-      resize: none;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
-      font-family: var(--font-mono);
-      font-size: 12.5px;
-      line-height: 1.65;
-      outline: none;
-    }
-
-    .live-editor:focus { border-color: var(--accent); }
 
     .output-box {
       font-family: var(--font-mono);
       font-size: 12px;
       line-height: 1.6;
-      background: var(--surface);
+      background: var(--surface-inset);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 13px;
-      min-height: 120px;
+      min-height: 126px;
       white-space: pre-wrap;
       word-break: break-word;
       direction: ltr;
       text-align: left;
-      flex: 1;
     }
 
-    /* Real Radial Wheel Controls */
-    .wheel-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
-    }
-
-    .wheel-btn {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 11px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: start;
-      transition: border-color 0.14s ease, background 0.14s ease;
-    }
-
-    .wheel-btn:hover { border-color: var(--border-strong); }
-    .wheel-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-
-    /* Real Draggable Pin-to-Air Floating Card */
+    /* Draggable Translucent Pin-to-Air Floating Window */
     .air-clip {
       position: absolute;
-      top: 22px;
-      right: 22px;
+      top: 18px;
+      right: 18px;
       width: 245px;
-      background: var(--surface);
+      background: var(--glass);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
       border: 1px solid var(--accent);
-      border-radius: 12px;
-      box-shadow: var(--shadow-lg);
-      padding: 10px 12px;
-      z-index: 20;
+      border-radius: 13px;
+      box-shadow: var(--shadow-float);
+      padding: 11px 13px;
+      z-index: 25;
       cursor: grab;
       user-select: none;
       transition: opacity 0.18s ease;
@@ -507,18 +671,19 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
+      letter-spacing: 0.05em;
       color: var(--accent);
       margin-bottom: 6px;
     }
 
-    .air-actions { display: inline-flex; gap: 6px; }
+    .air-actions { display: inline-flex; gap: 5px; }
     .air-mini-btn {
       border: 1px solid var(--border);
-      background: var(--surface-muted);
+      background: var(--surface);
       border-radius: 6px;
-      padding: 2px 6px;
+      padding: 2px 7px;
       font-size: 10px;
       cursor: pointer;
     }
@@ -528,55 +693,15 @@
       font-size: 11px;
       color: var(--ink);
       word-break: break-word;
-      max-height: 70px;
+      max-height: 76px;
       overflow: hidden;
-    }
-
-    /* Real Ed25519 Seal Status */
-    .seal-badge {
-      display: flex;
-      align-items: center;
-      gap: 11px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      width: 100%;
-      transition: border-color 0.2s ease, background 0.2s ease;
-    }
-
-    .seal-badge.verified { border-color: var(--green); background: var(--green-soft); }
-    .seal-badge.failed { border-color: var(--danger); background: var(--danger-soft); }
-
-    .seal-ring {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 13px;
-      background: var(--surface-muted);
-      color: var(--ink-2);
-      flex-shrink: 0;
-    }
-
-    .seal-badge.verified .seal-ring {
-      background: var(--green);
-      color: #ffffff;
-      box-shadow: 0 0 0 5px var(--green-soft);
-    }
-
-    .seal-badge.failed .seal-ring {
-      background: var(--danger);
-      color: #ffffff;
+      direction: ltr;
+      text-align: left;
     }
 
     /* Editorial Sections */
     section { padding: 72px 0; }
     .section-border { border-top: 1px solid var(--border); }
-
     .section-head { max-width: 620px; margin-bottom: 40px; }
     .section-head.center { margin-left: auto; margin-right: auto; text-align: center; }
 
@@ -592,15 +717,8 @@
 
     html[dir="rtl"] .section-kicker { letter-spacing: 0; text-transform: none; }
 
-    h2 {
-      font-size: clamp(26px, 3.6vw, 38px);
-      letter-spacing: -0.03em;
-      line-height: 1.15;
-      margin-bottom: 12px;
-    }
-
+    h2 { font-size: clamp(26px, 3.6vw, 38px); letter-spacing: -0.03em; line-height: 1.15; margin-bottom: 12px; }
     html[dir="rtl"] h2 { letter-spacing: 0; line-height: 1.35; }
-
     .section-head p { color: var(--ink-2); font-size: 15.5px; }
 
     .feature-grid {
@@ -613,81 +731,30 @@
       overflow: hidden;
     }
 
-    .feature-cell {
-      background: var(--surface);
-      padding: 26px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
+    .feature-cell { background: var(--surface); padding: 26px; display: flex; flex-direction: column; gap: 8px; }
     .feature-num { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
     .feature-cell h3 { font-size: 16.5px; letter-spacing: -0.015em; }
     html[dir="rtl"] .feature-cell h3 { letter-spacing: 0; }
     .feature-cell p { font-size: 13.8px; color: var(--ink-2); }
 
     .ledger { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-
-    .ledger-item {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 20px;
-    }
-
-    .ledger-item strong {
-      display: block;
-      font-size: 26px;
-      letter-spacing: -0.03em;
-      margin-bottom: 4px;
-      font-variant-numeric: tabular-nums;
-    }
-
+    .ledger-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 20px; }
+    .ledger-item strong { display: block; font-size: 26px; letter-spacing: -0.03em; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
     .ledger-item span { font-size: 12.5px; color: var(--ink-2); }
 
-    .pricing-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 18px;
-      max-width: 820px;
-      margin: 0 auto;
-    }
-
-    .price-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 30px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 24px;
-    }
-
+    .pricing-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; max-width: 820px; margin: 0 auto; }
+    .price-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 30px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }
     .price-card.featured { border-color: var(--accent); box-shadow: var(--shadow-lg); }
-
-    .price-badge {
-      display: inline-block;
-      font-size: 11.5px;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: var(--green-soft);
-      color: var(--green);
-      margin-bottom: 14px;
-    }
-
+    .price-badge { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--green-soft); color: var(--green); margin-bottom: 14px; }
     .price-row { display: flex; align-items: baseline; gap: 10px; margin: 10px 0 6px; }
     .price-now { font-size: 38px; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
     .price-was { font-size: 17px; color: var(--ink-3); text-decoration: line-through; }
     .price-term { font-size: 13px; color: var(--ink-2); }
-
     .check-list { list-style: none; display: grid; gap: 10px; margin-top: 18px; font-size: 13.8px; color: var(--ink-2); }
     .check-list li { display: flex; align-items: baseline; gap: 9px; }
     .check-list li::before { content: "✓"; color: var(--green); font-weight: 700; flex-shrink: 0; }
 
     .faq-grid { max-width: 780px; margin: 0 auto; display: grid; gap: 10px; }
-
     details { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 17px 20px; }
     summary { font-size: 14.5px; font-weight: 600; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
     summary::after { content: "+"; color: var(--ink-3); font-size: 18px; font-weight: 400; }
@@ -700,7 +767,8 @@
     @media (max-width: 960px) {
       .feature-grid { grid-template-columns: repeat(2, 1fr); }
       .ledger { grid-template-columns: repeat(2, 1fr); }
-      .sandbox-stage { grid-template-columns: 1fr; }
+      .wheel-layout, .editor-area-wrap { grid-template-columns: 1fr; }
+      .live-editor { min-height: 150px; border-bottom: 1px solid var(--border); }
     }
 
     @media (max-width: 640px) {
@@ -709,10 +777,10 @@
       .hero { padding: 48px 0 28px; }
       section { padding: 52px 0; }
       .feature-grid, .pricing-grid { grid-template-columns: 1fr; }
-      .sandbox-stage { padding: 16px; }
+      .sandbox-stage { padding: 14px; }
+      .radial-svg { width: 270px; height: 270px; }
       .price-card { padding: 22px; }
-      .wheel-grid { grid-template-columns: 1fr; }
-      .air-clip { position: static; width: 100%; margin-top: 8px; }
+      .air-clip { position: static; width: 100%; margin-top: 12px; }
     }
   </style>
 </head>
@@ -723,14 +791,12 @@
         <img src="assets/app-icon.png" alt="PasteArc" />
         <span>PasteArc</span>
       </a>
-
       <div class="nav-links">
         <a href="#sandbox" data-i18n="nav_demo">Live Sandbox</a>
         <a href="#features" data-i18n="nav_features">Capabilities</a>
         <a href="#privacy" data-i18n="nav_privacy">Architecture</a>
         <a href="#pricing" data-i18n="nav_pricing">Pricing</a>
       </div>
-
       <div class="nav-controls">
         <select class="lang-select" id="lang-select" aria-label="Language">
           <option value="en">EN</option>
@@ -754,7 +820,7 @@
       </div>
       <h1 data-i18n="hero_title">A precision clipboard instrument for macOS.</h1>
       <p class="hero-sub" data-i18n="hero_sub">
-        Paste right at your text cursor, transform clips with a 120Hz radial gesture, float references above every space, and keep every byte local on your Mac.
+        Paste right at your text cursor, transform clips with a 120Hz radial Shake Wheel, float references above every space, and keep every byte local on your Mac.
       </p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="#pricing" data-i18n="cta_trial">Download 14-Day Free Trial</a>
@@ -768,16 +834,16 @@
         <span data-i18n="trust_3">Ed25519 offline license</span>
       </div>
 
-      <!-- Authentic, Live-Computed Interactive Sandbox -->
+      <!-- Authentic PasteArc UI/UX Interactive Sandbox -->
       <div class="sandbox" id="sandbox">
         <div class="sandbox-bar">
           <div class="traffic-lights" aria-hidden="true">
             <span class="tl"></span><span class="tl"></span><span class="tl"></span>
           </div>
           <div class="mode-pills" role="tablist">
-            <button class="mode-pill active" data-mode="revolver" role="tab" data-i18n="tab_revolver">Revolver + Caret</button>
-            <button class="mode-pill" data-mode="wheel" role="tab" data-i18n="tab_wheel">Shake Wheel + Air</button>
-            <button class="mode-pill" data-mode="seal" role="tab" data-i18n="tab_seal">Real Ed25519 Seal</button>
+            <button class="mode-pill active" data-mode="wheel" role="tab" data-i18n="tab_wheel">Shake Wheel (Radial)</button>
+            <button class="mode-pill" data-mode="revolver" role="tab" data-i18n="tab_revolver">Revolver HUD</button>
+            <button class="mode-pill" data-mode="seal" role="tab" data-i18n="tab_seal">Ed25519 Seal</button>
           </div>
         </div>
         <div class="sandbox-stage" id="sandbox-stage"></div>
@@ -929,10 +995,10 @@
         nav_demo: "Live Sandbox", nav_features: "Capabilities", nav_privacy: "Architecture", nav_pricing: "Pricing", nav_download: "Download",
         eyebrow: "Swift 6 · Apple Silicon · macOS 14+ · 100% Offline",
         hero_title: "A precision clipboard instrument for macOS.",
-        hero_sub: "Paste right at your text cursor, transform clips with a 120Hz radial gesture, float references above every space, and keep every byte local on your Mac.",
+        hero_sub: "Paste right at your text cursor, transform clips with a 120Hz radial Shake Wheel, float references above every space, and keep every byte local on your Mac.",
         cta_trial: "Download 14-Day Free Trial", cta_buy: "Lifetime License — $14.99",
         trust_1: "Zero accounts", trust_2: "Zero telemetry", trust_3: "Ed25519 offline license",
-        tab_revolver: "Revolver + Caret", tab_wheel: "Shake Wheel + Air", tab_seal: "Real Ed25519 Seal",
+        tab_wheel: "Shake Wheel (Radial)", tab_revolver: "Revolver HUD", tab_seal: "Ed25519 Seal",
         feat_kicker: "Capabilities", feat_title: "Quiet until the millisecond you need it.",
         feat_sub: "Six focused tools built directly on AppKit, SwiftUI, and SQLite FTS5—with zero Electron overhead.",
         f1_t: "Revolver & Inline Hook", f1_p: "Browse recent clips directly next to your caret in Xcode, Notes, or browsers. Paste formatted or plain text without shifting focus.",
@@ -955,23 +1021,24 @@
         q3: "Can I use one license across my MacBook and desktop Mac?", a3: "Yes. One Lifetime license covers all personal Macs you own—with no online seat deactivation required.",
         q4: "Which Macs are supported?", a4: "PasteArc is built natively in Swift 6 for Apple Silicon (M1, M2, M3, M4 and newer) running macOS 14 Sonoma or later.",
         footer_copy: "© 2026 PasteArc. Independent macOS software.", footer_spec: "Apple Silicon · macOS 14+ · Offline-First",
-        sb_add_placeholder: "Type anything (text, Persian, JSON) & add…", sb_add_btn: "Copy",
-        sb_recent: "Live Revolver Stack (click to insert at cursor)", sb_editor: "Live Editor (place cursor anywhere)",
-        sb_wheel_in: "Live Local Transforms (runs on your text)", sb_wheel_out: "Real Computed Output",
+        sb_add_placeholder: "Copy any text (EN, فارسی, JSON) into Revolver…", sb_add_btn: "Copy",
+        sb_wheel_src: "Active Clip Payload (editable)", sb_wheel_out: "Live Radial Slice Output",
+        sb_wheel_hint: "Hover or click any radial slice — click Pin to Air to float it",
         sb_seal_hint: "Edit even 1 character to test real Web Crypto Ed25519 verification:",
-        sb_seal_btn: "Verify Signature", sb_seal_reset: "Reset Key",
-        sb_seal_ok: "Valid Ed25519 signature · 0 bytes sent", sb_seal_bad: "Invalid signature — tampering detected locally",
-        sb_seal_wait: "Click Verify to run real Ed25519 check"
+        sb_seal_btn: "Verify", sb_seal_reset: "Reset",
+        sb_seal_ok: "Owned forever on this Mac · Offline Ed25519 verified.",
+        sb_seal_bad: "Signature mismatch — tampering detected locally.",
+        sb_seal_wait: "14-Day Free Trial Active · Click Verify to test real Ed25519."
       },
       fa: {
         dir: "rtl",
         nav_demo: "تست زنده", nav_features: "قابلیت‌ها", nav_privacy: "معماری", nav_pricing: "قیمت‌گذاری", nav_download: "دانلود",
         eyebrow: "ساخته‌شده با Swift 6 · اپل سیلیکون · macOS 14+ · صددرصد آفلاین",
         hero_title: "ابزار دقیق کلیپ‌بورد برای مک.",
-        hero_sub: "کلیپ‌ها را درست کنار نشانگر تایپ پیست کنید، با حرکت ۱۲۰ هرتزی Shake Wheel تبدیل فوری انجام دهید، یادداشت‌ها را روی پنجره‌ها شناور کنید و همه‌چیز را کاملاً آفلاین روی مک نگه دارید.",
+        hero_sub: "کلیپ‌ها را درست کنار نشانگر تایپ پیست کنید، با چرخ اسلایسی ۱۲۰ هرتزی Shake Wheel تبدیل فوری انجام دهید، یادداشت‌ها را روی پنجره‌ها شناور کنید و همه‌چیز را کاملاً آفلاین روی مک نگه دارید.",
         cta_trial: "دانلود تست رایگان ۱۴ روزه", cta_buy: "لایسنس دائمی — $14.99",
         trust_1: "بدون حساب کاربری", trust_2: "صفر تله‌متری", trust_3: "لایسنس آفلاین Ed25519",
-        tab_revolver: "Revolver + ادیتور زنده", tab_wheel: "چرخ تبدیل + Pin to Air", tab_seal: "تأیید واقعی Ed25519",
+        tab_wheel: "چرخ اسلایسی Shake Wheel", tab_revolver: "پنل Revolver", tab_seal: "مهر واقعی Ed25519",
         feat_kicker: "قابلیت‌ها", feat_title: "نامرئی، تا دقیقاً لحظه‌ای که به آن نیاز دارید.",
         feat_sub: "شش ابزار دقیق نوشته‌شده با AppKit، SwiftUI و SQLite FTS5 — بدون سنگینی Electron.",
         f1_t: "Revolver و قلاب کنار نشانگر", f1_p: "آخرین کلیپ‌ها را مستقیم کنار محل تایپ در Xcode، Notes یا مرورگر ورق بزنید و با فرمت یا متن ساده پیست کنید.",
@@ -995,12 +1062,13 @@
         q4: "روی چه مک‌هایی اجرا می‌شود؟", a4: "به‌صورت بومی با Swift 6 برای مک‌های اپل سیلیکون (M1 به بعد) با macOS 14 Sonoma یا جدیدتر ساخته شده است.",
         footer_copy: "© 2026 PasteArc. نرم‌افزار مستقل macOS.", footer_spec: "اپل سیلیکون · macOS 14+ · کاملاً آفلاین",
         sb_add_placeholder: "هر متنی (فارسی، انگلیسی، JSON) بنویسید و کپی کنید…", sb_add_btn: "کپی",
-        sb_recent: "کلیپ‌های زنده Revolver (کلیک = درج در محل نشانگر)", sb_editor: "ویرایشگر زنده (نشانگر را هرجا بگذارید)",
-        sb_wheel_in: "تبدیل‌های واقعی روی متن شما", sb_wheel_out: "خروجی محاسبه‌شده واقعی",
+        sb_wheel_src: "متن کلیپ فعال (قابل ویرایش)", sb_wheel_out: "خروجی زنده اسلایس انتخابی",
+        sb_wheel_hint: "روی هر اسلایس چرخ بروید یا کلیک کنید — اسلایس Pin to Air کارت شناور می‌سازد",
         sb_seal_hint: "حتی یک کاراکتر کلید را تغییر دهید تا تأیید واقعی Ed25519 را ببینید:",
-        sb_seal_btn: "تأیید امضای واقعی", sb_seal_reset: "بازگردانی کلید",
-        sb_seal_ok: "امضای Ed25519 معتبر است · ۰ بایت ارسال به شبکه", sb_seal_bad: "امضا نامعتبر است — دستکاری به‌صورت محلی تشخیص داده شد",
-        sb_seal_wait: "برای اجرای واقعی Ed25519 روی تأیید کلیک کنید"
+        sb_seal_btn: "تأیید", sb_seal_reset: "بازگردانی",
+        sb_seal_ok: "مالکیت همیشگی روی این مک · تأیید آفلاین Ed25519 انجام شد.",
+        sb_seal_bad: "امضا نامعتبر است — دستکاری به‌صورت محلی تشخیص داده شد.",
+        sb_seal_wait: "تست ۱۴ روزه فعال · برای اجرای واقعی Ed25519 روی تأیید کلیک کنید."
       },
       de: {
         dir: "ltr",
@@ -1010,7 +1078,7 @@
         hero_sub: "Direkt am Textcursor einfügen, Inhalte mit 120-Hz-Shake-Wheel transformieren, Referenzen schwebend anheften und alle Daten lokal auf dem Mac behalten.",
         cta_trial: "14 Tage kostenlos testen", cta_buy: "Lifetime-Lizenz — $14.99",
         trust_1: "Kein Konto", trust_2: "Keine Telemetrie", trust_3: "Offline-Ed25519-Lizenz",
-        tab_revolver: "Revolver + Editor", tab_wheel: "Shake Wheel + Air", tab_seal: "Echtes Ed25519",
+        tab_wheel: "Shake Wheel (Radial)", tab_revolver: "Revolver HUD", tab_seal: "Ed25519-Siegel",
         feat_kicker: "Funktionen", feat_title: "Unsichtbar, bis genau die Millisekunde kommt.",
         feat_sub: "Sechs fokussierte Werkzeuge direkt auf AppKit, SwiftUI und SQLite FTS5 — ohne Electron.",
         f1_t: "Revolver & Inline-Hook", f1_p: "Letzte Clips direkt neben dem Cursor durchblättern und formatiert oder als Klartext einfügen.",
@@ -1033,23 +1101,24 @@
         q3: "Kann ich eine Lizenz auf mehreren eigenen Macs nutzen?", a3: "Ja, eine Lifetime-Lizenz gilt für alle persönlichen Macs.",
         q4: "Welche Macs werden unterstützt?", a4: "Apple Silicon (M1 und neuer) mit macOS 14 Sonoma oder neuer.",
         footer_copy: "© 2026 PasteArc. Unabhängige macOS-Software.", footer_spec: "Apple Silicon · macOS 14+ · Offline-First",
-        sb_add_placeholder: "Beliebigen Text oder JSON eingeben…", sb_add_btn: "Kopieren",
-        sb_recent: "Live-Revolver (Klick fügt am Cursor ein)", sb_editor: "Live-Editor",
-        sb_wheel_in: "Echte Offline-Transformationen", sb_wheel_out: "Berechnete Ausgabe",
-        sb_seal_hint: "Ändere 1 Zeichen für einen echten Ed25519-Prüftest:",
-        sb_seal_btn: "Signatur prüfen", sb_seal_reset: "Zurücksetzen",
-        sb_seal_ok: "Gültige Ed25519-Signatur · 0 Bytes gesendet", sb_seal_bad: "Ungültige Signatur — Manipulation erkannt",
-        sb_seal_wait: "Klicken für echte lokale Ed25519-Prüfung"
+        sb_add_placeholder: "Text oder JSON in Revolver kopieren…", sb_add_btn: "Kopieren",
+        sb_wheel_src: "Aktiver Clip (bearbeitbar)", sb_wheel_out: "Live-Ausgabe des Segments",
+        sb_wheel_hint: "Über ein Segment fahren oder klicken — Pin to Air schwebt die Karte",
+        sb_seal_hint: "1 Zeichen ändern für echten Web-Crypto-Ed25519-Test:",
+        sb_seal_btn: "Prüfen", sb_seal_reset: "Reset",
+        sb_seal_ok: "Dauerhaft lizenziert · Lokal per Ed25519 verifiziert.",
+        sb_seal_bad: "Ungültige Signatur — Manipulation lokal erkannt.",
+        sb_seal_wait: "14-Tage-Test aktiv · Klicken für echte Ed25519-Prüfung."
       },
       ja: {
         dir: "ltr",
         nav_demo: "ライブ体験", nav_features: "機能", nav_privacy: "設計", nav_pricing: "価格", nav_download: "ダウンロード",
         eyebrow: "Swift 6 · Apple Silicon · macOS 14+ · 完全オフライン",
         hero_title: "macOSのための精密クリップボードツール。",
-        hero_sub: "カーソル位置から即座にペースト、120HzのShake Wheelでオフライン変換、Pin to Airで画面上に固定。すべての履歴をMac内に完結させます。",
+        hero_sub: "カーソル位置から即座にペースト、120HzのラジアルShake Wheelでオフライン変換、Pin to Airで画面上に固定。すべての履歴をMac内に完結させます。",
         cta_trial: "14日間無料トライアル", cta_buy: "買い切りライセンス — $14.99",
         trust_1: "アカウント不要", trust_2: "テレメトリゼロ", trust_3: "Ed25519オフライン認証",
-        tab_revolver: "Revolver + エディタ", tab_wheel: "Shake Wheel + Air", tab_seal: "実Ed25519検証",
+        tab_wheel: "Shake Wheel（円形）", tab_revolver: "Revolver HUD", tab_seal: "Ed25519認証",
         feat_kicker: "機能", feat_title: "必要な瞬間だけ現れる、静かな道具。",
         feat_sub: "AppKit・SwiftUI・SQLite FTS5でネイティブ構築。Electronは一切不使用。",
         f1_t: "Revolverとインラインフック", f1_p: "Xcodeやメモ、ブラウザの入力カーソル横に履歴を表示。フォーカスを切らずにそのまま貼り付けられます。",
@@ -1072,19 +1141,29 @@
         q3: "複数のMacで使えますか？", a3: "はい、1つのライセンスでご本人所有のすべてのMacにご利用いただけます。",
         q4: "対応環境は？", a4: "macOS 14 Sonoma以降を搭載したApple Silicon Mac（M1以降）に対応しています。",
         footer_copy: "© 2026 PasteArc. 独立系macOSソフトウェア。", footer_spec: "Apple Silicon · macOS 14+ · 完全オフライン",
-        sb_add_placeholder: "テキストやJSONを入力して追加…", sb_add_btn: "コピー",
-        sb_recent: "ライブRevolver（クリックでカーソル位置へ貼付）", sb_editor: "ライブエディタ",
-        sb_wheel_in: "入力テキストへの実オフライン変換", sb_wheel_out: "実際の計算結果",
-        sb_seal_hint: "1文字でも編集して本物のEd25519検証を試せます：",
-        sb_seal_btn: "署名を検証", sb_seal_reset: "元に戻す",
-        sb_seal_ok: "Ed25519署名が有効 · 通信 0 B", sb_seal_bad: "署名が無効 — 改ざんをローカル検知",
-        sb_seal_wait: "クリックしてローカルEd25519検証を実行"
+        sb_add_placeholder: "テキストやJSONを入力してRevolverへ追加…", sb_add_btn: "コピー",
+        sb_wheel_src: "アクティブクリップ（編集可能）", sb_wheel_out: "スライスのリアルタイム変換結果",
+        sb_wheel_hint: "各スライスにホバー・クリック — Pin to Airで画面に固定",
+        sb_seal_hint: "1文字でも変更して本物のEd25519検証を試せます：",
+        sb_seal_btn: "検証", sb_seal_reset: "戻す",
+        sb_seal_ok: "ローカルEd25519で検証済み · 通信 0 B。",
+        sb_seal_bad: "署名不一致 — 改ざんをローカル検知しました。",
+        sb_seal_wait: "14日間トライアル中 · クリックしてローカル検証を実行。"
       }
     };
 
-    // Real cross-verified demo keypair (safe throwaway demo key, NOT production key)
+    // Real cross-verified throwaway demo keypair (NOT production key)
     const DEMO_PUB_B64 = "YWI0uX/MId4h6Qixy8H/DGySQm73EviMwO4sS2EAtHk=";
     const DEMO_VALID_KEY = "PA2.AWlDBYAEX-1a.ljBcYUJpZLYHLVDaIZUDykZgz95QQzMNnlplCBriiLeXyoDMyI9dnz5ZnGrH-NtDu_1GtIDNPLlKACvZ4gAdAQ";
+
+    const wheelSlices = [
+      { id: "sha256", label: "SHA-256", sub: "Digest" },
+      { id: "json", label: "JSON", sub: "Format" },
+      { id: "shell", label: "Shell", sub: "Escape" },
+      { id: "air", label: "Pin Air", sub: "Float" },
+      { id: "stats", label: "Stats", sub: "UTF-8" },
+      { id: "clean", label: "Plain", sub: "Clean" }
+    ];
 
     const liveClips = [
       { tag: "JSON", text: '{"app":"PasteArc","offline":true,"latencyMs":2.5}' },
@@ -1094,9 +1173,9 @@
     ];
 
     let currentLang = localStorage.getItem("pastearc_lang") || "en";
-    let currentMode = "revolver";
+    let currentMode = "wheel";
     let selectedClipIdx = 0;
-    let editorText = "// Click anywhere below, then click any clip in Revolver:\n";
+    let editorText = "// Notes.app — Click a clip in the floating Revolver HUD:\n";
     let wheelSource = liveClips[0].text;
     let wheelTransform = "sha256";
     let wheelOutput = "";
@@ -1104,7 +1183,8 @@
     let airGhost = false;
     let sealInput = DEMO_VALID_KEY;
     let sealState = "idle"; // idle | ok | bad
-    let sealDetail = "";
+    let sealKeyID = "PA-045FED5A";
+    let sealJustVerified = false;
 
     const root = document.documentElement;
     const langSelect = document.getElementById("lang-select");
@@ -1125,12 +1205,29 @@
       applyTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark");
     });
 
-    function t(key) {
-      return (i18n[currentLang] && i18n[currentLang][key]) || i18n.en[key] || key;
+    function t(key) { return (i18n[currentLang] && i18n[currentLang][key]) || i18n.en[key] || key; }
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
-    function escapeHtml(s) {
-      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    function polarToCartesian(cx, cy, r, angleDeg) {
+      const rad = (angleDeg - 90) * Math.PI / 180;
+      return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+    }
+
+    function annularWedgePath(cx, cy, rInner, rOuter, startAngle, endAngle) {
+      const p1 = polarToCartesian(cx, cy, rOuter, endAngle);
+      const p2 = polarToCartesian(cx, cy, rOuter, startAngle);
+      const p3 = polarToCartesian(cx, cy, rInner, startAngle);
+      const p4 = polarToCartesian(cx, cy, rInner, endAngle);
+      const largeArc = endAngle - startAngle <= 180 ? "0" : "1";
+      return [
+        `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
+        `A ${rOuter} ${rOuter} 0 ${largeArc} 0 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
+        `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}`,
+        `A ${rInner} ${rInner} 0 ${largeArc} 1 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}`,
+        "Z"
+      ].join(" ");
     }
 
     function b64urlDecode(str) {
@@ -1152,7 +1249,7 @@
         try {
           wheelOutput = JSON.stringify(JSON.parse(src), null, 2);
         } catch {
-          wheelOutput = `Not valid JSON — paste or type JSON above (e.g. {"ok":true}).`;
+          wheelOutput = `Not valid JSON — try typing {"ok":true} above.`;
         }
       } else if (wheelTransform === "shell") {
         wheelOutput = `'${src.replace(/'/g, "'\\''")}'`;
@@ -1161,6 +1258,10 @@
         const words = src.trim() ? src.trim().split(/\s+/).length : 0;
         const bytes = new TextEncoder().encode(src).length;
         wheelOutput = `Characters: ${chars}\nWords:      ${words}\nUTF-8 Size: ${bytes} bytes`;
+      } else if (wheelTransform === "clean") {
+        wheelOutput = src.replace(/\s+/g, " ").trim();
+      } else if (wheelTransform === "air") {
+        wheelOutput = `Pinned to Air (drag the floating glass window or toggle Ghost Mode):\n\n${src}`;
       }
       const outEl = document.getElementById("wheel-output-box");
       if (outEl) outEl.textContent = wheelOutput;
@@ -1169,21 +1270,17 @@
     async function verifyRealEd25519(keyStr) {
       try {
         const parts = keyStr.trim().split(".");
-        if (parts.length !== 3 || parts[0] !== "PA2") {
-          return { ok: false, detail: "Expected PA2.<payload>.<signature>" };
-        }
+        if (parts.length !== 3 || parts[0] !== "PA2") return { ok: false, keyID: "Invalid Format" };
         const payload = b64urlDecode(parts[1]);
         const sig = b64urlDecode(parts[2]);
         const pubRaw = Uint8Array.from(atob(DEMO_PUB_B64), c => c.charCodeAt(0));
         const pubKey = await crypto.subtle.importKey("raw", pubRaw, { name: "Ed25519" }, false, ["verify"]);
         const valid = await crypto.subtle.verify("Ed25519", pubKey, sig, payload);
-        if (!valid || payload.length !== 9) {
-          return { ok: false, detail: "Ed25519 signature mismatch" };
-        }
+        if (!valid || payload.length !== 9) return { ok: false, keyID: "Invalid Signature" };
         const keyID = "PA-" + Array.from(payload.slice(5, 9), b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
-        return { ok: true, detail: `PasteArc Lifetime · ${keyID}` };
+        return { ok: true, keyID };
       } catch {
-        return { ok: false, detail: "Malformed Base64URL or unsupported Ed25519" };
+        return { ok: false, keyID: "Invalid Signature" };
       }
     }
 
@@ -1193,84 +1290,58 @@
       langSelect.value = currentLang;
       root.lang = currentLang;
       root.dir = i18n[currentLang].dir;
-      document.querySelectorAll("[data-i18n]").forEach((el) => {
-        el.textContent = t(el.dataset.i18n);
-      });
+      document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
       renderSandbox();
     }
 
-    function renderSandbox() {
-      if (currentMode === "revolver") {
-        stage.innerHTML = `
-          <div class="pane">
-            <div class="pane-label"><span>${t("sb_recent")}</span><span>⌥ Space</span></div>
-            <div class="capture-row">
-              <input class="input-field" id="new-clip-input" placeholder="${escapeHtml(t("sb_add_placeholder"))}" />
-              <button class="btn btn-primary btn-sm" id="add-clip-btn">${t("sb_add_btn")}</button>
-            </div>
-            <div class="clip-list">
-              ${liveClips.map((c, idx) => `
-                <button class="clip-item ${idx === selectedClipIdx ? "selected" : ""}" data-clip="${idx}">
-                  <span class="clip-text">${escapeHtml(c.text)}</span>
-                  <span class="clip-tag">${escapeHtml(c.tag)}</span>
-                </button>
-              `).join("")}
-            </div>
-          </div>
-          <div class="pane">
-            <div class="pane-label"><span>${t("sb_editor")}</span><span>⏎ Paste</span></div>
-            <textarea class="live-editor" id="live-editor">${escapeHtml(editorText)}</textarea>
-          </div>
+    function buildRadialWheelSVG() {
+      const cx = 155, cy = 155, rIn = 58, rOut = 144, gap = 3.2;
+      const step = 360 / wheelSlices.length;
+      const activeSlice = wheelSlices.find(s => s.id === wheelTransform) || wheelSlices[0];
+
+      const slicesMarkup = wheelSlices.map((slice, idx) => {
+        const a0 = idx * step + gap / 2;
+        const a1 = (idx + 1) * step - gap / 2;
+        const mid = (a0 + a1) / 2;
+        const labelPos = polarToCartesian(cx, cy, (rIn + rOut) / 2, mid);
+        const isActive = slice.id === wheelTransform;
+        const rad = (mid - 90) * Math.PI / 180;
+        const dx = isActive ? Math.cos(rad) * 5 : 0;
+        const dy = isActive ? Math.sin(rad) * 5 : 0;
+
+        return `
+          <g class="radial-slice ${isActive ? "active" : ""}" data-wt="${slice.id}" style="transform: translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px);">
+            <path d="${annularWedgePath(cx, cy, rIn, rOut, a0, a1)}"></path>
+            <text x="${labelPos.x.toFixed(1)}" y="${(labelPos.y - 5).toFixed(1)}">${slice.label}</text>
+            <text x="${labelPos.x.toFixed(1)}" y="${(labelPos.y + 8).toFixed(1)}" style="font-size:8.5px;opacity:0.65;font-weight:500;">${slice.sub}</text>
+          </g>
         `;
+      }).join("");
 
-        const editor = document.getElementById("live-editor");
-        const input = document.getElementById("new-clip-input");
-        const addBtn = document.getElementById("add-clip-btn");
+      return `
+        <svg class="radial-svg" viewBox="0 0 310 310" role="group" aria-label="Shake Wheel radial slices">
+          ${slicesMarkup}
+          <circle class="wheel-hub" cx="${cx}" cy="${cy}" r="50"></circle>
+          <text class="wheel-hub-title" x="${cx}" y="${cy - 4}">${activeSlice.label}</text>
+          <text class="wheel-hub-sub" x="${cx}" y="${cy + 11}">120Hz · LOCAL</text>
+        </svg>
+      `;
+    }
 
-        editor.addEventListener("input", () => { editorText = editor.value; });
-
-        function addClip() {
-          const val = input.value.trim();
-          if (!val) return;
-          const tag = val.startsWith("{") ? "JSON" : /[\u0600-\u06FF]/.test(val) ? "FA" : "Text";
-          liveClips.unshift({ tag, text: val });
-          if (liveClips.length > 8) liveClips.pop();
-          selectedClipIdx = 0;
-          wheelSource = val;
-          renderSandbox();
-        }
-        addBtn.addEventListener("click", addClip);
-        input.addEventListener("keydown", (e) => { if (e.key === "Enter") addClip(); });
-
-        stage.querySelectorAll("[data-clip]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            selectedClipIdx = Number(btn.dataset.clip);
-            const clipVal = liveClips[selectedClipIdx].text;
-            const start = editor.selectionStart ?? editor.value.length;
-            const end = editor.selectionEnd ?? editor.value.length;
-            editor.value = editor.value.slice(0, start) + clipVal + editor.value.slice(end);
-            editorText = editor.value;
-            editor.focus();
-            editor.selectionStart = editor.selectionEnd = start + clipVal.length;
-            stage.querySelectorAll("[data-clip]").forEach((b, i) => b.classList.toggle("selected", i === selectedClipIdx));
-          });
-        });
-      } else if (currentMode === "wheel") {
+    function renderSandbox() {
+      if (currentMode === "wheel") {
         stage.innerHTML = `
-          <div class="pane">
-            <div class="pane-label"><span>${t("sb_wheel_in")}</span><span>120Hz</span></div>
-            <input class="input-field mono-input" id="wheel-source-input" value="${escapeHtml(wheelSource)}" />
-            <div class="wheel-grid">
-              <button class="wheel-btn ${wheelTransform === "sha256" ? "active" : ""}" data-wt="sha256">SHA-256 Digest</button>
-              <button class="wheel-btn ${wheelTransform === "json" ? "active" : ""}" data-wt="json">JSON Pretty-Print</button>
-              <button class="wheel-btn ${wheelTransform === "shell" ? "active" : ""}" data-wt="shell">Shell-Escape Path</button>
-              <button class="wheel-btn ${wheelTransform === "stats" ? "active" : ""}" data-wt="stats">UTF-8 &amp; Word Stats</button>
+          <div class="wheel-layout">
+            <div class="wheel-canvas-wrap">
+              ${buildRadialWheelSVG()}
+              <div style="font-size:11.5px;color:var(--ink-3);margin-top:8px;text-align:center;">${t("sb_wheel_hint")}</div>
             </div>
-            <button class="btn btn-outline btn-sm" id="pin-air-btn">Pin Output to Air</button>
-          </div>
-          <div class="pane">
-            <div class="pane-label"><span>${t("sb_wheel_out")}</span><span>Offline</span></div>
-            <div class="output-box" id="wheel-output-box"></div>
+            <div class="pane">
+              <div class="pane-label"><span>${t("sb_wheel_src")}</span><span>120Hz</span></div>
+              <input class="input-field mono-input" id="wheel-source-input" value="${escapeHtml(wheelSource)}" />
+              <div class="pane-label" style="margin-top:4px;"><span>${t("sb_wheel_out")}</span><span>Offline</span></div>
+              <div class="output-box" id="wheel-output-box"></div>
+            </div>
           </div>
           ${airPinnedText ? `
             <div class="air-clip ${airGhost ? "ghost" : ""}" id="air-clip-card">
@@ -1292,18 +1363,22 @@
           computeWheelOutput();
         });
 
-        stage.querySelectorAll("[data-wt]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            wheelTransform = btn.dataset.wt;
-            stage.querySelectorAll("[data-wt]").forEach((b) => b.classList.toggle("active", b.dataset.wt === wheelTransform));
-            computeWheelOutput();
+        stage.querySelectorAll(".radial-slice").forEach((el) => {
+          const activateSlice = (spawnAir) => {
+            wheelTransform = el.dataset.wt;
+            if (wheelTransform === "air" && spawnAir) {
+              airPinnedText = wheelSource;
+              airGhost = false;
+            }
+            renderSandbox();
+          };
+          el.addEventListener("mouseenter", () => {
+            if (wheelTransform !== el.dataset.wt && el.dataset.wt !== "air") {
+              wheelTransform = el.dataset.wt;
+              renderSandbox();
+            }
           });
-        });
-
-        document.getElementById("pin-air-btn").addEventListener("click", () => {
-          airPinnedText = wheelOutput || wheelSource;
-          airGhost = false;
-          renderSandbox();
+          el.addEventListener("click", () => activateSlice(true));
         });
 
         const airCard = document.getElementById("air-clip-card");
@@ -1319,7 +1394,6 @@
             airPinnedText = null;
             renderSandbox();
           });
-          // Drag support on desktop
           let dragging = false, ox = 0, oy = 0;
           airCard.addEventListener("pointerdown", (e) => {
             if (e.target.tagName === "BUTTON") return;
@@ -1343,45 +1417,126 @@
         }
 
         computeWheelOutput();
-      } else {
-        const cls = sealState === "ok" ? "verified" : sealState === "bad" ? "failed" : "";
-        const sym = sealState === "ok" ? "✓" : sealState === "bad" ? "✕" : "•";
-        const msg = sealState === "ok" ? t("sb_seal_ok") : sealState === "bad" ? t("sb_seal_bad") : t("sb_seal_wait");
-
+      } else if (currentMode === "revolver") {
         stage.innerHTML = `
-          <div class="pane">
-            <div class="pane-label"><span>Ed25519 · PA2 (103 chars)</span><span>Web Crypto</span></div>
-            <div style="font-size:12.5px;color:var(--ink-2);">${t("sb_seal_hint")}</div>
-            <input class="input-field mono-input" id="seal-key-input" value="${escapeHtml(sealInput)}" />
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-accent btn-sm" id="verify-seal-btn">${t("sb_seal_btn")}</button>
-              <button class="btn btn-outline btn-sm" id="reset-seal-btn">${t("sb_seal_reset")}</button>
+          <div class="revolver-desktop">
+            <div class="editor-chrome">
+              <span style="font-size:12px;font-weight:600;color:var(--ink-2);">Notes.app — Live Caret</span>
+              <div style="display:flex;gap:8px;flex:1;max-width:420px;">
+                <input class="input-field" id="new-clip-input" placeholder="${escapeHtml(t("sb_add_placeholder"))}" />
+                <button class="btn btn-primary btn-sm" id="add-clip-btn">${t("sb_add_btn")}</button>
+              </div>
             </div>
-          </div>
-          <div class="pane">
-            <div class="pane-label"><span>Network Monitor</span><span>0 B</span></div>
-            <div class="seal-badge ${cls}">
-              <span class="seal-ring">${sym}</span>
-              <div>
-                <div style="font-size:13px;font-weight:700;">${sealDetail || "Curve25519.Signing.PublicKey"}</div>
-                <div style="font-size:12px;color:var(--ink-2);">${msg}</div>
+            <div class="editor-area-wrap">
+              <textarea class="live-editor" id="live-editor">${escapeHtml(editorText)}</textarea>
+              <div class="revolver-hud" role="listbox" aria-label="Revolver HUD">
+                <div class="revolver-hud-head">
+                  <span>REVOLVER · CARET HUD</span>
+                  <span>⌥Space</span>
+                </div>
+                ${liveClips.map((c, idx) => `
+                  <button class="rev-row ${idx === selectedClipIdx ? "active" : ""}" data-clip="${idx}">
+                    <span class="rev-row-text">${escapeHtml(c.text)}</span>
+                    <span class="rev-row-idx">⌘${idx + 1}</span>
+                  </button>
+                `).join("")}
               </div>
             </div>
           </div>
         `;
 
+        const editor = document.getElementById("live-editor");
+        const input = document.getElementById("new-clip-input");
+        const addBtn = document.getElementById("add-clip-btn");
+
+        editor.addEventListener("input", () => { editorText = editor.value; });
+
+        function addClip() {
+          const val = input.value.trim();
+          if (!val) return;
+          const tag = val.startsWith("{") ? "JSON" : /[\u0600-\u06FF]/.test(val) ? "FA" : "Text";
+          liveClips.unshift({ tag, text: val });
+          if (liveClips.length > 6) liveClips.pop();
+          selectedClipIdx = 0;
+          wheelSource = val;
+          renderSandbox();
+        }
+        addBtn.addEventListener("click", addClip);
+        input.addEventListener("keydown", (e) => { if (e.key === "Enter") addClip(); });
+
+        stage.querySelectorAll("[data-clip]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            selectedClipIdx = Number(btn.dataset.clip);
+            const clipVal = liveClips[selectedClipIdx].text;
+            const start = editor.selectionStart ?? editor.value.length;
+            const end = editor.selectionEnd ?? editor.value.length;
+            editor.value = editor.value.slice(0, start) + clipVal + editor.value.slice(end);
+            editorText = editor.value;
+            editor.focus();
+            editor.selectionStart = editor.selectionEnd = start + clipVal.length;
+            stage.querySelectorAll("[data-clip]").forEach((b, i) => b.classList.toggle("active", i === selectedClipIdx));
+          });
+        });
+      } else {
+        const iconCls = sealState === "ok" ? "ok" : sealState === "bad" ? "bad" : "";
+        const iconSym = sealState === "ok" ? "✓" : sealState === "bad" ? "✕" : "⧗";
+        const title = sealState === "ok" ? "PasteArc Lifetime" : "14-Day Free Trial";
+        const badge = sealState === "ok" ? "Lifetime" : "14d left";
+        const subtitle = sealState === "ok" ? t("sb_seal_ok") : sealState === "bad" ? t("sb_seal_bad") : t("sb_seal_wait");
+
+        stage.innerHTML = `
+          <div class="license-card-replica">
+            <div class="seal-sheen ${sealJustVerified ? "animate" : ""}"></div>
+            <div class="license-top">
+              <div class="seal-icon-wrap">
+                <div class="seal-pulse-ring ${sealJustVerified ? "animate" : ""}"></div>
+                <div class="seal-icon-box ${iconCls}">${iconSym}</div>
+              </div>
+              <div style="flex:1;min-width:200px;">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;">
+                  <strong style="font-size:14px;">${title}</strong>
+                  <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:${sealState === "ok" ? "var(--green-soft)" : "var(--accent-soft)"};color:${sealState === "ok" ? "var(--green)" : "var(--accent)"};">${badge}</span>
+                </div>
+                <div style="font-size:12.5px;color:var(--ink-2);">${subtitle}</div>
+              </div>
+              <span style="font-family:var(--font-mono);font-size:11px;color:var(--ink-3);">0 B sent</span>
+            </div>
+
+            ${sealState === "ok" ? `
+              <div class="license-divider"></div>
+              <div class="engraved-strip">
+                <div class="engraved-cell"><small>KEY ID</small><span>${escapeHtml(sealKeyID)}</span></div>
+                <div class="engraved-cell"><small>VERIFICATION</small><span>Ed25519 · Local</span></div>
+                <div class="engraved-cell"><small>KEYCHAIN PROMPTS</small><span>0</span></div>
+              </div>
+            ` : ""}
+
+            <div class="license-divider"></div>
+            <div style="padding:14px 20px;display:flex;flex-direction:column;gap:10px;">
+              <div style="font-size:12px;color:var(--ink-2);">${t("sb_seal_hint")}</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input class="input-field mono-input" style="flex:1;min-width:220px;" id="seal-key-input" value="${escapeHtml(sealInput)}" />
+                <button class="btn btn-accent btn-sm" id="verify-seal-btn">${t("sb_seal_btn")}</button>
+                <button class="btn btn-outline btn-sm" id="reset-seal-btn">${t("sb_seal_reset")}</button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        sealJustVerified = false;
         const keyInput = document.getElementById("seal-key-input");
         keyInput.addEventListener("input", () => { sealInput = keyInput.value; });
         document.getElementById("verify-seal-btn").addEventListener("click", async () => {
           const res = await verifyRealEd25519(sealInput);
           sealState = res.ok ? "ok" : "bad";
-          sealDetail = res.detail;
+          sealKeyID = res.keyID;
+          sealJustVerified = res.ok;
           renderSandbox();
         });
         document.getElementById("reset-seal-btn").addEventListener("click", () => {
           sealInput = DEMO_VALID_KEY;
           sealState = "idle";
-          sealDetail = "";
+          sealJustVerified = false;
           renderSandbox();
         });
       }
