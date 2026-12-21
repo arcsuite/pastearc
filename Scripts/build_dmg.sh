@@ -14,6 +14,7 @@ APP_NAME="PasteArc"
 PARENT_APPS_DIR="$(cd "${ROOT_DIR}/.." && pwd)"
 DEPLOY_BUNDLE="${PARENT_APPS_DIR}/${APP_NAME}.app"
 DIST_DIR="${ROOT_DIR}/dist"
+WEB_DL_DIR="${ROOT_DIR}/Website/downloads"
 
 cd "${ROOT_DIR}"
 
@@ -31,14 +32,19 @@ DMG_NAME="${APP_NAME}-${VERSION}-build${BUILD_NUM}-arm64.dmg"
 DMG_PATH="${DIST_DIR}/${DMG_NAME}"
 DMG_SHA="${DMG_PATH}.sha256"
 
-mkdir -p "${DIST_DIR}"
+mkdir -p "${DIST_DIR}" "${WEB_DL_DIR}"
 WORK_DIR="$(mktemp -d /tmp/pastearc-dmg.XXXXXX)"
 STAGE_DIR="${WORK_DIR}/stage"
 RW_DMG="${WORK_DIR}/${APP_NAME}-rw.dmg"
 BG_PNG="${WORK_DIR}/bg.png"
+HDI_LOG="${WORK_DIR}/hdiutil.log"
+DEV_NAME=""
+MOUNT_POINT=""
 
 cleanup() {
-    if [ -n "${MOUNT_POINT:-}" ] && [ -d "${MOUNT_POINT}" ]; then
+    if [ -n "${DEV_NAME:-}" ]; then
+        hdiutil detach "${DEV_NAME}" -force >/dev/null 2>&1 || true
+    elif [ -n "${MOUNT_POINT:-}" ] && [ -d "${MOUNT_POINT}" ]; then
         hdiutil detach "${MOUNT_POINT}" -force >/dev/null 2>&1 || true
     fi
     rm -rf "${WORK_DIR}"
@@ -181,18 +187,28 @@ cp "${BG_PNG}" "${STAGE_DIR}/.background/bg.png"
 
 rm -f "${DMG_PATH}" "${DMG_SHA}"
 
-# Create temporary read-write DMG to apply Finder window geometry
+# Detach any leftover mounted volume with the same name from a prior run
+if [ -d "/Volumes/${VOL_NAME}" ]; then
+    hdiutil detach "/Volumes/${VOL_NAME}" -force >/dev/null 2>&1 || true
+    sleep 1
+fi
+
+# Create temporary read-write HFS+ DMG to apply Finder window geometry
 if hdiutil create \
     -volname "${VOL_NAME}" \
     -srcfolder "${STAGE_DIR}" \
+    -fs HFS+ \
     -ov -format UDRW \
-    "${RW_DMG}" >/dev/null 2>&1; then
+    "${RW_DMG}" >"${HDI_LOG}" 2>&1; then
 
-    MOUNT_POINT="$(hdiutil attach -readwrite -noverify -noautoopen "${RW_DMG}" 2>/dev/null \
-        | awk '/Apple_HFS|Apple_APFS/ {for (i=3; i<=NF; i++) printf "%s%s", $i, (i<NF ? " " : "")}')"
+    ATTACH_OUT="$(hdiutil attach -readwrite -noverify -noautoopen "${RW_DMG}" 2>>"${HDI_LOG}" || true)"
+    DEV_NAME="$(printf '%s\n' "${ATTACH_OUT}" | awk '/^\/dev\/disk/ {print $1; exit}')"
+    MOUNT_POINT="$(printf '%s\n' "${ATTACH_OUT}" | awk -F'\t' '/\/Volumes\// {print $NF; exit}')"
 
     if [ -n "${MOUNT_POINT}" ] && [ -d "${MOUNT_POINT}" ]; then
-        # Apply Finder layout when GUI session is available (safe no-op in headless CI)
+        mdutil -i off "${MOUNT_POINT}" >/dev/null 2>&1 || true
+
+        # Apply Finder layout when GUI session is available (safe no-op if Finder automation is not granted)
         osascript >/dev/null 2>&1 << APPLESCRIPT || true
 tell application "Finder"
     tell disk "${VOL_NAME}"
@@ -216,14 +232,31 @@ tell application "Finder"
 end tell
 APPLESCRIPT
         sync
-        hdiutil detach "${MOUNT_POINT}" >/dev/null 2>&1 || hdiutil detach "${MOUNT_POINT}" -force >/dev/null 2>&1
-        MOUNT_POINT=""
+        sleep 1
+        for _ in 1 2 3 4 5; do
+            if hdiutil detach "${DEV_NAME:-${MOUNT_POINT}}" >/dev/null 2>&1; then
+                DEV_NAME=""
+                MOUNT_POINT=""
+                break
+            fi
+            sleep 1
+        done
+        if [ -n "${DEV_NAME}" ] || [ -n "${MOUNT_POINT}" ]; then
+            hdiutil detach "${DEV_NAME:-${MOUNT_POINT}}" -force >/dev/null 2>&1 || true
+            DEV_NAME=""
+            MOUNT_POINT=""
+            sleep 1
+        fi
     fi
 
-    hdiutil convert "${RW_DMG}" -format UDZO -imagekey zlib-level=9 -o "${DMG_PATH}" >/dev/null
+    if ! hdiutil convert "${RW_DMG}" -format UDZO -imagekey zlib-level=9 -o "${DMG_PATH}" >>"${HDI_LOG}" 2>&1; then
+        echo "Error: hdiutil convert failed:"
+        cat "${HDI_LOG}"
+        exit 1
+    fi
 else
-    echo "Error: hdiutil could not create a virtual disk image in this environment."
-    echo "Run 'bash Scripts/build_dmg.sh' directly in macOS Terminal."
+    echo "Error: hdiutil create failed:"
+    cat "${HDI_LOG}"
     exit 1
 fi
 
@@ -238,9 +271,11 @@ else
 fi
 
 shasum -a 256 "${DMG_PATH}" > "${DMG_SHA}"
+cp -f "${DMG_PATH}" "${WEB_DL_DIR}/${DMG_NAME}"
 DMG_SIZE="$(du -sh "${DMG_PATH}" | awk '{print $1}')"
 
 echo "================================================================"
 echo "DMG Ready: ${DMG_PATH} (${DMG_SIZE})"
+echo "Web Copy:  ${WEB_DL_DIR}/${DMG_NAME}"
 echo "SHA-256:   $(cat "${DMG_SHA}")"
 echo "================================================================"
