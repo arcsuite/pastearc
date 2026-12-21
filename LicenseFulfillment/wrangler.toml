@@ -1,0 +1,13 @@
+name = "pastearc-license-fulfillment"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Set to your transactional email provider's JSON send endpoint (e.g. Resend /emails API)
+EMAIL_API_ENDPOINT = ""
+EMAIL_FROM = "PasteArc <licenses@yourdomain.com>"
+
+# Set these three secrets with `wrangler secret put <NAME>` (NEVER commit them):
+#   wrangler secret put LICENSE_ED25519_PRIVATE_KEY_B64
+#   wrangler secret put WEBHOOK_SIGNING_SECRET
+#   wrangler secret put EMAIL_API_KEY
