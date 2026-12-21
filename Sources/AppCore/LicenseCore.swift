@@ -1,7 +1,8 @@
 import CryptoKit
 import Foundation
 
-/// Signed payload embedded inside every offline PasteArc Lifetime license key (`PA1.<payload>.<sig>`).
+/// Signed payload embedded inside every offline PasteArc Lifetime license key.
+/// Supports both legacy `PA1.<base64url(json)>.<sig>` and compact binary `PA2.<base64url(9B)>.<sig>`.
 public struct LicensePayload: Codable, Equatable, Sendable {
     public let edition: String
     public let licensee: String
@@ -37,7 +38,7 @@ public enum LicenseVerificationError: Error, Equatable, Sendable, LocalizedError
         case .emptyKey:
             return "Please enter a PasteArc license key."
         case .malformedFormat:
-            return "Invalid license key format. Expected a key starting with PA1."
+            return "Invalid license key format. Expected a key starting with PA2. or PA1."
         case .publicKeyMissing:
             return "License verification key is not configured in this build yet."
         case .invalidPublicKey:
@@ -52,10 +53,13 @@ public enum LicenseVerificationError: Error, Equatable, Sendable, LocalizedError
 
 /// Offline Ed25519 license key codec powered by Apple's `CryptoKit`.
 /// Zero network calls, zero phone-home tracking.
-/// Format: `PA1.<base64url(payloadJSON)>.<base64url(ed25519Signature)>`
+/// - Compact `PA2.` format (default, ~103 chars total): 1B edition + 4B Unix epoch + 4B keyID + 64B Ed25519 sig.
+/// - Legacy `PA1.` format (supported for verification): full JSON payload + 64B Ed25519 sig.
 public enum LicenseKeyCodec: Sendable {
-    public static let prefix = "PA1"
+    public static let compactPrefix = "PA2"
+    public static let legacyPrefix = "PA1"
 
+    /// Signs a legacy `PA1.` JSON-payload license key.
     public static func sign(payload: LicensePayload, privateKeyBase64: String) -> String? {
         guard let rawKey = Data(base64Encoded: privateKeyBase64.trimmingCharacters(in: .whitespacesAndNewlines)),
               let privateKey = try? Curve25519.Signing.PrivateKey(rawRepresentation: rawKey) else {
@@ -68,7 +72,41 @@ public enum LicenseKeyCodec: Sendable {
               let signature = try? privateKey.signature(for: payloadData) else {
             return nil
         }
-        return "\(prefix).\(base64URLEncode(payloadData)).\(base64URLEncode(signature))"
+        return "\(legacyPrefix).\(base64URLEncode(payloadData)).\(base64URLEncode(signature))"
+    }
+
+    /// Signs a compact `PA2.` binary Ed25519 license key (~103 characters total, ~61% shorter than `PA1.`).
+    public static func signCompact(
+        editionByte: UInt8 = 0x01,
+        issuedAt: Date = Date(),
+        keyIDBytes: [UInt8]? = nil,
+        privateKeyBase64: String
+    ) -> String? {
+        guard let rawKey = Data(base64Encoded: privateKeyBase64.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let privateKey = try? Curve25519.Signing.PrivateKey(rawRepresentation: rawKey) else {
+            return nil
+        }
+
+        let idBytes: [UInt8]
+        if let provided = keyIDBytes, provided.count == 4 {
+            idBytes = provided
+        } else {
+            let randomVal = UInt32.random(in: 0...UInt32.max).bigEndian
+            idBytes = withUnsafeBytes(of: randomVal) { Array($0) }
+        }
+
+        let clampedEpoch = UInt32(max(0, min(Double(UInt32.max), issuedAt.timeIntervalSince1970.rounded(.down))))
+        var epochBE = clampedEpoch.bigEndian
+
+        var payloadData = Data(capacity: 9)
+        payloadData.append(editionByte)
+        withUnsafeBytes(of: &epochBE) { payloadData.append(contentsOf: $0) }
+        payloadData.append(contentsOf: idBytes)
+
+        guard let signature = try? privateKey.signature(for: payloadData) else {
+            return nil
+        }
+        return "\(compactPrefix).\(base64URLEncode(payloadData)).\(base64URLEncode(signature))"
     }
 
     public static func verify(
@@ -79,7 +117,11 @@ public enum LicenseKeyCodec: Sendable {
         guard !trimmed.isEmpty else { return .failure(.emptyKey) }
 
         let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 3, parts[0] == prefix else {
+        guard parts.count == 3 else {
+            return .failure(.malformedFormat)
+        }
+        let prefix = String(parts[0])
+        guard prefix == compactPrefix || prefix == legacyPrefix else {
             return .failure(.malformedFormat)
         }
 
@@ -99,6 +141,29 @@ public enum LicenseKeyCodec: Sendable {
 
         guard publicKey.isValidSignature(signatureData, for: payloadData) else {
             return .failure(.invalidSignature)
+        }
+
+        if prefix == compactPrefix {
+            guard payloadData.count == 9 else { return .failure(.corruptedPayload) }
+            let editionByte = payloadData[payloadData.startIndex]
+            let edition = editionByte == 0x01 ? "lifetime" : "edition-\(editionByte)"
+
+            var epochBE: UInt32 = 0
+            let epochStart = payloadData.startIndex + 1
+            for i in 0..<4 {
+                epochBE = (epochBE << 8) | UInt32(payloadData[epochStart + i])
+            }
+            let issuedAt = Date(timeIntervalSince1970: TimeInterval(epochBE))
+
+            let idStart = payloadData.startIndex + 5
+            let hexID = (0..<4).map { String(format: "%02X", payloadData[idStart + $0]) }.joined()
+            return .success(LicensePayload(
+                edition: edition,
+                licensee: "",
+                email: "",
+                issuedAt: issuedAt,
+                keyID: "PA-\(hexID)"
+            ))
         }
 
         let decoder = JSONDecoder()

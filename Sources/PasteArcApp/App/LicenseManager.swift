@@ -3,7 +3,8 @@ import AppCore
 import PlatformServices
 
 /// Coordinates PasteArc's 14-day offline trial and Ed25519 Lifetime license state.
-/// Reads `LicensePublicED25519Key` from `Info.plist` (empty until production release keys are embedded).
+/// Reads `LicensePublicED25519Key` from `Info.plist` and accesses macOS Keychain via
+/// a single cached record to eliminate redundant Keychain prompts.
 @MainActor
 @Observable
 public final class LicenseManager {
@@ -26,22 +27,19 @@ public final class LicenseManager {
 
     public init() {
         let now = Date()
-        let firstLaunch = LicenseKeychainStore.loadOrInitializeFirstLaunch(now: now)
-        let lastObserved = LicenseKeychainStore.loadLastObservedAt()
-        LicenseKeychainStore.recordObservedTimestamp(now)
-
+        let state = LicenseKeychainStore.recordObservedTimestampIfNeeded(now)
         let pubKey = (Bundle.main.object(forInfoDictionaryKey: "LicensePublicED25519Key") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
         var verified: LicensePayload?
-        if let savedKey = LicenseKeychainStore.loadLicenseKey(), !pubKey.isEmpty {
+        if let savedKey = state.licenseKey, !pubKey.isEmpty {
             if case .success(let payload) = LicenseKeyCodec.verify(key: savedKey, publicKeyBase64: pubKey) {
                 verified = payload
             }
         }
         self.status = TrialPolicyCore.evaluate(
-            firstLaunchAt: firstLaunch,
-            lastObservedAt: lastObserved,
+            firstLaunchAt: Date(timeIntervalSince1970: state.firstLaunchEpoch),
+            lastObservedAt: Date(timeIntervalSince1970: state.lastObservedEpoch),
             now: now,
             verifiedLicense: verified
         )
@@ -49,19 +47,16 @@ public final class LicenseManager {
 
     public func refresh() {
         let now = Date()
-        let firstLaunch = LicenseKeychainStore.loadOrInitializeFirstLaunch(now: now)
-        let lastObserved = LicenseKeychainStore.loadLastObservedAt()
-        LicenseKeychainStore.recordObservedTimestamp(now)
-
+        let state = LicenseKeychainStore.recordObservedTimestampIfNeeded(now)
         var verified: LicensePayload?
-        if let savedKey = LicenseKeychainStore.loadLicenseKey(), !publicKeyBase64.isEmpty {
+        if let savedKey = state.licenseKey, !publicKeyBase64.isEmpty {
             if case .success(let payload) = LicenseKeyCodec.verify(key: savedKey, publicKeyBase64: publicKeyBase64) {
                 verified = payload
             }
         }
         status = TrialPolicyCore.evaluate(
-            firstLaunchAt: firstLaunch,
-            lastObservedAt: lastObserved,
+            firstLaunchAt: Date(timeIntervalSince1970: state.firstLaunchEpoch),
+            lastObservedAt: Date(timeIntervalSince1970: state.lastObservedEpoch),
             now: now,
             verifiedLicense: verified
         )

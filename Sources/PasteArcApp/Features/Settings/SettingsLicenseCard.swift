@@ -16,9 +16,15 @@ struct SettingsLicenseCard: View {
     private var statusInfo: (title: String, subtitle: String, badge: String, tint: Color, symbol: String) {
         switch licenseManager.status {
         case .licensed(let payload):
+            let ownerLine: String
+            if payload.licensee.isEmpty && payload.email.isEmpty {
+                ownerLine = "License ID \(payload.keyID) · Offline Ed25519 verified."
+            } else {
+                ownerLine = "Licensed to \(payload.licensee) (\(payload.email)) · Offline Ed25519 verified."
+            }
             return (
                 "PasteArc Lifetime Licensed",
-                "Licensed to \(payload.licensee) (\(payload.email)) · Offline Ed25519 verified.",
+                ownerLine,
                 "Lifetime",
                 Color(nsColor: .systemGreen),
                 "checkmark.seal.fill"
@@ -105,7 +111,7 @@ struct SettingsLicenseCard: View {
             if showKeyInput && !licenseManager.status.isLicensed {
                 SettingsRowDivider()
                 HStack(spacing: 8) {
-                    TextField("Paste key (PA1.…)", text: $licenseKeyDraft)
+                    TextField("Paste key (PA2.… or PA1.…)", text: $licenseKeyDraft)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11.5 * fontScale, design: .monospaced))
                     Button("Verify") {
@@ -113,7 +119,8 @@ struct SettingsLicenseCard: View {
                         case .success(let payload):
                             licenseKeyDraft = ""
                             showKeyInput = false
-                            state.showStatus("Activated Lifetime license for \(payload.licensee).")
+                            let label = payload.licensee.isEmpty ? payload.keyID : payload.licensee
+                            state.showStatus("Activated Lifetime license (\(label)).")
                         case .failure(let error):
                             state.showStatus(error.localizedDescription)
                         }

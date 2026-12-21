@@ -458,6 +458,31 @@ func runCrossFeatureInteractionSuite(
         "CrossFeature 19J: Missing public key reports .publicKeyMissing explicitly"
     )
 
+    let compactKey = LicenseKeyCodec.signCompact(editionByte: 0x01, issuedAt: issued, privateKeyBase64: privKeyBase64) ?? ""
+    check(
+        compactKey.hasPrefix("PA2.") && compactKey.count < 115,
+        "CrossFeature 19J: Compact PA2 Ed25519 key stays under 115 characters (\(compactKey.count) chars)"
+    )
+    if case .success(let compactPayload) = LicenseKeyCodec.verify(key: compactKey, publicKeyBase64: pubKeyBase64) {
+        check(
+            compactPayload.edition == "lifetime" && compactPayload.keyID.hasPrefix("PA-") && Int(compactPayload.issuedAt.timeIntervalSince1970) == Int(issued.timeIntervalSince1970),
+            "CrossFeature 19J: Compact PA2 key round-trips edition, timestamp & keyID offline"
+        )
+    } else {
+        check(false, "CrossFeature 19J: Compact PA2 key round-trips edition, timestamp & keyID offline")
+    }
+    var tamperedChars = Array(compactKey)
+    let sigMid = tamperedChars.count - 10
+    tamperedChars[sigMid] = tamperedChars[sigMid] == "A" ? "B" : "A"
+    check(
+        LicenseKeyCodec.verify(key: String(tamperedChars), publicKeyBase64: pubKeyBase64) == .failure(.invalidSignature),
+        "CrossFeature 19J: Tampered PA2 signature is rejected"
+    )
+    check(
+        LicenseKeyCodec.verify(key: compactKey, publicKeyBase64: otherPubBase64) == .failure(.invalidSignature),
+        "CrossFeature 19J: Wrong Ed25519 public key rejects valid PA2 signature"
+    )
+
     let launchDate = Date(timeIntervalSince1970: 1_766_000_000)
     let day1 = TrialPolicyCore.evaluate(firstLaunchAt: launchDate, lastObservedAt: launchDate, now: launchDate.addingTimeInterval(3600), verifiedLicense: nil)
     let day14 = TrialPolicyCore.evaluate(firstLaunchAt: launchDate, lastObservedAt: launchDate.addingTimeInterval(13 * 86_400), now: launchDate.addingTimeInterval(13.5 * 86_400), verifiedLicense: nil)

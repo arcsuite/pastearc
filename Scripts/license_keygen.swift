@@ -2,10 +2,10 @@
 import CryptoKit
 import Foundation
 
-// Offline Ed25519 keypair & PA1 license key generator for PasteArc.
+// Offline Ed25519 keypair & compact PA2 license key generator for PasteArc.
 // Usage:
 //   swift Scripts/license_keygen.swift generate-keypair
-//   swift Scripts/license_keygen.swift issue --private-key-file <path> --name "<Name>" --email "<email>" [--edition lifetime]
+//   swift Scripts/license_keygen.swift issue --private-key-file <path> [--format pa2|pa1] [--name "<Name>" --email "<email>"]
 
 struct LicensePayload: Codable {
     let edition: String
@@ -50,12 +50,7 @@ case "generate-keypair":
     print("PUBLIC_KEY_BASE64=\(pub.rawRepresentation.base64EncodedString())")
 
 case "issue":
-    guard let name = argValue("--name", in: args), !name.isEmpty,
-          let email = argValue("--email", in: args), !email.isEmpty else {
-        fputs("Error: --name and --email are required.\n", stderr)
-        exit(1)
-    }
-    let edition = argValue("--edition", in: args) ?? "lifetime"
+    let format = (argValue("--format", in: args) ?? "pa2").lowercased()
     let privB64: String
     if let keyFile = argValue("--private-key-file", in: args) {
         guard let content = try? String(contentsOfFile: keyFile, encoding: .utf8) else {
@@ -76,25 +71,48 @@ case "issue":
         exit(1)
     }
 
-    let keyID = "PA-\(UUID().uuidString.prefix(8).uppercased())"
-    let payload = LicensePayload(
-        edition: edition,
-        licensee: name,
-        email: email,
-        issuedAt: Date(),
-        keyID: keyID
-    )
-    let encoder = JSONEncoder()
-    encoder.dateEncodingStrategy = .iso8601
-    encoder.outputFormatting = [.sortedKeys]
+    let key: String
+    if format == "pa1" {
+        guard let name = argValue("--name", in: args), !name.isEmpty,
+              let email = argValue("--email", in: args), !email.isEmpty else {
+            fputs("Error: --name and --email are required for --format pa1.\n", stderr)
+            exit(1)
+        }
+        let edition = argValue("--edition", in: args) ?? "lifetime"
+        let keyID = "PA-\(UUID().uuidString.prefix(8).uppercased())"
+        let payload = LicensePayload(
+            edition: edition,
+            licensee: name,
+            email: email,
+            issuedAt: Date(),
+            keyID: keyID
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        guard let payloadData = try? encoder.encode(payload),
+              let signature = try? privateKey.signature(for: payloadData) else {
+            fputs("Error: Failed to encode or sign PA1 payload.\n", stderr)
+            exit(1)
+        }
+        key = "PA1.\(base64URLEncode(payloadData)).\(base64URLEncode(signature))"
+    } else {
+        // Compact PA2 binary format: 1B edition (0x01=lifetime) + 4B Unix epoch + 4B random keyID + 64B Ed25519 sig (~103 chars).
+        let clampedEpoch = UInt32(max(0, min(Double(UInt32.max), Date().timeIntervalSince1970.rounded(.down))))
+        var epochBE = clampedEpoch.bigEndian
+        var randomID = UInt32.random(in: 0...UInt32.max).bigEndian
 
-    guard let payloadData = try? encoder.encode(payload),
-          let signature = try? privateKey.signature(for: payloadData) else {
-        fputs("Error: Failed to encode or sign payload.\n", stderr)
-        exit(1)
+        var payloadData = Data(capacity: 9)
+        payloadData.append(0x01)
+        withUnsafeBytes(of: &epochBE) { payloadData.append(contentsOf: $0) }
+        withUnsafeBytes(of: &randomID) { payloadData.append(contentsOf: $0) }
+
+        guard let signature = try? privateKey.signature(for: payloadData) else {
+            fputs("Error: Failed to sign PA2 payload.\n", stderr)
+            exit(1)
+        }
+        key = "PA2.\(base64URLEncode(payloadData)).\(base64URLEncode(signature))"
     }
-
-    let key = "PA1.\(base64URLEncode(payloadData)).\(base64URLEncode(signature))"
 
     // Self-verify signature immediately before outputting.
     let parts = key.split(separator: ".")
