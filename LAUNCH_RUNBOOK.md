@@ -1,37 +1,28 @@
 # PasteArc Launch Runbook
 
-Everything engineering-wise is complete and verified (`PasteArc.app` + `PasteArc-1.0.0-build3-arm64.dmg` + `Website/` + `LicenseFulfillment/worker.mjs`). Only these 4 external-account steps remain to go live:
+Everything engineering-wise is complete and verified:
+- **Signed App Bundle**: `PasteArc.app` (`1.0.0`, build `3`, 617/617 ReliabilityVerifier PASS, zero Keychain prompts)
+- **DMG Installer**: `dist/PasteArc-1.0.0-build3-arm64.dmg` & `Website/downloads/PasteArc-1.0.0-build3-arm64.dmg` (`9.5 MB`)
+- **Landing Page + Showcase**: `Website/` (local Vazirmatn fonts, Open Graph card, 3 Retina `1920×1200` native SwiftUI screenshots in `Website/assets/showcase/`)
+- **Zero-Server License Pool**: `.pastearc-secrets/license_keys_pool_100.txt` (100 unique, self-verified `PA2.` Lifetime keys, gitignored & `0600`)
 
-## 1. (Optional) Add Real Showcase Clips to the Landing Page
-Record 3 short 5–7s 16:10 clips (or Retina PNGs) of `PasteArc.app` and drop them into `Website/assets/showcase/`:
-- `shake-wheel.mp4` (or `.png`)
-- `revolver.mp4` (or `.png`)
-- `pin-to-air.mp4` (or `.png`)
+Only **2 external-account steps** remain to go live:
 
-## 2. Deploy the Landing Page (Cloudflare Pages)
+## 1. Create the Store Product (Lemon Squeezy / Gumroad — Zero Server Needed)
+1. Create a one-time product: **PasteArc Lifetime** — **$14.99** launch price ($24.99 standard).
+2. Enable **Custom / Pre-generated License Keys** and paste the 100 keys from `.pastearc-secrets/license_keys_pool_100.txt` (each buyer automatically receives 1 unique offline `PA2.` key — no server or webhook required!).
+3. Copy your live Checkout URL and replace `#checkout-link` in `Website/index.html`.
+
+*(Optional advanced alternative: deploy `LicenseFulfillment/worker.mjs` on Cloudflare Workers if you ever want unlimited real-time webhook key generation.)*
+
+## 2. Publish the Landing Page (Cloudflare Pages or Netlify)
+Drag and drop the `Website/` folder directly into the **Cloudflare Pages** (or **Netlify**) dashboard — or run:
 ```bash
 cd "/Users/alirezamehrayin/Documents/0. Applications/PasteArc"
 npx wrangler pages deploy Website --project-name pastearc
 ```
-*(Or drag-and-drop the `Website/` folder into Cloudflare Pages / Netlify dashboard.)*
 
-## 3. Deploy the Offline License Fulfillment Worker (Cloudflare Workers)
-```bash
-cd "/Users/alirezamehrayin/Documents/0. Applications/PasteArc/LicenseFulfillment"
-npx wrangler secret put PA2_PRIVATE_KEY_RAW_B64 < ../.pastearc-secrets/license_ed25519_private.key
-npx wrangler secret put WEBHOOK_SIGNING_SECRET
-npx wrangler secret put EMAIL_API_ENDPOINT
-npx wrangler secret put EMAIL_API_KEY
-npx wrangler secret put EMAIL_FROM
-npx wrangler deploy
-```
-
-## 4. Connect Your Checkout Provider (Lemon Squeezy / Paddle)
-1. Create a one-time product: **PasteArc Lifetime** — **$14.99** launch price ($24.99 standard).
-2. Point the `order_created` webhook to your deployed Cloudflare Worker URL from Step 3.
-3. Replace `#checkout-link` in `Website/index.html` with your live Checkout URL, then re-run Step 2.
-
-## Optional: Apple Developer ID Signing & Notarization
+## Optional Later: Apple Developer ID Signing & Notarization
 When you have an active Apple Developer ID certificate installed in Keychain:
 ```bash
 cd "/Users/alirezamehrayin/Documents/0. Applications/PasteArc"
