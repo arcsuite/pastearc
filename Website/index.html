@@ -658,6 +658,7 @@
           <div>
             <a class="btn btn-outline" style="width:100%;" href="downloads/PasteArc-1.0.0-build3-arm64.dmg" data-i18n="p1_cta">Download PasteArc DMG</a>
             <div style="margin-top:8px;font-family:var(--font-mono);font-size:10.5px;color:var(--ink-3);text-align:center;direction:ltr;" title="SHA-256: 8ac2df35cc3a198414f750942902d19e6f6e14dc44d99b4e1e675e69167050c7">9.5 MB · SHA-256 8ac2df35…7050c7</div>
+            <div style="margin-top:6px;font-size:11.5px;color:var(--ink-3);text-align:center;" data-i18n="install_tip">First launch: System Settings → Privacy &amp; Security → Open Anyway.</div>
           </div>
         </div>
 
@@ -677,7 +678,10 @@
               <li data-i18n="p2_l4">All PasteArc 1.x updates included</li>
             </ul>
           </div>
-          <a class="btn btn-accent" href="#checkout-link" data-i18n="p2_cta">Get Lifetime License — $14.99</a>
+          <div>
+            <a class="btn btn-accent" id="checkout-btn" style="width:100%;" href="#pricing" data-i18n="p2_cta">Get Lifetime License — $14.99</a>
+            <div id="checkout-note" style="display:none;margin-top:8px;font-size:12px;color:var(--ink-2);text-align:center;padding:8px 10px;border-radius:10px;background:var(--surface-muted);" data-i18n="checkout_pending">Download the full 14-day free trial now — direct checkout opens shortly.</div>
+          </div>
         </div>
       </div>
     </div>
@@ -702,6 +706,10 @@
         <details>
           <summary data-i18n="q4">Which Macs are supported?</summary>
           <p data-i18n="a4">PasteArc is built natively in Swift 6 for Apple Silicon (M1, M2, M3, M4 and newer) running macOS 14 Sonoma or later.</p>
+        </details>
+        <details>
+          <summary data-i18n="q5">How do I open PasteArc on first launch if macOS shows a warning?</summary>
+          <p data-i18n="a5">Drag PasteArc.app to Applications, attempt to open it once, then go to System Settings → Privacy &amp; Security and click Open Anyway. After that first confirmation, macOS opens it normally.</p>
         </details>
       </div>
     </div>
@@ -757,6 +765,9 @@
         q2: "Does PasteArc ever phone home to check my license?", a2: "Never. Your key is verified locally on your Mac using Ed25519 (Apple CryptoKit). Zero servers, zero accounts, zero Keychain nags.",
         q3: "Can I use one license across my MacBook and desktop Mac?", a3: "Yes. One Lifetime license covers all personal Macs you own—with no online seat deactivation required.",
         q4: "Which Macs are supported?", a4: "PasteArc is built natively in Swift 6 for Apple Silicon (M1, M2, M3, M4 and newer) running macOS 14 Sonoma or later.",
+        q5: "How do I open PasteArc on first launch if macOS shows a warning?", a5: "Drag PasteArc.app to Applications, open it once, then go to System Settings → Privacy & Security and click Open Anyway. After that, macOS opens it normally.",
+        install_tip: "First launch: System Settings → Privacy & Security → Open Anyway.",
+        checkout_pending: "Download the full 14-day free trial now — direct checkout opens shortly.",
         footer_copy: "© 2026 PasteArc. Independent macOS software.", footer_spec: "Apple Silicon · macOS 14+ · Offline-First"
       },
       fa: {
@@ -800,6 +811,9 @@
         q2: "آیا PasteArc برای چک کردن لایسنس به اینترنت وصل می‌شود؟", a2: "هرگز. کلید شما به‌صورت محلی روی مک با Ed25519 و CryptoKit تأیید می‌شود — بدون سرور و بدون پرامپت آزاردهنده Keychain.",
         q3: "آیا یک لایسنس روی مک‌بوک و مک رومیزی هم‌زمان کار می‌کند؟", a3: "بله. یک لایسنس دائمی همه مک‌های شخصی خودتان را پوشش می‌دهد بدون نیاز به غیرفعال‌سازی آنلاین.",
         q4: "روی چه مک‌هایی اجرا می‌شود؟", a4: "به‌صورت بومی با Swift 6 برای مک‌های اپل سیلیکون (M1 به بعد) با macOS 14 Sonoma یا جدیدتر ساخته شده است.",
+        q5: "اگر macOS در اجرای اول هشدار امنیتی نشان داد چطور بازش کنم؟", a5: "فایل PasteArc.app را به پوشه Applications بکشید، یک‌بار باز کنید و سپس در System Settings → Privacy & Security روی Open Anyway بزنید. پس از این یک‌بار، برنامه همیشه عادی باز می‌شود.",
+        install_tip: "اجرای اول: System Settings → Privacy & Security → Open Anyway",
+        checkout_pending: "هم‌اکنون نسخه کامل تست ۱۴ روزه را دانلود کنید — لینک خرید مستقیم به‌زودی فعال می‌شود.",
         footer_copy: "© 2026 PasteArc. نرم‌افزار مستقل macOS.", footer_spec: "اپل سیلیکون · macOS 14+ · کاملاً آفلاین"
       },
       de: {
@@ -843,6 +857,9 @@
         q2: "Prüft PasteArc die Lizenz online?", a2: "Nie. Der Schlüssel wird lokal per Ed25519 (CryptoKit) geprüft — ohne Server und ohne Schlüsselbund-Dialoge.",
         q3: "Kann ich eine Lizenz auf mehreren eigenen Macs nutzen?", a3: "Ja, eine Lifetime-Lizenz gilt für alle persönlichen Macs.",
         q4: "Welche Macs werden unterstützt?", a4: "Apple Silicon (M1 und neuer) mit macOS 14 Sonoma oder neuer.",
+        q5: "Wie öffne ich PasteArc beim ersten Start, falls macOS warnt?", a5: "Ziehe PasteArc.app in Programme, öffne sie einmal und klicke unter Systemeinstellungen → Datenschutz & Sicherheit auf Dennoch öffnen.",
+        install_tip: "Erster Start: Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen.",
+        checkout_pending: "Lade jetzt die 14-Tage-Testversion — der Direktkauf startet in Kürze.",
         footer_copy: "© 2026 PasteArc. Unabhängige macOS-Software.", footer_spec: "Apple Silicon · macOS 14+ · Offline-First"
       },
       ja: {
@@ -886,6 +903,9 @@
         q2: "ライセンス確認のために通信しますか？", a2: "一切しません。Apple CryptoKit（Ed25519）でローカル検証されるため、完全オフラインで動作します。",
         q3: "複数のMacで使えますか？", a3: "はい、1つのライセンスでご本人所有のすべてのMacにご利用いただけます。",
         q4: "対応環境は？", a4: "macOS 14 Sonoma以降を搭載したApple Silicon Mac（M1以降）に対応しています。",
+        q5: "初回起動時にmacOSの警告が表示された場合は？", a5: "PasteArc.appをアプリケーションへ移動して一度開き、「システム設定 → プライバシーとセキュリティ」で「このまま開く」をクリックしてください。",
+        install_tip: "初回起動：システム設定 → プライバシーとセキュリティ → このまま開く",
+        checkout_pending: "まずは14日間無料トライアルをお試しください。直接購入リンクはまもなく公開されます。",
         footer_copy: "© 2026 PasteArc. 独立系macOSソフトウェア。", footer_spec: "Apple Silicon · macOS 14+ · 完全オフライン"
       }
     };
@@ -977,6 +997,20 @@
         loadChapterMedia(currentChapter);
       });
     });
+
+    const CHECKOUT_URL = "";
+    const checkoutBtn = document.getElementById("checkout-btn");
+    const checkoutNote = document.getElementById("checkout-note");
+    if (CHECKOUT_URL) {
+      checkoutBtn.href = CHECKOUT_URL;
+      checkoutBtn.target = "_blank";
+      checkoutBtn.rel = "noopener noreferrer";
+    } else {
+      checkoutBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        checkoutNote.style.display = "block";
+      });
+    }
 
     langSelect.addEventListener("change", () => applyLanguage(langSelect.value));
     applyLanguage(currentLang);
