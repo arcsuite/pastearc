@@ -177,14 +177,35 @@ struct SequenceStepRowView: View {
                     set: { sequence.updateStep(id: step.id, forcePlainText: $0) }
                 ))
 
-                Menu("Per-Step Transform") {
-                    Button("None") { sequence.updateStep(id: step.id, transform: .some(nil)) }
-                    Divider()
-                    ForEach([TextTransformation.trimWhitespace, .uppercase, .lowercase, .titleCase, .stripURLTrackers, .prettyPrintJSON], id: \.self) { t in
-                        Button(t.displayName) {
-                            sequence.updateStep(id: step.id, transform: .some(t))
+                Menu {
+                    Button {
+                        sequence.updateStep(id: step.id, transform: .some(nil))
+                    } label: {
+                        if step.transform == nil {
+                            Label("None", systemImage: "checkmark")
+                        } else {
+                            Text("None")
                         }
                     }
+                    Divider()
+                    ForEach([TextTransformation.trimWhitespace, .uppercase, .lowercase, .titleCase, .stripURLTrackers, .prettyPrintJSON], id: \.self) { t in
+                        Button {
+                            sequence.updateStep(id: step.id, transform: .some(t))
+                        } label: {
+                            let icon: String = switch t {
+                            case .trimWhitespace: "scissors"
+                            case .uppercase: "textformat.size.larger"
+                            case .lowercase: "textformat.size.smaller"
+                            case .titleCase: "textformat"
+                            case .stripURLTrackers: "link.badge.plus"
+                            case .prettyPrintJSON: "curlybraces"
+                            default: "wand.and.stars"
+                            }
+                            Label(t.displayName, systemImage: step.transform == t ? "checkmark" : icon)
+                        }
+                    }
+                } label: {
+                    Label("Per-Step Transform", systemImage: "wand.and.stars")
                 }
             }
 

@@ -390,6 +390,47 @@ public final class AppCoordinator {
         get { preferences.dismissAccessibilityBanner }
         set { preferences.dismissAccessibilityBanner = newValue }
     }
+    public var hadAccessibilityPermissionBefore: Bool {
+        get { preferences.hadAccessibilityPermissionBefore }
+        set { preferences.hadAccessibilityPermissionBefore = newValue }
+    }
+    /// True when PasteArc previously had Accessibility permission, but macOS has since revoked or reset it (e.g. after an update/rebuild).
+    public var isAccessibilityPermissionReset: Bool {
+        AccessibilityPermissionHelper.isDirectBuild && hadAccessibilityPermissionBefore && !isAccessibilityGranted
+    }
+    /// Enabled features that actively rely on macOS Accessibility permission.
+    public var accessibilityDependentFeatures: [String] {
+        var features: [String] = []
+        if autoPasteEnabled {
+            features.append("Direct Auto-Paste")
+        }
+        if revolverEnabled && inlineTextHookEnabled {
+            features.append("Revolver Text-Box Button")
+        } else if revolverEnabled {
+            features.append("Revolver Cursor Anchoring")
+        }
+        if finderCutEnabled {
+            features.append("Finder Cut (⌘X → ⌘V)")
+        }
+        if burnCopyEnabled {
+            features.append("Burn Copy")
+        }
+        return features
+    }
+    /// Compact human-readable list of affected features for banners.
+    public var accessibilityAffectedSummary: String {
+        let features = accessibilityDependentFeatures
+        switch features.count {
+        case 0: return "Direct Auto-Paste"
+        case 1: return features[0]
+        case 2: return "\(features[0]) & \(features[1])"
+        default: return "\(features[0]), \(features[1]) & more"
+        }
+    }
+    /// True when at least one enabled feature requires Accessibility and permission is currently missing.
+    public var needsAccessibilityAttention: Bool {
+        AccessibilityPermissionHelper.isDirectBuild && !isAccessibilityGranted && !accessibilityDependentFeatures.isEmpty
+    }
     public var defaultPlainTextPaste: Bool {
         get { preferences.defaultPlainTextPaste }
         set { preferences.defaultPlainTextPaste = newValue }

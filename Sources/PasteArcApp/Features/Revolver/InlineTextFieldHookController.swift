@@ -675,17 +675,23 @@ private struct InlineTextFieldHookView: View {
                 value: model.isAppeared
             )
             .contextMenu {
-                Button("Open Revolver") {
+                Button {
                     onTriggerRevolver()
+                } label: {
+                    Label("Open Revolver", systemImage: "dial.medium")
                 }
                 if let bid = model.bundleID, !bid.isEmpty {
-                    Button("Mute in \(model.appName)") {
+                    Button {
                         onMuteCurrentApp()
+                    } label: {
+                        Label("Mute in \(model.appName)", systemImage: "bell.slash")
                     }
                 }
                 Divider()
-                Button("Inline Hook Settings…") {
+                Button {
                     onOpenSettings()
+                } label: {
+                    Label("Revolver Settings…", systemImage: "gearshape")
                 }
             }
             .help("Open PasteArc Revolver (\(model.clipCount) clips) — Right-click to mute in \(model.appName)")

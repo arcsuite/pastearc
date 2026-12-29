@@ -23,6 +23,17 @@ struct SettingsRevolverSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
+            if AccessibilityPermissionHelper.isDirectBuild && coordinator.revolverEnabled && !coordinator.isAccessibilityGranted {
+                SettingsAccessibilityRequirementCard(
+                    coordinator: coordinator,
+                    state: state,
+                    featureName: "Revolver Text-Box Button & Cursor Anchoring",
+                    missingReason: "Grant Accessibility access in System Settings → Privacy & Security → Accessibility so the Text-Box Quick Button appears beside text fields and Revolver anchors right at your cursor.",
+                    isSolid: isSolid,
+                    fontScale: scale
+                )
+            }
+
             SettingsGroupCard(
                 title: "3D Quick-Paste Cylinder",
                 footer: "Turning off Revolver frees its global shortcut (\(revolverShortcutDisplay)) and hides Revolver buttons from the Command Bar.",

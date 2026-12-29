@@ -109,7 +109,7 @@ extension ShakeWheelStudioView {
             .help("Close Studio (Esc)")
 
             Menu {
-                Button("Reset \(ui.selectedCategory.displayName) Wheel") {
+                Button {
                     triggerThanosPoof(at: wheelCenter, tint: ColorTokens.accent)
                     withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
                         coordinator.radialWheelConfig.resetCategory(ui.selectedCategory)
@@ -118,8 +118,10 @@ extension ShakeWheelStudioView {
                     }
                     HapticDetentEngine.deleteSnap()
                     RevolverSoundEngine.shared.playUndoShimmer()
+                } label: {
+                    Label("Reset \(ui.selectedCategory.displayName) Wheel", systemImage: "arrow.counterclockwise")
                 }
-                Button("Reset All Wheels", role: .destructive) {
+                Button(role: .destructive) {
                     triggerThanosPoof(at: wheelCenter, tint: Color(nsColor: .systemRed))
                     withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
                         coordinator.radialWheelConfig.resetAll()
@@ -128,6 +130,8 @@ extension ShakeWheelStudioView {
                     }
                     HapticDetentEngine.deleteSnap()
                     RevolverSoundEngine.shared.playSnapDissolve()
+                } label: {
+                    Label("Reset All Wheels", systemImage: "trash")
                 }
             } label: {
                 Image(systemName: "arrow.counterclockwise")

@@ -292,6 +292,9 @@ extension AppCoordinator {
         let wasGranted = isAccessibilityGranted
         let nowGranted = AccessibilityPermissionHelper.isAccessibilityGranted
         isAccessibilityGranted = nowGranted
+        if nowGranted && !hadAccessibilityPermissionBefore {
+            hadAccessibilityPermissionBefore = true
+        }
         if wasGranted != nowGranted {
             if wasGranted && !nowGranted {
                 dismissAccessibilityBanner = false
@@ -303,7 +306,7 @@ extension AppCoordinator {
         }
         if !wasGranted && nowGranted {
             onLayoutContextChanged?()
-            showTransientFeedback("Direct Auto-Paste Active!")
+            showTransientFeedback("Accessibility Active — Auto-Paste, Revolver & Finder Cut Ready")
         }
     }
 

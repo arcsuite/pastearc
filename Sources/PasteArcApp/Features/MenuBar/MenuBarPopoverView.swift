@@ -131,7 +131,7 @@ struct MenuBarPopoverView: View {
         LiquidStageContainer(cornerRadius: 16, isSolid: isSolid) {
             VStack(spacing: 0) {
                 headerStrip
-                if AccessibilityPermissionHelper.isDirectBuild && coordinator.autoPasteEnabled && !coordinator.isAccessibilityGranted {
+                if coordinator.needsAccessibilityAttention {
                     accessibilityNoticeStrip
                 }
                 Divider().opacity(0.28)
@@ -229,12 +229,15 @@ struct MenuBarPopoverView: View {
     }
 
     private var accessibilityNoticeStrip: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "bolt.shield.fill")
+        let isReset = coordinator.isAccessibilityPermissionReset
+        return HStack(spacing: 6) {
+            Image(systemName: isReset ? "exclamationmark.shield.fill" : "bolt.shield.fill")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(ColorTokens.sensitiveWarning)
                 .accessibilityHidden(true)
-            Text("Accessibility needed for Auto-Paste")
+            Text(isReset
+                 ? "Accessibility reset — remove (−) & re-add (+)"
+                 : "Accessibility needed (\(coordinator.accessibilityAffectedSummary))")
                 .font(.system(size: 10.5 * scale, weight: .medium))
                 .foregroundStyle(ColorTokens.primaryText)
                 .lineLimit(1)
@@ -251,14 +254,14 @@ struct MenuBarPopoverView: View {
             .accessibilityLabel("Refresh Accessibility Permission Status")
             .accessibilityHint("Re-checks whether macOS Accessibility permission is enabled.")
             .help("Re-check Accessibility permission")
-            Button("Enable…") {
+            Button(isReset ? "Fix…" : "Enable…") {
                 onDismiss()
                 coordinator.requestAccessibilityForAutoPaste()
             }
             .nativeProminentCapsuleButton()
             .controlSize(.mini)
-            .accessibilityLabel("Enable Accessibility Permission")
-            .accessibilityHint("Opens macOS Accessibility settings so PasteArc can paste directly into apps.")
+            .accessibilityLabel(isReset ? "Fix Accessibility Permission" : "Enable Accessibility Permission")
+            .accessibilityHint("Opens macOS Accessibility settings. If PasteArc is listed after an update, remove it with minus and add it again.")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -703,30 +706,47 @@ struct MenuBarPopoverView: View {
         HStack(spacing: 10) {
             Menu {
                 if coordinator.isCapturePaused {
-                    Button("Resume Capture") {
+                    Button {
                         coordinator.resumeCapture()
+                    } label: {
+                        Label("Resume Capture", systemImage: "play.circle.fill")
                     }
                     Divider()
                 }
-                Button("Pause for 15 Minutes") {
+                Button {
                     coordinator.pauseCapture(for: 15 * 60)
+                } label: {
+                    Label("Pause for 15 Minutes", systemImage: "timer")
                 }
-                Button("Pause for 1 Hour") {
+                Button {
                     coordinator.pauseCapture(for: 60 * 60)
+                } label: {
+                    Label("Pause for 1 Hour", systemImage: "clock")
                 }
-                Button("Pause Until App Switch") {
+                Button {
                     coordinator.pauseCaptureUntilAppSwitch()
+                } label: {
+                    Label("Pause Until App Switch", systemImage: "arrow.left.arrow.right.square")
                 }
-                Button("Pause Until Resumed") {
+                Button {
                     coordinator.pauseCapture(for: nil)
+                } label: {
+                    Label("Pause Until Resumed", systemImage: "pause.fill")
                 }
                 if coordinator.activeAirClipCount > 0 {
                     Divider()
-                    Button(coordinator.hasGhostAirClips ? "Wake Ghost Air Clips" : "Ghost All Air Clips") {
+                    Button {
                         coordinator.toggleAllAirClipsGhostMode()
+                    } label: {
+                        Label(
+                            coordinator.hasGhostAirClips ? "Wake Ghost Air Clips" : "Ghost All Air Clips",
+                            systemImage: coordinator.hasGhostAirClips ? "eye" : "eye.slash"
+                        )
                     }
-                    Button("Close All Air Clips (\(coordinator.activeAirClipCount))") {
+                    Button(role: .destructive) {
                         coordinator.closeAllAirClips()
+                    } label: {
+                        Label("Close All Air Clips (\(coordinator.activeAirClipCount))", systemImage: "xmark.circle")
                     }
                 }
             } label: {

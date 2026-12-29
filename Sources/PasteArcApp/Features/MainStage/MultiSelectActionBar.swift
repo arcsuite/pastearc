@@ -135,7 +135,11 @@ struct MultiSelectActionBar: View {
 
                             if !pinboards.isEmpty {
                                 Menu {
-                                    Button("Remove from Pinboard") { onAssignSelectedPinboard(nil) }
+                                    Button {
+                                        onAssignSelectedPinboard(nil)
+                                    } label: {
+                                        Label("Remove from Pinboard", systemImage: "bookmark.slash")
+                                    }
                                     Divider()
                                     ForEach(pinboards) { board in
                                         Button {

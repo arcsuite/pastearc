@@ -328,6 +328,7 @@ struct SettingsGeneralSection: View {
 
     private var accessibilityBannerCard: some View {
         let granted = coordinator.isAccessibilityGranted
+        let isReset = coordinator.isAccessibilityPermissionReset
         let tint = granted ? Color(nsColor: .systemGreen) : ColorTokens.sensitiveWarning
         return SettingsGroupCard(isSolid: isSolid, fontScale: scale) {
             HStack(spacing: 12) {
@@ -342,12 +343,16 @@ struct SettingsGeneralSection: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(granted ? "Direct Auto-Paste & Cursor Anchoring Active" : "Grant Accessibility for Direct Auto-Paste")
+                    Text(granted
+                         ? "Direct Auto-Paste, Revolver & Finder Cut Active"
+                         : (isReset ? "Accessibility Permission Was Reset" : "Grant Accessibility for Direct Auto-Paste"))
                         .font(.system(size: 12.5 * scale, weight: .semibold))
                         .foregroundStyle(ColorTokens.primaryText)
                     Text(granted
-                        ? "PasteArc can paste clips directly into your active app and position Revolver right at your text cursor."
-                        : "Enable PasteArc in System Settings → Privacy & Security → Accessibility.")
+                        ? "PasteArc can paste directly into apps, show Revolver beside text fields, and enable Finder Cut (⌘X → ⌘V)."
+                        : (isReset
+                           ? "macOS reset PasteArc's Accessibility permission (common after an update). Open Accessibility Settings, remove PasteArc (−), add it back (+), and relaunch."
+                           : "Enable PasteArc in System Settings → Privacy & Security → Accessibility for Auto-Paste, Revolver Text-Box Button, and Finder Cut."))
                         .font(.system(size: 11 * scale))
                         .foregroundStyle(ColorTokens.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
@@ -362,6 +367,8 @@ struct SettingsGeneralSection: View {
                             state.accessibilityGranted = coordinator.isAccessibilityGranted
                             if coordinator.isAccessibilityGranted {
                                 state.showStatus("Accessibility permission verified.")
+                            } else if isReset {
+                                state.showStatus("Still not trusted — remove PasteArc (−), re-add (+), and relaunch.")
                             }
                         } label: {
                             Image(systemName: "arrow.clockwise")
@@ -373,12 +380,12 @@ struct SettingsGeneralSection: View {
                         .accessibilityHint("Re-checks whether macOS Accessibility permission is now enabled.")
                         .help("Re-check Accessibility permission")
 
-                        Button("Grant…") {
+                        Button(isReset ? "Fix…" : "Grant…") {
                             coordinator.requestAccessibilityForAutoPaste()
                         }
                         .nativeProminentCapsuleButton()
                         .controlSize(.small)
-                        .accessibilityLabel("Grant Accessibility Permission")
+                        .accessibilityLabel(isReset ? "Fix Accessibility Permission" : "Grant Accessibility Permission")
                         .accessibilityHint("Opens macOS Accessibility settings for Direct Auto-Paste and Caret Anchoring.")
                     }
                     .fixedSize()

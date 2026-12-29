@@ -106,10 +106,12 @@ extension PasteSequenceDrawerView {
             }
 
             if !sequence.isEmpty {
-                Menu("Paste Entire Sequence as…") {
+                Menu {
                     ForEach(SequenceBundleFormat.allCases) { fmt in
                         Button { onPasteBundle(fmt) } label: { Text(fmt.displayName) }
                     }
+                } label: {
+                    Label("Paste Entire Sequence as…", systemImage: "doc.on.clipboard")
                 }
             }
 
@@ -134,37 +136,45 @@ extension PasteSequenceDrawerView {
 
             Divider()
 
-            Menu("Paste All Pace") {
+            Menu {
                 ForEach(SequencePace.allCases) { p in
                     Button { sequence.pace = p } label: {
                         if sequence.pace == p { Label(p.displayName, systemImage: "checkmark") }
                         else { Text(p.displayName) }
                     }
                 }
+            } label: {
+                Label("Paste All Pace", systemImage: "gauge.with.dots.needle.50percent")
             }
-            Menu("Floating HUD Position") {
+            Menu {
                 ForEach(SequenceHUDPosition.allCases) { pos in
                     Button { sequence.hudPosition = pos; onSyncHUD() } label: {
                         if sequence.hudPosition == pos { Label(pos.displayName, systemImage: "checkmark") }
                         else { Text(pos.displayName) }
                     }
                 }
+            } label: {
+                Label("Floating HUD Position", systemImage: "rectangle.inset.filled")
             }
-            Menu("Floating HUD Density") {
+            Menu {
                 ForEach(SequenceHUDDensity.allCases) { den in
                     Button { sequence.hudDensity = den; onSyncHUD() } label: {
                         if sequence.hudDensity == den { Label(den.displayName, systemImage: "checkmark") }
                         else { Text(den.displayName) }
                     }
                 }
+            } label: {
+                Label("Floating HUD Density", systemImage: "slider.horizontal.3")
             }
-            Menu("Auto-Clear After Idle") {
+            Menu {
                 ForEach([(0, "Off"), (15, "15 Minutes"), (30, "30 Minutes"), (60, "1 Hour")], id: \.0) { mins, title in
                     Button { sequence.autoClearIdleMinutes = mins } label: {
                         if sequence.autoClearIdleMinutes == mins { Label(title, systemImage: "checkmark") }
                         else { Text(title) }
                     }
                 }
+            } label: {
+                Label("Auto-Clear After Idle", systemImage: "timer")
             }
         } label: {
             Image(systemName: "ellipsis.circle")

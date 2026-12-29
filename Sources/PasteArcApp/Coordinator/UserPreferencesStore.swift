@@ -90,6 +90,9 @@ public final class UserPreferencesStore {
     public var dismissAccessibilityBanner: Bool {
         didSet { SettingsStore.set(dismissAccessibilityBanner, for: .dismissAccessibilityBanner) }
     }
+    public var hadAccessibilityPermissionBefore: Bool {
+        didSet { SettingsStore.set(hadAccessibilityPermissionBefore, for: .hadAccessibilityPermissionBefore) }
+    }
     public var defaultPlainTextPaste: Bool {
         didSet { SettingsStore.set(defaultPlainTextPaste, for: .defaultPlainTextPaste) }
     }
@@ -327,7 +330,22 @@ public final class UserPreferencesStore {
             self.airClipConfig = AirClipConfiguration()
         }
 
-        self.dismissAccessibilityBanner = SettingsStore.bool(for: .dismissAccessibilityBanner)
+        let previouslyGranted = SettingsStore.bool(for: .hadAccessibilityPermissionBefore)
+        let currentlyGranted = AccessibilityPermissionHelper.isAccessibilityGranted
+        let effectivePreviouslyGranted = previouslyGranted || currentlyGranted
+        self.hadAccessibilityPermissionBefore = effectivePreviouslyGranted
+        if currentlyGranted && !previouslyGranted {
+            SettingsStore.set(true, for: .hadAccessibilityPermissionBefore)
+        }
+        // If macOS silently invalidated/reset Accessibility (e.g. after an app update/rebuild),
+        // auto-un-dismiss the warning banner so the user immediately knows why dependent features paused.
+        let wasReset = AccessibilityPermissionHelper.isDirectBuild && effectivePreviouslyGranted && !currentlyGranted
+        if wasReset {
+            self.dismissAccessibilityBanner = false
+            SettingsStore.set(false, for: .dismissAccessibilityBanner)
+        } else {
+            self.dismissAccessibilityBanner = SettingsStore.bool(for: .dismissAccessibilityBanner)
+        }
         self.defaultPlainTextPaste = SettingsStore.bool(for: .defaultPlainTextPaste)
         self.singleClickToCopy = SettingsStore.bool(for: .singleClickToCopy)
 

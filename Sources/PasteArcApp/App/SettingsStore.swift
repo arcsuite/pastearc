@@ -6,6 +6,7 @@ public enum SettingsStore {
     public enum Key: String {
         case autoPasteEnabled = "PasteArc.autoPasteEnabled"
         case dismissAccessibilityBanner = "PasteArc.dismissAccessibilityBanner"
+        case hadAccessibilityPermissionBefore = "PasteArc.hadAccessibilityPermissionBefore"
         case defaultPlainTextPaste = "PasteArc.defaultPlainTextPaste"
         case singleClickToCopy = "PasteArc.singleClickToCopy"
         case excludedBundleIDs = "PasteArc.excludedBundleIDs"

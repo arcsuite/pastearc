@@ -371,20 +371,24 @@ final class MenuBarController: NSObject {
 
             let p15 = NSMenuItem(title: "For 15 Minutes", action: #selector(menuPause15m), keyEquivalent: "")
             p15.target = self
+            p15.image = NSImage(systemSymbolName: "timer", accessibilityDescription: nil)
             pauseSubmenu.addItem(p15)
 
             let p60 = NSMenuItem(title: "For 1 Hour", action: #selector(menuPause1h), keyEquivalent: "")
             p60.target = self
+            p60.image = NSImage(systemSymbolName: "clock", accessibilityDescription: nil)
             pauseSubmenu.addItem(p60)
 
             let pApp = NSMenuItem(title: "Until App Switch", action: #selector(menuPauseAppSwitch), keyEquivalent: "")
             pApp.target = self
+            pApp.image = NSImage(systemSymbolName: "arrow.left.arrow.right.square", accessibilityDescription: nil)
             pauseSubmenu.addItem(pApp)
 
             pauseSubmenu.addItem(.separator())
 
             let pIndef = NSMenuItem(title: "Until Resumed", action: #selector(menuPauseIndefinitely), keyEquivalent: "")
             pIndef.target = self
+            pIndef.image = NSImage(systemSymbolName: "pause.fill", accessibilityDescription: nil)
             pauseSubmenu.addItem(pIndef)
 
             pauseParent.submenu = pauseSubmenu
@@ -428,6 +432,7 @@ final class MenuBarController: NSObject {
             keyEquivalent: "q"
         )
         quitItem.target = self
+        quitItem.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         menu.addItem(quitItem)
 
         statusItem?.menu = menu

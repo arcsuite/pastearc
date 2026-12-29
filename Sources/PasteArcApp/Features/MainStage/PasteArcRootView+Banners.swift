@@ -12,17 +12,23 @@ extension PasteArcRootView {
     var stageStatusBanners: some View {
         let isModalOverlayActive = coordinator.showFeatureGuide || coordinator.showNewSnippetSheet
 
-        if !isModalOverlayActive && AccessibilityPermissionHelper.isDirectBuild && coordinator.autoPasteEnabled && !coordinator.isAccessibilityGranted && !coordinator.dismissAccessibilityBanner {
+        if !isModalOverlayActive && coordinator.needsAccessibilityAttention && !coordinator.dismissAccessibilityBanner {
+            let isReset = coordinator.isAccessibilityPermissionReset
+            let affected = coordinator.accessibilityAffectedSummary
             HStack(spacing: 8) {
-                Image(systemName: "bolt.shield.fill")
+                Image(systemName: isReset ? "exclamationmark.shield.fill" : "bolt.shield.fill")
                     .font(.system(size: 12))
                     .foregroundStyle(ColorTokens.sensitiveWarning)
                 ViewThatFits(in: .horizontal) {
-                    Text("Enable Accessibility to paste directly into other apps")
+                    Text(isReset
+                         ? "macOS reset Accessibility — \(affected) paused. Remove (−) & re-add (+) PasteArc."
+                         : "Enable Accessibility for \(affected)")
                         .font(.system(size: 11 * coordinator.userFontScale, weight: .medium))
                         .foregroundStyle(ColorTokens.primaryText)
                         .lineLimit(1)
-                    Text("Enable Accessibility for Direct Auto-Paste")
+                    Text(isReset
+                         ? "Accessibility reset — remove (−) & re-add (+) PasteArc"
+                         : "Enable Accessibility for Auto-Paste & Revolver")
                         .font(.system(size: 11 * coordinator.userFontScale, weight: .medium))
                         .foregroundStyle(ColorTokens.primaryText)
                         .lineLimit(1)
@@ -40,16 +46,16 @@ extension PasteArcRootView {
                 .buttonStyle(.borderless)
                 .fixedSize()
                 .accessibilityLabel("Refresh Accessibility Permission Status")
-                .accessibilityHint("Checks whether macOS Accessibility permission is now enabled for direct auto-paste.")
+                .accessibilityHint("Checks whether macOS Accessibility permission is now enabled.")
                 .help("Re-check Accessibility permission")
-                Button("Enable…") {
+                Button(isReset ? "Fix…" : "Enable…") {
                     coordinator.requestAccessibilityForAutoPaste()
                 }
                 .nativeProminentCapsuleButton()
                 .controlSize(.mini)
                 .fixedSize()
-                .accessibilityLabel("Enable Accessibility Permission")
-                .accessibilityHint("Opens macOS Accessibility settings to grant direct auto-paste permission.")
+                .accessibilityLabel(isReset ? "Fix Accessibility Permission" : "Enable Accessibility Permission")
+                .accessibilityHint("Opens macOS Accessibility settings. If PasteArc is already listed after an update, remove it with minus and add it again.")
                 .help("Opens System Settings → Privacy & Security → Accessibility. If PasteArc is already listed after an update, remove it with − and add it again.")
                 Button {
                     coordinator.dismissAccessibilityBanner = true

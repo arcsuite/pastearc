@@ -21,42 +21,14 @@ struct SettingsFinderCutSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if AccessibilityPermissionHelper.isDirectBuild && !coordinator.isAccessibilityGranted {
-                SettingsGroupCard(
-                    title: "Accessibility Permission Required",
-                    footer: "macOS requires Accessibility access so PasteArc can translate ⌘X and ⌘V exclusively inside Finder.",
+                SettingsAccessibilityRequirementCard(
+                    coordinator: coordinator,
+                    state: state,
+                    featureName: "Finder Cut (⌘X → ⌘V)",
+                    missingReason: "macOS requires Accessibility access so PasteArc can translate ⌘X and ⌘V exclusively inside Finder.",
                     isSolid: isSolid,
                     fontScale: scale
-                ) {
-                    SettingsControlRow(
-                        "Grant Accessibility Access",
-                        subtitle: "Same permission used by Direct Auto-Paste and Revolver's Text-Box Quick Button.",
-                        fontScale: scale
-                    ) {
-                        HStack(spacing: 6) {
-                            Button {
-                                coordinator.refreshAccessibilityStatus()
-                                state.accessibilityGranted = coordinator.isAccessibilityGranted
-                                if coordinator.isAccessibilityGranted {
-                                    state.showStatus("Accessibility permission verified.")
-                                }
-                            } label: {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 11, weight: .semibold))
-                            }
-                            .nativeGlassCapsuleButton()
-                            .controlSize(.small)
-                            .help("Re-check Accessibility permission")
-
-                            Button("Grant…") {
-                                coordinator.requestAccessibilityForAutoPaste()
-                                state.showStatus("Enable PasteArc in Privacy & Security → Accessibility.")
-                            }
-                            .nativeProminentCapsuleButton()
-                            .controlSize(.small)
-                        }
-                        .fixedSize()
-                    }
-                }
+                )
             }
 
             SettingsGroupCard(

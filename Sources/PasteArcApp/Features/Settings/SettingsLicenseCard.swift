@@ -133,16 +133,20 @@ struct SettingsLicenseCard: View {
 
                     if case .licensed(let payload) = licenseManager.status {
                         Menu {
-                            Button("Copy License ID (\(payload.keyID))") {
+                            Button {
                                 PasteboardCoordinator.shared.writeData(
                                     Data(payload.keyID.utf8),
                                     forType: .string
                                 )
                                 state.showStatus("Copied License ID \(payload.keyID).")
+                            } label: {
+                                Label("Copy License ID (\(payload.keyID))", systemImage: "doc.on.doc")
                             }
                             Divider()
-                            Button("Remove License from This Mac…", role: .destructive) {
+                            Button(role: .destructive) {
                                 showRemoveConfirmation = true
+                            } label: {
+                                Label("Remove License from This Mac…", systemImage: "trash")
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle")

@@ -490,3 +490,79 @@ private struct SurfaceOptionTile: View {
 private final class SettingsTileHoverState {
     var isHovering: Bool = false
 }
+
+/// Unified, reset-aware Accessibility permission warning card for Settings sections
+/// whose features rely on macOS Accessibility (Revolver, Finder Cut, Direct Auto-Paste, Burn Copy).
+struct SettingsAccessibilityRequirementCard: View {
+    @Bindable var coordinator: AppCoordinator
+    @Bindable var state: SettingsViewState
+    let featureName: String
+    let missingReason: String
+    let isSolid: Bool
+    let fontScale: CGFloat
+
+    var body: some View {
+        let isReset = coordinator.isAccessibilityPermissionReset
+        let tint = ColorTokens.sensitiveWarning
+        SettingsGroupCard(isSolid: isSolid, fontScale: fontScale) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(tint.opacity(0.16))
+                        .frame(width: 34, height: 34)
+                    Image(systemName: isReset ? "exclamationmark.shield.fill" : "bolt.shield.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isReset
+                         ? "Accessibility Permission Was Reset"
+                         : "\(featureName) Needs Accessibility")
+                        .font(.system(size: 12.5 * fontScale, weight: .semibold))
+                        .foregroundStyle(ColorTokens.primaryText)
+                    Text(isReset
+                         ? "macOS reset PasteArc's Accessibility permission (common after an update), so \(featureName) is paused. Open Accessibility Settings, remove PasteArc (−), add it back (+), and relaunch."
+                         : missingReason)
+                        .font(.system(size: 11 * fontScale))
+                        .foregroundStyle(ColorTokens.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 6) {
+                    Button {
+                        coordinator.refreshAccessibilityStatus()
+                        state.accessibilityGranted = coordinator.isAccessibilityGranted
+                        if coordinator.isAccessibilityGranted {
+                            state.showStatus("Accessibility permission verified.")
+                        } else if isReset {
+                            state.showStatus("Still not trusted — remove PasteArc (−), re-add (+), and relaunch.")
+                        } else {
+                            state.showStatus("Accessibility is still off in System Settings.")
+                        }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .nativeGlassCapsuleButton()
+                    .controlSize(.small)
+                    .accessibilityLabel("Refresh Accessibility Permission Status")
+                    .help("Re-check Accessibility permission")
+
+                    Button(isReset ? "Fix…" : "Grant…") {
+                        coordinator.requestAccessibilityForAutoPaste()
+                        state.showStatus(isReset
+                            ? "Remove PasteArc (−) and re-add (+) in Privacy & Security → Accessibility."
+                            : "Enable PasteArc in Privacy & Security → Accessibility.")
+                    }
+                    .nativeProminentCapsuleButton()
+                    .controlSize(.small)
+                }
+                .fixedSize()
+            }
+            .padding(14)
+        }
+    }
+}
