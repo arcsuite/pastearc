@@ -609,7 +609,7 @@ func runActionCommitAndContractSuite(
     if let menuBarSrc = readSrc("PasteArcApp/Features/MenuBar/MenuBarPopoverView.swift") {
         check(menuBarSrc.contains("togglePresentationMode"), "UX20I: Menu Bar includes one-click Presentation Mode toggle")
         check(menuBarSrc.contains("Cleared"), "UX20I: Menu Bar shows inline Clear confirmation badge")
-        check(menuBarSrc.contains(".contextMenu"), "UX20I: Menu Bar rows expose quick context menu")
+        check(menuBarSrc.contains(".nativeContextMenu") || menuBarSrc.contains(".contextMenu"), "UX20I: Menu Bar rows expose quick context menu")
     }
     if let airSrc = readSrc("PasteArcApp/Features/AirClips/AirClipPanelController.swift") {
         check(airSrc.contains("Reveal in Main Stage"), "UX20I: Air Clip context menu includes Reveal in Main Stage")
