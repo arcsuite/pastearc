@@ -52,6 +52,16 @@ func runModernFeaturesAndRegressionSuite(check: (Bool, String) -> Void) {
         check(subParent.image != nil && subParent.image?.isTemplate == true, "Suite21A: submenu parent attaches template SF Symbol image")
         check(subParent.submenu?.items.count == 1 && subParent.submenu?.items.first?.image != nil, "Suite21A: submenu strips stray separators and preserves child SF Symbol icon")
 
+        // Verify macOS 27 (Golden Gate)+ preferredImageVisibility == .visible (1) so AppKit never hides SF Symbol icons
+        let getVisSel = NSSelectorFromString("preferredImageVisibility")
+        if pasteItem.responds(to: getVisSel) {
+            let primaryVis = pasteItem.value(forKey: "preferredImageVisibility") as? Int
+            let subParentVis = subParent.value(forKey: "preferredImageVisibility") as? Int
+            let subChildVis = subParent.submenu?.items.first?.value(forKey: "preferredImageVisibility") as? Int
+            check(primaryVis == 1, "Suite21A: macOS 27+ sets preferredImageVisibility == .visible (1) on primary item (got \(String(describing: primaryVis)))")
+            check(subParentVis == 1 && subChildVis == 1, "Suite21A: macOS 27+ sets preferredImageVisibility == .visible (1) on submenu parent & child")
+        }
+
         // Invoke action trampoline directly to verify zero-leak closure execution
         if let target = pasteItem.target as? NSObject, let action = pasteItem.action {
             target.perform(action, with: pasteItem)

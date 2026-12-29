@@ -759,6 +759,7 @@ struct MenuBarPopoverView: View {
                 }
                 .foregroundStyle(ColorTokens.secondaryText)
             }
+            .labelStyle(.titleAndIcon)
             .menuStyle(.borderlessButton)
             .fixedSize()
 
@@ -783,6 +784,7 @@ struct MenuBarPopoverView: View {
                     }
                     .foregroundStyle(ColorTokens.secondaryText)
                 }
+                .labelStyle(.titleAndIcon)
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .accessibilityLabel("Form-Fill and Saved Sequences")

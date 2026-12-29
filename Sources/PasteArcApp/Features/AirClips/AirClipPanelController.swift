@@ -954,6 +954,7 @@ private final class AirClipInteractiveHostView: NSView {
             menu.addItem(closeAllItem)
         }
 
+        menu.enableMacOS27IconVisibilityRecursively()
         return menu
     }
 

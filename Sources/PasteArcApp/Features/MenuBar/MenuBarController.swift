@@ -436,6 +436,7 @@ final class MenuBarController: NSObject {
         quitItem.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         menu.addItem(quitItem)
 
+        menu.enableMacOS27IconVisibilityRecursively()
         NativeContextMenuState.shared.isMenuOpen = true
         defer { NativeContextMenuState.shared.isMenuOpen = false }
         statusItem?.menu = menu

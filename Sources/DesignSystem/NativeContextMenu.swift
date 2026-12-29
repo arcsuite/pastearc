@@ -1,5 +1,35 @@
 import AppKit
+import ObjectiveC
 import SwiftUI
+
+public extension NSMenuItem {
+    /// Opts this menu item back into showing its SF Symbol or custom image on macOS 27 (Golden Gate)+,
+    /// where AppKit hides `NSMenuItem.image` by default (`preferredImageVisibility == .automatic`)
+    /// for applications linked against macOS 26.0+ SDKs (Apple Radar 170477566).
+    /// Safe no-op on macOS 14–26.
+    @MainActor
+    func enableMacOS27IconVisibility() {
+        guard image != nil else { return }
+        let setSel = NSSelectorFromString("setPreferredImageVisibility:")
+        guard responds(to: setSel),
+              let imp = class_getMethodImplementation(type(of: self), setSel) else { return }
+        typealias SetVisibilityFn = @convention(c) (AnyObject, Selector, Int) -> Void
+        let fn = unsafeBitCast(imp, to: SetVisibilityFn.self)
+        // AppKit NSMenuItem.ImageVisibility: .automatic = 0, .visible = 1, .hidden = 2
+        fn(self, setSel, 1)
+    }
+}
+
+public extension NSMenu {
+    /// Recursively opts every item (and submenu item) carrying an image into `.visible` on macOS 27+.
+    @MainActor
+    func enableMacOS27IconVisibilityRecursively() {
+        for item in items {
+            item.enableMacOS27IconVisibility()
+            item.submenu?.enableMacOS27IconVisibilityRecursively()
+        }
+    }
+}
 
 /// Shared main-actor state tracking whether a native AppKit context menu is currently open.
 /// Floating `.nonactivatingPanel` controllers (`FloatingPanelController`, `MenuBarController`,
@@ -14,7 +44,7 @@ public final class NativeContextMenuState {
 
 /// Declarative item for a 100% native AppKit `NSMenu` context menu.
 /// Guarantees crisp, monochrome SF Symbol icons on macOS 14–27 where SwiftUI's
-/// `.contextMenu` bridge strips `Label(..., systemImage:)` icons by default.
+/// `.contextMenu` bridge and macOS 27's default `.automatic` visibility strip icons.
 @MainActor
 public enum NativeMenuEntry {
     case item(
@@ -56,6 +86,7 @@ public enum NativeMenuBuilder {
         menu.showsStateColumn = true
         menu.font = NSFont.menuFont(ofSize: 13)
         populate(menu: menu, with: entries)
+        menu.enableMacOS27IconVisibilityRecursively()
         return menu
     }
 
@@ -90,12 +121,14 @@ public enum NativeMenuBuilder {
                 item.isEnabled = isEnabled
                 item.state = isChecked ? .on : .off
                 item.image = makeSymbolImage(systemImage)
+                item.enableMacOS27IconVisibility()
                 menu.addItem(item)
                 lastWasSeparator = false
             case .submenu(let title, let systemImage, let children):
                 guard !children.isEmpty else { continue }
                 let parentItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
                 parentItem.image = makeSymbolImage(systemImage)
+                parentItem.enableMacOS27IconVisibility()
                 let sub = NSMenu()
                 sub.autoenablesItems = false
                 sub.showsStateColumn = true
@@ -113,6 +146,82 @@ public enum NativeMenuBuilder {
     }
 }
 
+/// Centralized local event router for `.nativeContextMenu` hosts.
+/// Guarantees right-clicks and Control+Clicks are delivered reliably on `.nonactivatingPanel`
+/// windows over Full-Screen Spaces and secondary Desktops without ever depending on
+/// `NSApp.currentEvent` during `NSView.hitTest(_:)`.
+@MainActor
+private final class NativeContextMenuRouter {
+    static let shared = NativeContextMenuRouter()
+
+    private struct WeakHost {
+        weak var view: NativeContextMenuHostView?
+    }
+
+    private var hosts: [WeakHost] = []
+    private var monitor: Any?
+
+    private init() {}
+
+    func register(_ host: NativeContextMenuHostView) {
+        hosts.removeAll { $0.view == nil || $0.view === host }
+        hosts.append(WeakHost(view: host))
+        installMonitorIfNeeded()
+    }
+
+    func unregister(_ host: NativeContextMenuHostView) {
+        hosts.removeAll { $0.view == nil || $0.view === host }
+        if hosts.isEmpty {
+            removeMonitor()
+        }
+    }
+
+    private func installMonitorIfNeeded() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
+            guard let self else { return event }
+            return self.handleContextClick(event) ? nil : event
+        }
+    }
+
+    private func removeMonitor() {
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+            self.monitor = nil
+        }
+    }
+
+    private func handleContextClick(_ event: NSEvent) -> Bool {
+        let isContextClick = event.type == .rightMouseDown
+            || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+        guard isContextClick, let win = event.window else { return false }
+        guard !NativeContextMenuState.shared.isMenuOpen else { return false }
+
+        hosts.removeAll { $0.view == nil }
+        let winPt = event.locationInWindow
+        // Walk from most recently mounted (topmost) to oldest; verify visible & within enclosing ScrollView clip rect.
+        for entry in hosts.reversed() {
+            guard let host = entry.view,
+                  host.window === win,
+                  !host.isHiddenOrHasHiddenAncestor,
+                  host.bounds.width > 1,
+                  host.bounds.height > 1 else {
+                continue
+            }
+            if let sv = host.enclosingScrollView {
+                let ptInScroll = sv.convert(winPt, from: nil)
+                guard sv.bounds.contains(ptInScroll) else { continue }
+            }
+            let localPt = host.convert(winPt, from: nil)
+            if host.bounds.contains(localPt) {
+                host.presentContextMenu(with: event)
+                return true
+            }
+        }
+        return false
+    }
+}
+
 @MainActor
 private final class NativeContextMenuHostView: NSView {
     var menuBuilder: (() -> [NativeMenuEntry])?
@@ -123,12 +232,19 @@ private final class NativeContextMenuHostView: NSView {
         true
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            NativeContextMenuRouter.shared.register(self)
+        } else {
+            NativeContextMenuRouter.shared.unregister(self)
+        }
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let event = NSApp.currentEvent else { return nil }
-        let isContextClick = event.type == .rightMouseDown
-            || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
-        guard isContextClick else { return nil }
-        return super.hitTest(point)
+        // Stay 100% transparent to SwiftUI hits, drags, hovers, and taps;
+        // `NativeContextMenuRouter` intercepts `.rightMouseDown` & Control+Click cleanly.
+        nil
     }
 
     override func rightMouseDown(with event: NSEvent) {
@@ -144,12 +260,12 @@ private final class NativeContextMenuHostView: NSView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        // Handled directly in `rightMouseDown(with:)` / `mouseDown(with:)` via `NSMenu.popUp`
-        // so Full-Screen non-activating panels never trigger Space switching or double menus.
+        // Handled directly via `NSMenu.popUp` so Full-Screen non-activating panels
+        // never trigger Space switching or double menus.
         nil
     }
 
-    private func presentContextMenu(with event: NSEvent) {
+    func presentContextMenu(with event: NSEvent) {
         guard let entries = menuBuilder?(), !entries.isEmpty else { return }
         let menu = NativeMenuBuilder.buildMenu(from: entries)
         let localPoint = convert(event.locationInWindow, from: nil)
@@ -175,8 +291,9 @@ private struct NativeContextMenuRepresentable: NSViewRepresentable {
 
 public extension View {
     /// Attaches a 100% native AppKit right-click / Control-click `NSMenu` with guaranteed
-    /// SF Symbol icons and Full-Screen `.nonactivatingPanel` reliability while remaining
-    /// completely transparent to left-clicks, drags, hovers, and scrolling.
+    /// SF Symbol icons (including macOS 27 `preferredImageVisibility = .visible`) and
+    /// Full-Screen `.nonactivatingPanel` reliability while remaining completely transparent
+    /// to left-clicks, drags, hovers, and scrolling.
     func nativeContextMenu(_ entries: @escaping () -> [NativeMenuEntry]) -> some View {
         overlay(NativeContextMenuRepresentable(menuBuilder: entries))
     }
