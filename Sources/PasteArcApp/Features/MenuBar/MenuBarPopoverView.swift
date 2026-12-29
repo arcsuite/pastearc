@@ -705,88 +705,100 @@ struct MenuBarPopoverView: View {
 
     private var footerStrip: some View {
         HStack(spacing: 10) {
-            Menu {
+            NativeMenuButton(entries: {
+                var entries: [NativeMenuEntry] = []
                 if coordinator.isCapturePaused {
-                    Button {
+                    entries.append(.item(
+                        title: "Resume Capture",
+                        systemImage: "play.circle.fill"
+                    ) {
                         coordinator.resumeCapture()
-                    } label: {
-                        Label("Resume Capture", systemImage: "play.circle.fill")
-                    }
-                    Divider()
+                    })
+                    entries.append(.separator)
                 }
-                Button {
+                entries.append(.item(
+                    title: "Pause for 15 Minutes",
+                    systemImage: "timer"
+                ) {
                     coordinator.pauseCapture(for: 15 * 60)
-                } label: {
-                    Label("Pause for 15 Minutes", systemImage: "timer")
-                }
-                Button {
+                })
+                entries.append(.item(
+                    title: "Pause for 1 Hour",
+                    systemImage: "clock"
+                ) {
                     coordinator.pauseCapture(for: 60 * 60)
-                } label: {
-                    Label("Pause for 1 Hour", systemImage: "clock")
-                }
-                Button {
+                })
+                entries.append(.item(
+                    title: "Pause Until App Switch",
+                    systemImage: "arrow.left.arrow.right.square"
+                ) {
                     coordinator.pauseCaptureUntilAppSwitch()
-                } label: {
-                    Label("Pause Until App Switch", systemImage: "arrow.left.arrow.right.square")
-                }
-                Button {
+                })
+                entries.append(.item(
+                    title: "Pause Until Resumed",
+                    systemImage: "pause.fill"
+                ) {
                     coordinator.pauseCapture(for: nil)
-                } label: {
-                    Label("Pause Until Resumed", systemImage: "pause.fill")
-                }
+                })
                 if coordinator.activeAirClipCount > 0 {
-                    Divider()
-                    Button {
+                    entries.append(.separator)
+                    entries.append(.item(
+                        title: coordinator.hasGhostAirClips ? "Wake Ghost Air Clips" : "Ghost All Air Clips",
+                        systemImage: coordinator.hasGhostAirClips ? "eye" : "eye.slash"
+                    ) {
                         coordinator.toggleAllAirClipsGhostMode()
-                    } label: {
-                        Label(
-                            coordinator.hasGhostAirClips ? "Wake Ghost Air Clips" : "Ghost All Air Clips",
-                            systemImage: coordinator.hasGhostAirClips ? "eye" : "eye.slash"
-                        )
-                    }
-                    Button(role: .destructive) {
+                    })
+                    entries.append(.item(
+                        title: "Close All Air Clips (\(coordinator.activeAirClipCount))",
+                        systemImage: "xmark.circle",
+                        isDestructive: true
+                    ) {
                         coordinator.closeAllAirClips()
-                    } label: {
-                        Label("Close All Air Clips (\(coordinator.activeAirClipCount))", systemImage: "xmark.circle")
-                    }
+                    })
                 }
-            } label: {
-                HStack(spacing: 4) {
+                return entries
+            }) {
+                HStack(spacing: 3.5) {
                     Image(systemName: coordinator.isCapturePaused ? "play.fill" : "pause.fill")
                         .font(.system(size: 9.5, weight: .semibold))
                         .contentTransition(.symbolEffect(.replace))
                     Text(coordinator.isCapturePaused ? "Resume" : "Pause")
                         .font(.system(size: 11 * scale, weight: .medium))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 7.5, weight: .semibold))
+                        .opacity(0.7)
                 }
                 .foregroundStyle(ColorTokens.secondaryText)
+                .contentShape(Rectangle())
             }
-            .labelStyle(.titleAndIcon)
-            .menuStyle(.borderlessButton)
             .fixedSize()
 
             if coordinator.pasteSequenceEnabled && !coordinator.pasteQueue.savedPresets.isEmpty {
-                Menu {
-                    ForEach(coordinator.pasteQueue.savedPresets) { preset in
-                        Button {
+                NativeMenuButton(entries: {
+                    coordinator.pasteQueue.savedPresets.map { preset in
+                        .item(
+                            title: "\(preset.name) (\(preset.steps.count))",
+                            systemImage: preset.symbolName
+                        ) {
                             coordinator.pasteQueue.loadPreset(preset)
                             coordinator.onSequenceStateChanged?()
                             coordinator.notifyTransientFeedback("Loaded \"\(preset.name)\" (\(preset.steps.count) steps)")
                             onDismiss()
-                        } label: {
-                            Label("\(preset.name) (\(preset.steps.count))", systemImage: preset.symbolName)
                         }
                     }
-                } label: {
-                    HStack(spacing: 4) {
+                }) {
+                    HStack(spacing: 3.5) {
                         Image(systemName: "person.text.rectangle")
                             .font(.system(size: 9.5, weight: .semibold))
                         Text("Forms")
                             .font(.system(size: 11 * scale, weight: .medium))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 7.5, weight: .semibold))
+                            .opacity(0.7)
                     }
                     .foregroundStyle(ColorTokens.secondaryText)
+                    .contentShape(Rectangle())
                 }
-                .labelStyle(.titleAndIcon)
-                .menuStyle(.borderlessButton)
                 .fixedSize()
                 .accessibilityLabel("Form-Fill and Saved Sequences")
                 .accessibilityHint("Load a saved form-fill or paste sequence directly from the menu bar.")

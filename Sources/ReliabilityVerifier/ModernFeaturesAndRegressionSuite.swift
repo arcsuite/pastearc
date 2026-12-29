@@ -137,18 +137,19 @@ func runModernFeaturesAndRegressionSuite(check: (Bool, String) -> Void) {
         "Suite21B: Standard titled NSWindow keeps native NSMenu.popUp on Desktop Spaces"
     )
 
-    // Verify all Main Stage primary dropdown menus use Full-Screen-safe NativeMenuButton
+    // Verify all Main Stage & Menu Bar primary dropdown menus use Full-Screen-safe NativeMenuButton
     if let cmdBarSrc = readSrc("PasteArcApp/Features/Spotlight/SpotlightCommandBarView.swift"),
        let rootBarsSrc = readSrc("PasteArcApp/Features/MainStage/PasteArcRootBars.swift"),
-       let pinBarSrc = readSrc("PasteArcApp/Features/MainStage/PinboardBarView.swift") {
+       let pinBarSrc = readSrc("PasteArcApp/Features/MainStage/PinboardBarView.swift"),
+       let menuBarPopoverSrc = readSrc("PasteArcApp/Features/MenuBar/MenuBarPopoverView.swift") {
         check(cmdBarSrc.contains("NativeMenuButton {"), "Suite21B: SpotlightCommandBarView 3-dot workspaceOptionsMenu uses NativeMenuButton")
         check(rootBarsSrc.contains("NativeMenuButton {"), "Suite21B: PasteArcRootBars filter & grouping menus use NativeMenuButton")
         check(pinBarSrc.contains("NativeMenuButton {"), "Suite21B: PinboardBarView Smart Pinboards menu uses NativeMenuButton")
+        check(menuBarPopoverSrc.contains("NativeMenuButton(entries:"), "Suite21B: MenuBarPopoverView footer Pause & Forms dropdowns use Full-Screen-safe NativeMenuButton")
     }
 
     // Verify every remaining SwiftUI Menu file across PasteArcApp opts into .labelStyle(.titleAndIcon) for macOS 27
     let swiftUIMenuFiles = [
-        "PasteArcApp/Features/MenuBar/MenuBarPopoverView.swift",
         "PasteArcApp/Features/MainStage/MultiSelectActionBar.swift",
         "PasteArcApp/Features/MainStage/ContentLensInspectorView.swift",
         "PasteArcApp/Features/MainStage/PasteArcRootOverlays.swift",
