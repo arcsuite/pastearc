@@ -13,6 +13,7 @@ struct PasteArcApp: App {
     private let ghostController = InlineGhostPanelController()
     private let inlineHookController = InlineTextFieldHookController()
     private let finderCutController = FinderCutController()
+    private let burnCopyController = BurnCopyController()
     private let radialController = RadialMorphPanelController()
     private let airClipController = AirClipPanelController()
     private let settingsController = SettingsWindowController()
@@ -33,6 +34,7 @@ struct PasteArcApp: App {
         let ghost = ghostController
         let inlineHook = inlineHookController
         let finderCut = finderCutController
+        let burnCopy = burnCopyController
         let radial = radialController
         let airClips = airClipController
         let settings = settingsController
@@ -62,6 +64,10 @@ struct PasteArcApp: App {
             onPasteClip: { item in
                 coord.copyProtectedAware(item, asPlainText: false, applyDefaultPlainText: true, triggerAutoPaste: true)
             },
+            onRevealInMainStage: { item in
+                Self.presentMainStageHandler?()
+                coord.revealClipFromSystem(id: item.id, sourceLabel: "Air Clip")
+            },
             onFeedback: { msg in
                 coord.notifyTransientFeedback(msg)
             },
@@ -73,6 +79,7 @@ struct PasteArcApp: App {
         )
         coord.onAirClipConfigChanged = { _ in
             airClips.refreshAllPanelsForConfigChange()
+            radial.syncExternalDragMonitoring()
             _ = Self.registerGlobalShortcutsStatic(
                 coordinator: coord,
                 panelController: panel,
@@ -80,6 +87,9 @@ struct PasteArcApp: App {
                 radialController: radial,
                 settingsController: settings
             )
+        }
+        coord.onRadialWheelConfigChanged = {
+            radial.syncExternalDragMonitoring()
         }
         coord.onPinToAirRequested = { item, fullText, imageData, screenPoint in
             airClips.pin(item: item, fullText: fullText, imageData: imageData, at: screenPoint)
@@ -96,6 +106,7 @@ struct PasteArcApp: App {
         coord.onDisplayEnvironmentChanged = {
             airClips.refreshDisplayEnvironment()
             finderCut.updateDisplayEnvironment()
+            burnCopy.updateDisplayEnvironment()
         }
         coord.onScreenSharingChanged = { hide in
             panel.updateScreenSharingProtection(hide)
@@ -103,6 +114,8 @@ struct PasteArcApp: App {
             ghost.updateScreenSharingProtection(hide)
             inlineHook.updateScreenSharingProtection(hide)
             finderCut.updateScreenSharingProtection(hide)
+            burnCopy.updateScreenSharingProtection(hide)
+            radial.updateScreenSharingProtection(hide)
             airClips.updateScreenSharingProtection(hide)
             menuBar.updateScreenSharingProtection(hide)
             Self.studioController.updateScreenSharingProtection(hide)
@@ -125,8 +138,26 @@ struct PasteArcApp: App {
         coord.onPreviewFinderCutHUDRequested = {
             finderCut.previewHUD()
         }
+        coord.onBurnCopyConfigChanged = {
+            burnCopy.refreshConfiguration()
+            menuBar.refreshStatusAppearance()
+            _ = Self.registerGlobalShortcutsStatic(
+                coordinator: coord,
+                panelController: panel,
+                ghostController: ghost,
+                radialController: radial,
+                settingsController: settings
+            )
+        }
+        coord.onTriggerBurnCopyRequested = {
+            burnCopy.triggerBurnCopy()
+        }
+        coord.onBurnCopyNowRequested = {
+            burnCopy.burnImmediately(showBurnedHUD: true)
+        }
         coord.shouldSuppressClipboardChangeCount = { changeCount in
             finderCut.shouldSuppressClipboardCapture(changeCount: changeCount)
+                || burnCopy.shouldSuppressClipboardCapture(changeCount: changeCount)
         }
         coord.onDockTransition = { action in
             settings.preserveWindowStabilityDuringTransition(action)
@@ -176,6 +207,22 @@ struct PasteArcApp: App {
             Self.syncQueuePill(coordinator: coord, panelController: panel)
             menuBar.refreshStatusAppearance()
         }
+        coord.onInitialCatalogLoaded = {
+            guard coord.airClipConfig.isEnabled else { return }
+            let savedRecords = airClips.persistedAirClipRecords()
+            guard !savedRecords.isEmpty else { return }
+            let lookup = Dictionary(uniqueKeysWithValues: coord.recentUnfilteredItems.map { ($0.id, $0) })
+            for record in savedRecords {
+                guard let item = lookup[record.clipID], item.sensitivity != .sensitiveSecret else { continue }
+                let payloads = coord.resolveAirClipPayloads(for: item)
+                airClips.restorePersistedAirClip(
+                    item: item,
+                    fullText: payloads.fullText,
+                    imageData: payloads.imageData,
+                    record: record
+                )
+            }
+        }
         coord.onCatalogMutated = {
             if ghost.isVisible {
                 ghost.syncItems(coord.recentUnfilteredItems)
@@ -187,8 +234,12 @@ struct PasteArcApp: App {
         SurfaceArbitrator.shared.onActiveSurfaceChanged = { surface in
             if surface != .none {
                 inlineHook.dismissForActiveSurface()
+                finderCut.dismissHUDForActiveSurface()
+                burnCopy.dismissHUDForActiveSurface()
             } else {
                 inlineHook.scheduleRefreshAfterSurfaceDismiss()
+                finderCut.restoreHUDIfActiveAfterSurfaceDismiss()
+                burnCopy.restoreHUDIfActiveAfterSurfaceDismiss()
             }
         }
         SurfaceArbitrator.shared.registerDismisser(for: .mainStage) {
@@ -273,6 +324,7 @@ struct PasteArcApp: App {
                 inlineHook.dismissForActiveSurface()
                 inlineHook.scheduleRefreshAfterSurfaceDismiss()
                 finderCut.reclampForScreenParametersChanged()
+                burnCopy.reclampForScreenParametersChanged()
                 panel.reclampToVisibleScreensIfNeeded()
                 radial.reclampForScreenParametersChanged()
                 airClips.reclampToVisibleScreensIfNeeded()
@@ -283,12 +335,16 @@ struct PasteArcApp: App {
             onSystemSleepOrLock: { vaporizeSecrets in
                 if ghost.isVisible { ghost.hide(restoreFocus: false, animated: false) }
                 if menuBar.isVisible { menuBar.hidePopover(restoreFocus: false, animated: false) }
-                inlineHook.dismissForActiveSurface()
+                radial.stopSession(immediate: true)
+                radial.syncExternalDragMonitoring(isSystemAsleep: true)
+                inlineHook.handleSystemSleepOrLock()
                 finderCut.handleSystemSleepOrLock()
+                burnCopy.handleSystemSleepLockOrQuit()
                 coord.handleSystemSleepOrLock(vaporizeSecrets: vaporizeSecrets)
             },
             onSystemWakeOrUnlock: {
                 coord.handleSystemWakeOrUnlock()
+                radial.syncExternalDragMonitoring(isSystemAsleep: false)
                 inlineHook.refreshConfiguration()
                 finderCut.refreshConfiguration()
             }
@@ -341,15 +397,42 @@ struct PasteArcApp: App {
                 panel.isVisible || ghost.isVisible || settings.isVisible || menuBar.isVisible || Self.studioController.isVisible || SurfaceArbitrator.shared.activeSurface != .none
             },
             isPasteSequenceHijackingProvider: {
-                coord.pasteSequenceEnabled && coord.pasteQueue.autoHijackCmdV && !coord.pasteQueue.isEmpty
+                false
             },
             onActiveCutStateChanged: { label, count in
+                if count > 0 {
+                    burnCopy.cancelWithoutWiping()
+                }
                 coord.activeFinderCutLabel = label
                 coord.activeFinderCutCount = count
                 menuBar.refreshStatusAppearance()
             },
             onAccessibilityBecameGranted: {
                 coord.refreshAccessibilityStatus()
+            }
+        )
+        burnCopy.configure(
+            isEnabledProvider: { coord.burnCopyEnabled },
+            timeoutSecondsProvider: { coord.burnCopyTimeoutSeconds },
+            isSolidProvider: { coord.surfaceAppearance == .solid },
+            fontScaleProvider: { coord.userFontScale },
+            hideInScreenSharingProvider: { coord.hideInScreenSharing },
+            isAnySurfaceVisibleProvider: {
+                panel.isVisible || ghost.isVisible || settings.isVisible || menuBar.isVisible || Self.studioController.isVisible || SurfaceArbitrator.shared.activeSurface != .none
+            },
+            onWillArm: {
+                finderCut.cancelActiveCutFromUI()
+            },
+            onStateChanged: { isArmed, remainingSecs in
+                let armedChanged = coord.isBurnCopyArmed != isArmed
+                coord.isBurnCopyArmed = isArmed
+                coord.burnCopyRemainingSeconds = remainingSecs
+                if armedChanged {
+                    menuBar.refreshStatusAppearance()
+                }
+            },
+            onMissingAccessibility: {
+                coord.notifyTransientFeedback("Burn Copy needs Accessibility permission")
             }
         )
         radial.startExternalDragMonitoring(
@@ -409,6 +492,9 @@ struct PasteArcApp: App {
                     isRecording: coord.pasteSequenceEnabled && coord.pasteQueue.isRecording,
                     airCount: coord.activeAirClipCount,
                     activeCutCount: coord.activeFinderCutCount,
+                    burnCopyArmed: coord.burnCopyEnabled && coord.isBurnCopyArmed,
+                    revolverEnabled: coord.revolverEnabled,
+                    airEnabled: coord.airClipConfig.isEnabled,
                     toggleShortcut: coord.shortcutConfig.bindings[.togglePanel]?.displayString
                 )
             },
@@ -447,6 +533,9 @@ struct PasteArcApp: App {
             onClearClipboard: {
                 coord.clearSystemClipboard()
             },
+            onBurnNow: {
+                burnCopy.burnImmediately(showBurnedHUD: true)
+            },
             onOpenSettings: { section in
                 menuBar.hidePopover(restoreFocus: false, animated: false)
                 openSettingsAction(section)
@@ -454,9 +543,9 @@ struct PasteArcApp: App {
             onKeyEvent: { event in
                 let clips = menuState.filteredClips(from: coord)
                 let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-                if mods.contains(.command), let chars = event.charactersIgnoringModifiers, let digit = Int(chars), digit >= 1 && digit <= 6 {
-                    let idx = digit - 1
-                    if idx < clips.count {
+                if mods.contains(.command) {
+                    let digitKeyMap: [UInt16: Int] = [18: 0, 19: 1, 20: 2, 21: 3, 23: 4, 22: 5]
+                    if let idx = digitKeyMap[event.keyCode], idx < clips.count {
                         commitMenuBarClip(clips[idx], mods.contains(.shift))
                         return true
                     }
@@ -575,6 +664,7 @@ struct PasteArcApp: App {
             airClips.stop()
             inlineHook.stop()
             finderCut.stop()
+            burnCopy.stop()
             radial.stopExternalDragMonitoring()
             resilience.stop()
             relaunchWatcher.stop()

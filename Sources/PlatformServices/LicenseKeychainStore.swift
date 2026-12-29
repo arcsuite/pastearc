@@ -37,40 +37,17 @@ public enum LicenseKeychainStore: Sendable {
     public static func loadOrCreateState(now: Date = Date()) -> LicenseKeychainState {
         lock.lock()
         defer { lock.unlock() }
-
-        if let cached = cachedState {
-            return cached
-        }
-
-        let fileState = readStateFromDisk()
-        let defaultsState = readStateFromDefaults()
-
-        if let merged = mergeStates(fileState, defaultsState) {
-            cachedState = merged
-            lastObservedPersistTime = merged.lastObservedEpoch
-            // Repair whichever mirror was missing or stale
-            if fileState != merged { writeStateToDisk(merged) }
-            if defaultsState != merged { writeStateToDefaults(merged) }
-            return merged
-        }
-
-        let epoch = now.timeIntervalSince1970
-        let initial = LicenseKeychainState(firstLaunchEpoch: epoch, lastObservedEpoch: epoch, licenseKey: nil)
-        persistAll(initial)
-        cachedState = initial
-        lastObservedPersistTime = epoch
-        return initial
+        return loadOrCreateStateLocked(now: now)
     }
 
     /// Updates `lastObservedEpoch` if clock advanced by at least 15 minutes (throttled writes).
     @discardableResult
     public static func recordObservedTimestampIfNeeded(_ now: Date = Date()) -> LicenseKeychainState {
-        var state = loadOrCreateState(now: now)
-        let nowEpoch = now.timeIntervalSince1970
-
         lock.lock()
         defer { lock.unlock() }
 
+        var state = loadOrCreateStateLocked(now: now)
+        let nowEpoch = now.timeIntervalSince1970
         if nowEpoch > state.lastObservedEpoch {
             state.lastObservedEpoch = nowEpoch
             cachedState = state
@@ -86,25 +63,48 @@ public enum LicenseKeychainStore: Sendable {
     public static func saveLicenseKey(_ key: String) -> Bool {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
-        var state = loadOrCreateState()
 
         lock.lock()
         defer { lock.unlock() }
 
+        var state = loadOrCreateStateLocked()
         state.licenseKey = trimmed
         cachedState = state
         return persistAll(state)
     }
 
     public static func deleteLicenseKey() {
-        var state = loadOrCreateState()
-
         lock.lock()
         defer { lock.unlock() }
 
+        var state = loadOrCreateStateLocked()
         state.licenseKey = nil
         cachedState = state
         _ = persistAll(state)
+    }
+
+    private static func loadOrCreateStateLocked(now: Date = Date()) -> LicenseKeychainState {
+        if let cached = cachedState {
+            return cached
+        }
+
+        let fileState = readStateFromDisk()
+        let defaultsState = readStateFromDefaults()
+
+        if let merged = mergeStates(fileState, defaultsState) {
+            cachedState = merged
+            lastObservedPersistTime = merged.lastObservedEpoch
+            if fileState != merged { writeStateToDisk(merged) }
+            if defaultsState != merged { writeStateToDefaults(merged) }
+            return merged
+        }
+
+        let epoch = now.timeIntervalSince1970
+        let initial = LicenseKeychainState(firstLaunchEpoch: epoch, lastObservedEpoch: epoch, licenseKey: nil)
+        persistAll(initial)
+        cachedState = initial
+        lastObservedPersistTime = epoch
+        return initial
     }
 
     // MARK: - Dual-Mirror Local Persistence (Zero Keychain Calls)

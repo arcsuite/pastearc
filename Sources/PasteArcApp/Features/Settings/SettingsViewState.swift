@@ -5,6 +5,7 @@ import CoreModels
 import PasteDispatch
 import PrivacyShield
 import PlatformServices
+import StorageEngine
 
 /// Centralized transient state and native file-panel actions for the Settings window.
 @MainActor
@@ -18,6 +19,8 @@ final class SettingsViewState {
     var accessibilityGranted: Bool = AccessibilityPermissionHelper.isAccessibilityGranted
     var actualDiskBytes: Int64?
     var isRunningMaintenance: Bool = false
+    var isMigratingStorage: Bool = false
+    var isErasingAllData: Bool = false
     var confirmingEmptyTrash: Bool = false
     var confirmingClearUnpinned: Bool = false
     var showPrivacyPolicySheet: Bool = false
@@ -89,6 +92,15 @@ final class SettingsViewState {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         if panel.runModal() == .OK, let url = panel.url {
+            let confirm = NSAlert()
+            confirm.alertStyle = .informational
+            confirm.messageText = "Import Encrypted Backup?"
+            confirm.informativeText = "Restore clips and Pinboards from \"\(url.lastPathComponent)\"? Existing clips are preserved and merged safely without overwriting."
+            confirm.addButton(withTitle: "Import Backup")
+            let cancelBtn = confirm.addButton(withTitle: "Cancel")
+            cancelBtn.keyEquivalent = "\u{1b}"
+            guard confirm.runModal() == .alertFirstButtonReturn else { return }
+
             let passphrase = backupPassphrase
             Task { @MainActor in
                 do {
@@ -97,6 +109,133 @@ final class SettingsViewState {
                 } catch {
                     showStatus(error.localizedDescription)
                 }
+            }
+        }
+    }
+
+    func chooseStorageLocation(coordinator: AppCoordinator) {
+        guard !isMigratingStorage && !isErasingAllData else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = coordinator.storageDirectoryURL.deletingLastPathComponent()
+        panel.prompt = "Select Folder"
+        panel.message = "Choose a local folder for PasteArc's database and media blobs. Unrelated files in that folder will not be touched."
+
+        guard panel.runModal() == .OK, let selectedURL = panel.url else { return }
+
+        if StorageLocationEngine.isCloudSyncedPath(selectedURL) {
+            let cloudAlert = NSAlert()
+            cloudAlert.alertStyle = .warning
+            cloudAlert.messageText = "Cloud-Synced Folder Detected"
+            cloudAlert.informativeText = "Storing a live SQLite database inside iCloud Drive, Dropbox, Google Drive, or OneDrive can cause corruption if synced concurrently across Macs. A local folder or external SSD is strongly recommended."
+            cloudAlert.addButton(withTitle: "Choose Another Folder")
+            cloudAlert.addButton(withTitle: "Use Anyway")
+            if cloudAlert.runModal() == .alertFirstButtonReturn {
+                return
+            }
+        }
+
+        let targetRoot: URL
+        do {
+            targetRoot = try StorageLocationEngine.validateDestination(
+                from: coordinator.storageDirectoryURL,
+                selectedFolder: selectedURL
+            )
+        } catch {
+            showStatus(error.localizedDescription)
+            return
+        }
+
+        let targetHasExistingDB = FileManager.default.fileExists(
+            atPath: StoragePaths(rootDirectory: targetRoot).databaseURL.path
+        )
+        let displayTarget = StorageLocationResolver.abbreviatedDisplayPath(for: targetRoot)
+
+        let confirm = NSAlert()
+        confirm.alertStyle = .informational
+        confirm.messageText = targetHasExistingDB
+            ? "Attach Existing PasteArc Folder?"
+            : "Move PasteArc Data Folder?"
+        confirm.informativeText = targetHasExistingDB
+            ? "PasteArc found an existing database at:\n\(displayTarget)\n\nPasteArc will switch to that folder without overwriting it, then restart automatically."
+            : "PasteArc will safely copy and verify your database, media blobs, and Paste Sequences to:\n\(displayTarget)\n\nYour original files are only removed after verification succeeds, and PasteArc will restart automatically."
+        confirm.addButton(withTitle: targetHasExistingDB ? "Switch & Restart" : "Move & Restart")
+        confirm.addButton(withTitle: "Cancel")
+        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+
+        isMigratingStorage = true
+        showStatus("Verifying and moving local storage…")
+        Task { @MainActor in
+            do {
+                _ = try await coordinator.migrateStorageLocation(to: selectedURL)
+                coordinator.relaunchApplication()
+            } catch {
+                isMigratingStorage = false
+                showStatus(error.localizedDescription)
+            }
+        }
+    }
+
+    func resetStorageLocationToDefault(coordinator: AppCoordinator) {
+        guard !isMigratingStorage && !isErasingAllData else { return }
+        let defaultDisplay = StorageLocationResolver.abbreviatedDisplayPath(for: StoragePaths.defaultRootDirectory())
+        let confirm = NSAlert()
+        confirm.alertStyle = .informational
+        confirm.messageText = "Reset Storage to Default Location?"
+        confirm.informativeText = "PasteArc will safely copy and verify your data back to:\n\(defaultDisplay)\n\nPasteArc will restart automatically once verified."
+        confirm.addButton(withTitle: "Move to Default & Restart")
+        confirm.addButton(withTitle: "Cancel")
+        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+
+        isMigratingStorage = true
+        showStatus("Moving storage back to default folder…")
+        Task { @MainActor in
+            do {
+                _ = try await coordinator.resetStorageLocationToDefault()
+                coordinator.relaunchApplication()
+            } catch {
+                isMigratingStorage = false
+                showStatus(error.localizedDescription)
+            }
+        }
+    }
+
+    func confirmAndEraseAllData(coordinator: AppCoordinator) {
+        guard !isMigratingStorage && !isErasingAllData else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "Erase All PasteArc Data?"
+        alert.informativeText = """
+        This permanently deletes all local PasteArc data on this Mac:
+        • All clipboard history, Pinned items, Pinboards, and Trash
+        • All deduplicated images and media blobs on disk
+        • Saved Paste Sequences, RAM secrets, and current system clipboard
+        • Spotlight index entries and app preferences
+
+        Your PasteArc license remains intact. This cannot be undone.
+        """
+        let quitBtn = alert.addButton(withTitle: "Erase & Quit (Ready to Uninstall)")
+        quitBtn.hasDestructiveAction = true
+        let restartBtn = alert.addButton(withTitle: "Erase & Restart Fresh")
+        restartBtn.hasDestructiveAction = true
+        let cancelBtn = alert.addButton(withTitle: "Cancel")
+        cancelBtn.keyEquivalent = "\u{1b}"
+
+        let response = alert.runModal()
+        guard response == .alertFirstButtonReturn || response == .alertSecondButtonReturn else { return }
+        let quitAfterReset = (response == .alertFirstButtonReturn)
+
+        isErasingAllData = true
+        showStatus("Erasing all local PasteArc data…")
+        Task { @MainActor in
+            do {
+                try await coordinator.eraseAllLocalDataAndReset(quitAfterReset: quitAfterReset)
+            } catch {
+                isErasingAllData = false
+                showStatus("Reset failed: \(error.localizedDescription)")
             }
         }
     }

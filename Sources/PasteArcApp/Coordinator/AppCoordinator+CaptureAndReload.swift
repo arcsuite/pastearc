@@ -32,15 +32,31 @@ extension AppCoordinator {
                 }
             }
         }
+        var purgedIDs: [UUID] = []
         await performStorageMutation("purge expired clips", showErrorBanner: false) {
-            _ = try await store.purgeExpired(
+            purgedIDs = try await store.purgeExpiredReturningIDs(
                 referenceDate: now,
                 trashRetentionDays: 30,
                 historyRetentionInterval: retentionPolicy.timeInterval
             )
         }
+        if !purgedIDs.isEmpty {
+            let idSet = Set(purgedIDs)
+            for id in idSet { pasteQueue.removeClip(id: id, purgeHistory: true) }
+            clearDeletedReferences(for: idSet)
+            onSequenceStateChanged?()
+        }
+        var evictedIDs: [UUID] = []
+        let protectedBlobs = pasteQueue.referencedBlobReferences()
         await performStorageMutation("enforce storage quota", showErrorBanner: false) {
-            _ = try await store.enforceQuota(storageQuota, blobStore: blobStore)
+            evictedIDs = try await store.enforceQuotaReturningIDs(
+                storageQuota,
+                blobStore: blobStore,
+                protectedBlobReferences: protectedBlobs
+            )
+        }
+        if !evictedIDs.isEmpty {
+            clearDeletedReferences(for: Set(evictedIDs))
         }
         await sweepOrphanBlobs()
     }
@@ -58,7 +74,7 @@ extension AppCoordinator {
                 triggerCaptureAmbientPulse(for: item)
                 await reloadItems(resetToStart: wasAtFront, animateScroll: true)
             } else {
-                await refreshLightweightForBackgroundCapture()
+                await refreshLightweightForBackgroundCapture(inserting: item)
             }
             return
         }
@@ -70,8 +86,17 @@ extension AppCoordinator {
             await LocalDiagnosticLogger.shared.log("Storage", "Failed to save clip: \(error.localizedDescription)")
             return
         }
+        var evictedIDs: [UUID] = []
+        let protectedBlobs = pasteQueue.referencedBlobReferences()
         await performStorageMutation("enforce storage quota after capture", showErrorBanner: false) {
-            _ = try await store.enforceQuota(storageQuota, blobStore: blobStore)
+            evictedIDs = try await store.enforceQuotaReturningIDs(
+                storageQuota,
+                blobStore: blobStore,
+                protectedBlobReferences: protectedBlobs
+            )
+        }
+        if !evictedIDs.isEmpty {
+            clearDeletedReferences(for: Set(evictedIDs))
         }
         if pasteSequenceEnabled {
             pasteQueue.observeNewlyCapturedClip(item)
@@ -81,7 +106,7 @@ extension AppCoordinator {
             triggerCaptureAmbientPulse(for: item)
             await reloadItems(resetToStart: wasAtFront, animateScroll: true)
         } else {
-            await refreshLightweightForBackgroundCapture()
+            await refreshLightweightForBackgroundCapture(inserting: item, forceReload: !evictedIDs.isEmpty)
         }
 
         if autoOCREnabled, item.kind == .image, let blobRef = item.blobReference, let blobStore {
@@ -107,7 +132,7 @@ extension AppCoordinator {
                         if self.isMainPanelVisible {
                             await self.reloadItems()
                         } else {
-                            await self.refreshLightweightForBackgroundCapture()
+                            await self.refreshLightweightForBackgroundCapture(forceReload: true)
                         }
                     }
                 }
@@ -115,12 +140,29 @@ extension AppCoordinator {
         }
     }
 
-    /// Lightweight 1-query refresh used on background `⌘C` captures while the Main Panel is hidden.
-    /// Keeps Revolver, Inline Hook, Shortcuts, and secret auto-expiry 100% live without
-    /// running 8 full Main-Panel SQLite queries (trash, pinboards, 7-day histogram, 500-row hydration).
-    private func refreshLightweightForBackgroundCapture() async {
+    /// Lightweight O(1) in-memory refresh used on background `⌘C` captures while the Main Panel is hidden.
+    /// Keeps Revolver, Inline Hook, Shortcuts, Spotlight, and secret auto-expiry 100% live without
+    /// re-fetching 120 rows from SQLite on every copy (falls back to SQLite only on initial load, eviction, or OCR update).
+    private func refreshLightweightForBackgroundCapture(inserting item: ClipItem? = nil, forceReload: Bool = false) async {
         let now = Date()
         let liveSecrets = activeUnfilteredEphemeralSecrets(now: now)
+        if !forceReload, let inserted = item, !recentUnfilteredItems.isEmpty {
+            let existingRegular = recentUnfilteredItems.filter {
+                $0.sensitivity != .sensitiveSecret
+                    && $0.id != inserted.id
+                    && (inserted.sensitivity == .sensitiveSecret || $0.contentHash != inserted.contentHash)
+            }
+            let updatedRegular: [ClipItem] = inserted.sensitivity == .sensitiveSecret
+                ? Array(existingRegular.prefix(120))
+                : Array(([inserted] + existingRegular).prefix(120))
+            let merged = liveSecrets + updatedRegular
+            self.recentUnfilteredItems = merged
+            scheduleNextSecretExpiry(from: merged)
+            if spotlightIndexingEnabled {
+                SpotlightIndexManager.syncIndex(items: merged, enabled: true)
+            }
+            return
+        }
         if let recent = try? await store.fetch(matching: ClipQuery(limit: 120)) {
             let merged = liveSecrets + recent
             self.recentUnfilteredItems = merged
@@ -293,12 +335,19 @@ extension AppCoordinator {
     public func refreshAuxiliaryMetadata(purgeExpired: Bool = false) async {
         let now = Date()
         if purgeExpired {
+            var purgedIDs: [UUID] = []
             await performStorageMutation("purge expired clips during refresh", showErrorBanner: false) {
-                _ = try await store.purgeExpired(
+                purgedIDs = try await store.purgeExpiredReturningIDs(
                     referenceDate: now,
                     trashRetentionDays: 30,
                     historyRetentionInterval: retentionPolicy.timeInterval
                 )
+            }
+            if !purgedIDs.isEmpty {
+                let idSet = Set(purgedIDs)
+                for id in idSet { pasteQueue.removeClip(id: id, purgeHistory: true) }
+                clearDeletedReferences(for: idSet)
+                onSequenceStateChanged?()
             }
         }
         if let stats = try? await store.fetchWorkspaceStats(since: now.addingTimeInterval(-7 * 86_400)) {
@@ -355,8 +404,7 @@ extension AppCoordinator {
         await refreshAuxiliaryMetadata(purgeExpired: true)
         await reloadVisibleClips(resetToStart: resetToStart, animateScroll: animateScroll)
         if spotlightIndexingEnabled {
-            let unfiltered = self.recentUnfilteredItems.isEmpty ? self.items : self.recentUnfilteredItems
-            SpotlightIndexManager.syncIndex(items: unfiltered, enabled: true)
+            SpotlightIndexManager.syncIndex(items: self.recentUnfilteredItems, enabled: true)
         }
     }
 

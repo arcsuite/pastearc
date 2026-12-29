@@ -24,7 +24,7 @@ struct InlineMediaSquisherView: View {
     let onPreviewEstimate: (Double, MediaCropAspect, ImageOutputFormat, Double) async -> Int?
     let onCopySquished: (Double, MediaCropAspect, ImageOutputFormat, Double) -> Void
 
-    private let state = MediaSquisherState()
+    @State private var state = MediaSquisherState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var formatNamespace
     @Namespace private var scaleNamespace

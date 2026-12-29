@@ -125,11 +125,28 @@ public struct ColorValue: Equatable, Sendable {
         return (l1 + 0.05) / (l2 + 0.05)
     }
 
+    /// WCAG 2.1 conformance label for normal/large text against another color.
+    public func wcagGrade(against other: ColorValue) -> String {
+        let ratio = contrastRatio(against: other)
+        if ratio >= 7.0 { return "AAA" }
+        if ratio >= 4.5 { return "AA" }
+        if ratio >= 3.0 { return "AA Large" }
+        return "Fail"
+    }
+
+    /// Contrast ratio against pure white (`#FFFFFF`).
+    public var contrastAgainstWhite: Double {
+        contrastRatio(against: ColorValue(red: 1, green: 1, blue: 1))
+    }
+
+    /// Contrast ratio against pure black (`#000000`).
+    public var contrastAgainstBlack: Double {
+        contrastRatio(against: ColorValue(red: 0, green: 0, blue: 0))
+    }
+
     /// True when dark text provides higher WCAG contrast on this color swatch.
     public var prefersDarkForeground: Bool {
-        let black = ColorValue(red: 0, green: 0, blue: 0)
-        let white = ColorValue(red: 1, green: 1, blue: 1)
-        return contrastRatio(against: black) >= contrastRatio(against: white)
+        contrastAgainstBlack >= contrastAgainstWhite
     }
 
     public static func parse(hex: String) -> ColorValue? {

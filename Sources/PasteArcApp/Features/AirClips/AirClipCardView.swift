@@ -4,6 +4,7 @@ import AppCore
 import CoreModels
 import ContentIntelligence
 import DesignSystem
+import PasteDispatch
 import PlatformServices
 
 /// Shared live-updating display environment for all open **Pin to Air** panels so
@@ -294,21 +295,35 @@ struct AirClipCardView: View {
         return ZStack(alignment: .bottomLeading) {
             swiftColor
             VStack(alignment: .leading, spacing: 3) {
-                Text(color.hexString)
-                    .font(.system(size: 16 * fontScale, weight: .bold, design: .monospaced))
-                    .foregroundStyle(fg)
-                Text(color.rgbString)
-                    .font(.system(size: 10.5 * fontScale, weight: .medium, design: .monospaced))
-                    .foregroundStyle(fg.opacity(0.80))
-                Text(color.oklchString)
-                    .font(.system(size: 10 * fontScale, weight: .medium, design: .monospaced))
-                    .foregroundStyle(fg.opacity(0.72))
+                AirColorFormatRow(
+                    value: color.hexString,
+                    formatName: "HEX",
+                    fontSize: 16 * fontScale,
+                    weight: .bold,
+                    foreground: fg,
+                    isInteractive: !effectiveGhostVisual
+                )
+                AirColorFormatRow(
+                    value: color.rgbString,
+                    formatName: "RGB",
+                    fontSize: 10.5 * fontScale,
+                    weight: .medium,
+                    foreground: fg.opacity(0.84),
+                    isInteractive: !effectiveGhostVisual
+                )
+                AirColorFormatRow(
+                    value: color.oklchString,
+                    formatName: "OKLCH",
+                    fontSize: 10 * fontScale,
+                    weight: .medium,
+                    foreground: fg.opacity(0.76),
+                    isInteractive: !effectiveGhostVisual
+                )
             }
             .padding(14)
+            .allowsHitTesting(!effectiveGhostVisual)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Color swatch \(color.hexString), \(color.rgbString)")
     }
 
     private var codeContent: some View {
@@ -499,8 +514,7 @@ struct AirClipCardView: View {
                         Image(systemName: "lock.open.fill")
                             .font(.system(size: 8.5 * hudScale, weight: .bold))
                     } else {
-                        // Static beacon on idle floating Ghost cards to keep GPU/ProMotion compositing at 0%.
-                        LiveBeaconDot(color: adaptiveGhostTint(for: colorScheme), size: 4.5, isPulsing: false)
+                        AirGhostGlyphView(isFilled: true, size: 9.5 * hudScale)
                     }
                     Text(instance.isOptionPeekActive ? "Click to Exit Ghost" : "GHOST · Hold ⌥")
                         .font(.system(size: 9.5 * hudScale, weight: .semibold, design: .rounded))
@@ -607,8 +621,8 @@ private struct AirClipHeaderBarView: View {
                             )
                         }
 
-                        airToolbarButton(
-                            symbol: instance.isGhostMode ? "eye.slash.fill" : "hand.point.up.left",
+                        airGhostToolbarButton(
+                            isGhostMode: instance.isGhostMode,
                             tint: instance.isGhostMode ? adaptiveGhostTint(for: colorScheme) : ColorTokens.primaryText,
                             help: instance.isGhostMode ? "Exit Ghost Mode (Hold ⌥ or ⌘G)" : "Ghost Click-Through (⌘G)",
                             action: onToggleGhost
@@ -708,8 +722,8 @@ private struct AirClipCollapsedPillActions: View {
                     action: onCopy
                 )
             }
-            airToolbarButton(
-                symbol: instance.isGhostMode ? "eye.slash.fill" : "hand.point.up.left",
+            airGhostToolbarButton(
+                isGhostMode: instance.isGhostMode,
                 tint: instance.isGhostMode ? adaptiveGhostTint(for: colorScheme) : ColorTokens.secondaryText,
                 help: instance.isGhostMode ? "Exit Ghost Click-Through (⌘G)" : "Ghost Click-Through (⌘G)",
                 action: onToggleGhost
@@ -732,6 +746,218 @@ private struct AirClipCollapsedPillActions: View {
 
 private func adaptiveGhostTint(for colorScheme: ColorScheme) -> Color {
     colorScheme == .dark ? Color(nsColor: .systemCyan) : Color(red: 0.0, green: 0.44, blue: 0.62)
+}
+
+/// Crisp, optical-balanced Ghost silhouette matching SF Symbols stroke weight.
+/// Outline with dot eyes when inactive; solid silhouette with punched-out eyes when Ghost Mode is active.
+struct AirGhostGlyphView: View {
+    let isFilled: Bool
+    var size: CGFloat = 12
+
+    var body: some View {
+        ZStack {
+            if isFilled {
+                AirGhostWithEyesCutoutShape()
+                    .fill(style: FillStyle(eoFill: true))
+            } else {
+                AirGhostBodyShape()
+                    .stroke(style: StrokeStyle(lineWidth: max(1.15, size * 0.115), lineCap: .round, lineJoin: .round))
+                AirGhostEyesShape()
+                    .fill()
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct AirGhostBodyShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        let left = rect.minX + w * 0.14
+        let right = rect.maxX - w * 0.14
+        let top = rect.minY + h * 0.10
+        let bottom = rect.maxY - h * 0.08
+        let bodyWidth = right - left
+        let domeRadius = bodyWidth / 2.0
+        let domeCenterY = top + domeRadius
+        let waveY = bottom - h * 0.13
+        let third = bodyWidth / 3.0
+
+        var path = Path()
+        path.move(to: CGPoint(x: left, y: bottom - h * 0.04))
+        path.addLine(to: CGPoint(x: left, y: domeCenterY))
+        path.addArc(
+            center: CGPoint(x: rect.midX, y: domeCenterY),
+            radius: domeRadius,
+            startAngle: .degrees(180),
+            endAngle: .degrees(0),
+            clockwise: false
+        )
+        path.addLine(to: CGPoint(x: right, y: bottom - h * 0.04))
+        // Three gentle scalloped bottom tails
+        path.addQuadCurve(
+            to: CGPoint(x: right - third, y: bottom - h * 0.02),
+            control: CGPoint(x: right - third * 0.5, y: waveY)
+        )
+        path.addQuadCurve(
+            to: CGPoint(x: left + third, y: bottom - h * 0.02),
+            control: CGPoint(x: rect.midX, y: waveY)
+        )
+        path.addQuadCurve(
+            to: CGPoint(x: left, y: bottom - h * 0.04),
+            control: CGPoint(x: left + third * 0.5, y: waveY)
+        )
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct AirGhostEyesShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        let r = max(0.85, w * 0.075)
+        let cy = rect.minY + h * 0.43
+        let leftX = rect.midX - w * 0.14
+        let rightX = rect.midX + w * 0.14
+        var path = Path()
+        path.addEllipse(in: CGRect(x: leftX - r, y: cy - r, width: r * 2, height: r * 2))
+        path.addEllipse(in: CGRect(x: rightX - r, y: cy - r, width: r * 2, height: r * 2))
+        return path
+    }
+}
+
+private struct AirGhostWithEyesCutoutShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = AirGhostBodyShape().path(in: rect)
+        path.addPath(AirGhostEyesShape().path(in: rect))
+        return path
+    }
+}
+
+@MainActor
+private func airGhostToolbarButton(isGhostMode: Bool, tint: Color, help: String, action: @escaping () -> Void) -> some View {
+    AirGhostToolbarButton(isGhostMode: isGhostMode, tint: tint, help: help, action: action)
+}
+
+/// Lightweight 1-shot phase pulse on Ghost Mode toggle (0% idle CPU, skipped under Reduce Motion).
+private struct AirGhostToolbarButton: View {
+    let isGhostMode: Bool
+    let tint: Color
+    let help: String
+    let action: () -> Void
+
+    @State private var pulseActive: Bool = false
+    @State private var pulseTask: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            AirGhostGlyphView(isFilled: isGhostMode, size: 12)
+                .foregroundStyle(tint)
+                .scaleEffect(pulseActive && !reduceMotion ? 1.14 : 1.0)
+                .frame(width: 22, height: 22)
+                .background(Color.primary.opacity(0.001))
+                .clipShape(Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .accessibilityLabel(help)
+        .help(help)
+        .onChange(of: isGhostMode) { _, _ in
+            guard !reduceMotion else { return }
+            pulseTask?.cancel()
+            withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: false)) {
+                pulseActive = true
+            }
+            pulseTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(160))
+                guard !Task.isCancelled else { return }
+                withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: false)) {
+                    pulseActive = false
+                }
+            }
+        }
+        .onDisappear {
+            pulseTask?.cancel()
+            pulseTask = nil
+        }
+    }
+}
+
+/// Isolated leaf button for direct tap-to-copy on HEX/RGB/OKLCH rows inside pinned Color Air Clips.
+/// Manages its own cancellable checkmark reset task so hovering or tapping never re-diffs the card body.
+private struct AirColorFormatRow: View {
+    let value: String
+    let formatName: String
+    let fontSize: CGFloat
+    let weight: Font.Weight
+    let foreground: Color
+    let isInteractive: Bool
+
+    @State private var isHovered: Bool = false
+    @State private var didCopy: Bool = false
+    @State private var resetTask: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            guard isInteractive else { return }
+            PasteboardCoordinator.shared.writeData(Data(value.utf8), forType: .string)
+            HapticDetentEngine.stampConfirm()
+            resetTask?.cancel()
+            withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
+                didCopy = true
+            }
+            resetTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(900))
+                guard !Task.isCancelled else { return }
+                withAnimation(ProMotionPhysics.gentlemanHover(reduceMotion: reduceMotion)) {
+                    didCopy = false
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(value)
+                    .font(.system(size: fontSize, weight: weight, design: .monospaced))
+                    .foregroundStyle(foreground)
+                    .lineLimit(1)
+
+                if didCopy || isHovered {
+                    Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: max(9, fontSize * 0.68), weight: .bold))
+                        .foregroundStyle(foreground.opacity(didCopy ? 1.0 : 0.72))
+                        .contentTransition(.symbolEffect(.replace))
+                        .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                }
+            }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(foreground.opacity(didCopy ? 0.18 : (isHovered ? 0.11 : 0.0)))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        }
+        .buttonStyle(TactilePressButtonStyle())
+        .onHover { hovering in
+            guard isInteractive else {
+                isHovered = false
+                return
+            }
+            withAnimation(ProMotionPhysics.gentlemanHover(reduceMotion: reduceMotion)) {
+                isHovered = hovering
+            }
+        }
+        .onDisappear {
+            resetTask?.cancel()
+            resetTask = nil
+        }
+        .accessibilityLabel("Copy \(formatName) \(value)")
+        .help("Click to copy \(formatName)")
+    }
 }
 
 @MainActor

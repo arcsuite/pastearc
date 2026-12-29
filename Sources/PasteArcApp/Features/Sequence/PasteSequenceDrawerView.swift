@@ -71,7 +71,7 @@ struct PasteSequenceDrawerView: View {
     let onClear: () -> Void
     let onClose: () -> Void
 
-    let ui = SequenceDrawerUIState()
+    @State var ui = SequenceDrawerUIState()
     @Namespace private var sequenceModeNamespace
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) var colorSchemeContrast
@@ -497,6 +497,22 @@ struct PasteSequenceDrawerView: View {
                 .padding(.horizontal, 16)
 
                 VStack(spacing: 7) {
+                    if sequence.canUndoClear {
+                        Button {
+                            withAnimation(ProMotionPhysics.morphFluid(reduceMotion: reduceMotion)) {
+                                if sequence.undoLastClear() {
+                                    onSyncHUD()
+                                    coordinator.notifyTransientFeedback("Restored Cleared Paste Sequence (\(sequence.count) steps)")
+                                }
+                            }
+                        } label: {
+                            Label("Undo Clear (\(sequence.lastClearedSteps.count))", systemImage: "arrow.uturn.backward")
+                                .font(.system(size: 10.5 * fontScale, weight: .semibold))
+                        }
+                        .nativeProminentCapsuleButton()
+                        .controlSize(.small)
+                    }
+
                     HStack(spacing: 6) {
                         Button {
                             let recent = Array(coordinator.visualDisplayedItems.prefix(3).reversed())

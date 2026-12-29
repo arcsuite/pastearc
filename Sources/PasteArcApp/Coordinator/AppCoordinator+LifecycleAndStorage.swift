@@ -1,7 +1,9 @@
 import AppKit
 import Foundation
+import ServiceManagement
 import AppCore
 import CoreModels
+import DesignSystem
 import StorageEngine
 import PlatformServices
 
@@ -48,6 +50,8 @@ extension AppCoordinator {
 
     public func start() {
         PasteArcIntentBridge.coordinator = self
+        let activeRoot = storageDirectoryURL
+        Task { await LocalDiagnosticLogger.shared.setBaseDirectory(activeRoot) }
         accessibilityGrantObserver.stop()
         accessibilityGrantObserver.start { [weak self] in
             self?.refreshAccessibilityStatus()
@@ -66,10 +70,15 @@ extension AppCoordinator {
             showTransientFeedback("Recovered database — corrupted file backed up safely", keepUndo: true)
             let backupPath = sqliteStore.quarantinedCorruptPath ?? "Application Support"
             Task { await LocalDiagnosticLogger.shared.log("Storage", "SQLite self-healed via quarantine: \(backupPath)") }
+        } else if isCustomStorageUnavailable {
+            showTransientFeedback("Custom storage folder unavailable — temporarily using default location", keepUndo: true)
+            let missing = configuredCustomStorageDisplayPath ?? "custom path"
+            Task { await LocalDiagnosticLogger.shared.log("Storage", "Custom storage path unavailable at launch: \(missing)") }
         }
         Task {
             await performMaintenance()
             await reloadItems()
+            onInitialCatalogLoaded?()
         }
     }
 
@@ -88,7 +97,7 @@ extension AppCoordinator {
         }
     }
 
-    /// Gently trims decoded image, palette, Color DNA, projection, and hidden Retina panel backing buffers after 45s idle.
+    /// Gently trims decoded image, palette, Color DNA, projection, idle clip arrays, and hidden Retina panel backing buffers after 45s idle.
     public func trimCachesForIdle() {
         thumbnailCache.evictAll()
         thumbnailCells.removeAll()
@@ -99,6 +108,12 @@ extension AppCoordinator {
         cachedSmartPinboardCounts = nil
         FileVisualMetadataCache.shared.trim(keepingRecent: 15)
         projectionCache.invalidate()
+        trashItems.removeAll()
+        if items.count > 60 {
+            items = Array(items.prefix(60))
+            pageLimit = 500
+            canLoadMore = true
+        }
         if !showTimeMachine {
             timelineActivityDates.removeAll()
         }
@@ -115,6 +130,8 @@ extension AppCoordinator {
         colorDNACells.removeAll()
         cachedSmartPinboardCounts = nil
         FileVisualMetadataCache.shared.evictAll()
+        AppIconCache.shared.evictAll()
+        projectionCache.invalidate()
         if !showTimeMachine {
             timelineActivityDates.removeAll()
         }
@@ -147,6 +164,7 @@ extension AppCoordinator {
         }
         idleCacheTrimTask?.cancel()
         idleCacheTrimTask = nil
+        NativeQuickLookController.shared.close()
         speechController.stop()
         cancelGhostType()
         cancelPasteAllSequence()
@@ -167,6 +185,7 @@ extension AppCoordinator {
         screenshotMonitor.stop()
         activeSecurityScopedURL?.stopAccessingSecurityScopedResource()
         activeSecurityScopedURL = nil
+        StorageLocationResolver.releaseSecurityScopedAccess()
         shortcutManager.unregisterAll()
         if let sqliteStore = store as? SQLiteFTS5ClipStore {
             Task { await sqliteStore.checkpointWAL() }
@@ -196,7 +215,159 @@ extension AppCoordinator {
     }
 
     public var storageDirectoryURL: URL {
-        Self.defaultStorageURLs().databaseURL.deletingLastPathComponent()
+        StorageLocationResolver.activePaths().rootDirectory
+    }
+
+    public var isUsingCustomStorageLocation: Bool {
+        StorageLocationResolver.isUsingCustomLocation
+    }
+
+    public var isCustomStorageUnavailable: Bool {
+        StorageLocationResolver.isCustomLocationUnavailable
+    }
+
+    public var configuredCustomStorageDisplayPath: String? {
+        StorageLocationResolver.configuredCustomDisplayPath
+    }
+
+    public var storageDisplayPath: String {
+        StorageLocationResolver.abbreviatedDisplayPath(for: storageDirectoryURL)
+    }
+
+    /// Safely migrates PasteArc's SQLite database, SHA-256 blobs, and Paste Sequence files
+    /// to a user-selected folder using two-phase commit:
+    /// 1) Copy & verify (`PRAGMA quick_check`) while keeping source intact
+    /// 2) Close SQLite handle & durably persist the new pointer in `UserDefaults`
+    /// 3) Remove old PasteArc-owned artifacts ONLY after the pointer is committed
+    public func migrateStorageLocation(
+        to selectedFolder: URL,
+        existingDestinationPolicy: ExistingDestinationPolicy = .attachExisting
+    ) async throws -> StorageMigrationResult {
+        let currentRoot = storageDirectoryURL
+        let targetRoot = try StorageLocationEngine.validateDestination(from: currentRoot, selectedFolder: selectedFolder)
+
+        // Pause live capture and flush SQLite WAL before copying
+        monitor.isPaused = true
+        screenshotMonitor.stop()
+        if let sqliteStore = store as? SQLiteFTS5ClipStore {
+            await sqliteStore.drainWrites()
+            await sqliteStore.checkpointWAL()
+        }
+
+        do {
+            // Phase 1: Copy + verify destination WITHOUT deleting source yet (power-loss safe)
+            let result = try await Task.detached(priority: .userInitiated) {
+                try StorageLocationEngine.migrateData(
+                    from: currentRoot,
+                    to: targetRoot,
+                    existingDestinationPolicy: existingDestinationPolicy,
+                    removeSourceArtifactsAfterVerify: false
+                )
+            }.value
+
+            // Phase 2: Close live SQLite handle and durably commit the new storage pointer
+            if let sqliteStore = store as? SQLiteFTS5ClipStore {
+                await sqliteStore.close()
+            }
+            StorageLocationResolver.saveCustomRootDirectory(result.targetRoot)
+            UserDefaults.standard.synchronize()
+
+            // Phase 3: Remove old PasteArc-owned artifacts ONLY after pointer is persisted
+            if result.mode == .migrated {
+                await Task.detached(priority: .userInitiated) {
+                    _ = try? StorageLocationEngine.eraseAllPasteArcData(at: currentRoot)
+                }.value
+            }
+
+            // Re-point diagnostic logger to the new storage folder BEFORE logging so we never recreate the old folder
+            await LocalDiagnosticLogger.shared.setBaseDirectory(result.targetRoot)
+            await LocalDiagnosticLogger.shared.log(
+                "Storage",
+                "Storage location updated (\(result.mode.rawValue)) to \(StorageLocationResolver.abbreviatedDisplayPath(for: result.targetRoot))"
+            )
+            return result
+        } catch {
+            // Restore capture state if migration aborted before completion
+            monitor.isPaused = isCapturePaused
+            restoreWatchedScreenshotsFolderIfBookmarked()
+            throw error
+        }
+    }
+
+    /// Migrates PasteArc data back to the default `~/Library/Application Support/PasteArc` folder.
+    /// Safely archives any stale fallback database in Application Support instead of silently abandoning custom data.
+    public func resetStorageLocationToDefault() async throws -> StorageMigrationResult {
+        let defaultRoot = StoragePaths.defaultRootDirectory()
+        try FileManager.default.createDirectory(at: defaultRoot, withIntermediateDirectories: true)
+        return try await migrateStorageLocation(
+            to: defaultRoot,
+            existingDestinationPolicy: .archiveExistingAndMigrate
+        )
+    }
+
+    /// Permanently erases all local PasteArc data (SQLite database, media blobs, Paste Sequences,
+    /// RAM secrets, system clipboard, Spotlight index, backup passphrase, temp drag files, diagnostic logs,
+    /// and preferences) while keeping macOS Keychain license activation intact.
+    /// Supports either quitting cleanly for uninstall (also unregistering Launch at Login) or relaunching fresh.
+    public func eraseAllLocalDataAndReset(quitAfterReset: Bool) async throws {
+        let currentRoot = storageDirectoryURL
+        let defaultRoot = StoragePaths.defaultRootDirectory()
+
+        // 1. Stop live pipelines and clear volatile memory + system integrations
+        stop()
+        ephemeralSecrets.removeAll()
+        items.removeAll()
+        recentUnfilteredItems.removeAll()
+        trashItems.removeAll()
+        pinboards.removeAll()
+        deletedClipUndoStack.removeAll()
+        onCloseAllAirClipsRequested?()
+        await pasteQueue.clearAndDrainForReset()
+        PasteboardCoordinator.shared.clear()
+        await SpotlightIndexManager.clearAllAndWait()
+        BackupKeychainStore.deletePassphrase()
+        Self.cleanupMultiDragTempFiles(olderThanSeconds: 0)
+        NativeQuickLookController.pruneStaleTempFiles(olderThanSeconds: 0)
+        RadialMorphOrchestrator.pruneStaleTempFilesSync(olderThanSeconds: 0)
+
+        // 2. Drain SQLite writes & close handle completely so shutdown never recreates -wal/-shm
+        if let sqliteStore = store as? SQLiteFTS5ClipStore {
+            await sqliteStore.close()
+        }
+
+        // 3. Clear diagnostic logs and remove PasteArc-owned files from active & default storage directories
+        await LocalDiagnosticLogger.shared.clear()
+        try StorageLocationEngine.eraseAllPasteArcData(at: currentRoot)
+        if !StorageLocationEngine.refersToSameDirectory(currentRoot, defaultRoot) {
+            _ = try? StorageLocationEngine.eraseAllPasteArcData(at: defaultRoot)
+        }
+
+        // 4. Reset PasteArc preferences and unregister Launch at Login when preparing for uninstall
+        if quitAfterReset {
+            try? await SMAppService.mainApp.unregister()
+        }
+        SettingsStore.resetAllPreferences()
+        UserDefaults.standard.synchronize()
+
+        // 5. Quit cleanly for uninstall or relaunch into a brand-new empty workspace
+        if quitAfterReset {
+            NSApp.terminate(nil)
+        } else {
+            relaunchApplication()
+        }
+    }
+
+    /// Cleanly relaunches PasteArc using `NSWorkspace` (Hardened Runtime safe) and terminates the current instance.
+    public func relaunchApplication() {
+        let bundleURL = Bundle.main.bundleURL
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        config.activates = true
+        NSWorkspace.shared.openApplication(at: bundleURL, configuration: config) { _, _ in
+            Task { @MainActor in
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     public func computeActualStorageDirectoryBytes() async -> Int64 {
@@ -244,12 +415,7 @@ extension AppCoordinator {
     }
 
     static func defaultStorageURLs() -> (databaseURL: URL, blobsDirectory: URL) {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let base = appSupport.appendingPathComponent("PasteArc", isDirectory: true)
-        return (
-            databaseURL: base.appendingPathComponent("pastearc.sqlite", isDirectory: false),
-            blobsDirectory: base.appendingPathComponent("blobs", isDirectory: true)
-        )
+        let paths = StorageLocationResolver.activePaths()
+        return (databaseURL: paths.databaseURL, blobsDirectory: paths.blobsDirectory)
     }
 }

@@ -15,6 +15,23 @@ final class RevolverPaletteTracker {
     var lastDragY: CGFloat?
     var dragAccumulator: CGFloat = 0
     var hasFiredDragBoundary: Bool = false
+    @ObservationIgnored private var dragMouseUpMonitor: ScopedEventMonitor?
+
+    func armOutsideMouseUpGuard(onMouseUp: @escaping @MainActor () -> Void) {
+        disarmOutsideMouseUpGuard()
+        dragMouseUpMonitor = ScopedEventMonitor.global(matching: .leftMouseUp) { [weak self] _ in
+            guard let self else { return }
+            self.disarmOutsideMouseUpGuard()
+            if self.isDraggingDrum {
+                onMouseUp()
+            }
+        }
+    }
+
+    func disarmOutsideMouseUpGuard() {
+        dragMouseUpMonitor?.invalidate()
+        dragMouseUpMonitor = nil
+    }
 }
 
 /// Iconic 120Hz 3D Revolving Cylinder **Revolver** Quick-Paste Drum (Optimized Edition):
@@ -33,7 +50,7 @@ struct InlineGhostPasteView: View {
     var onTogglePin: (ClipItem) -> Void = { _ in }
     var onPinToAir: (ClipItem) -> Void = { _ in }
 
-    private let tracker = RevolverPaletteTracker()
+    @State private var tracker = RevolverPaletteTracker()
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -89,6 +106,25 @@ struct InlineGhostPasteView: View {
                 }
             }
             .frame(width: innerWidth, height: drumHeight)
+            .overlay(alignment: .topLeading) {
+                if session.isPinnedFilterActive {
+                    HStack(spacing: 4) {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 8.5, weight: .semibold))
+                        Text("Pinned Only · ⇧Tab")
+                            .font(.system(size: 9.5 * coordinator.userFontScale, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(ColorTokens.accent.opacity(0.92))
+                    .clipShape(Capsule())
+                    .shadow(color: Color.black.opacity(0.22), radius: 4, y: 1)
+                    .offset(x: 4, y: -10)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    .accessibilityLabel("Pinned Only filter active")
+                }
+            }
             .padding(.horizontal, horizontalShadowPad)
             .padding(.vertical, verticalShadowPad)
             .frame(width: geo.size.width, height: geo.size.height, alignment: session.dockEdge == .top ? .top : .bottom)
@@ -117,6 +153,7 @@ struct InlineGhostPasteView: View {
         }
         .onChange(of: session.isAppeared) { _, appeared in
             if !appeared {
+                tracker.disarmOutsideMouseUpGuard()
                 tracker.hoveredChamberIndex = nil
                 tracker.isDraggingDrum = false
                 tracker.didDragDrum = false
@@ -125,6 +162,7 @@ struct InlineGhostPasteView: View {
             }
         }
         .onDisappear {
+            tracker.disarmOutsideMouseUpGuard()
             tracker.hoveredChamberIndex = nil
             tracker.isDraggingDrum = false
             tracker.didDragDrum = false
@@ -173,15 +211,24 @@ struct InlineGhostPasteView: View {
         .simultaneousGesture(
             DragGesture(minimumDistance: 6, coordinateSpace: .local)
                 .onChanged { value in
+                    let finishDrumDrag: @MainActor () -> Void = {
+                        tracker.disarmOutsideMouseUpGuard()
+                        tracker.isDraggingDrum = false
+                        tracker.lastDragY = nil
+                        tracker.dragAccumulator = 0
+                        tracker.hasFiredDragBoundary = false
+                        withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
+                            session.scrollFraction = 0
+                        }
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(90))
+                            tracker.didDragDrum = false
+                        }
+                    }
                     guard session.isAppeared, !session.isStamping, session.items.count > 1,
                           (NSEvent.pressedMouseButtons & 1) != 0 else {
                         if tracker.isDraggingDrum {
-                            tracker.isDraggingDrum = false
-                            tracker.didDragDrum = false
-                            tracker.lastDragY = nil
-                            tracker.dragAccumulator = 0
-                            tracker.hasFiredDragBoundary = false
-                            session.scrollFraction = 0
+                            finishDrumDrag()
                         }
                         return
                     }
@@ -192,6 +239,7 @@ struct InlineGhostPasteView: View {
                         tracker.lastDragY = value.location.y
                         tracker.dragAccumulator = 0
                         tracker.hasFiredDragBoundary = false
+                        tracker.armOutsideMouseUpGuard(onMouseUp: finishDrumDrag)
                     }
                     let previousY = tracker.lastDragY ?? value.location.y
                     let deltaY = value.location.y - previousY
@@ -228,6 +276,7 @@ struct InlineGhostPasteView: View {
                     session.scrollFraction = min(max(tracker.dragAccumulator / pixelsPerChamber, -0.42), 0.42)
                 }
                 .onEnded { _ in
+                    tracker.disarmOutsideMouseUpGuard()
                     tracker.isDraggingDrum = false
                     tracker.lastDragY = nil
                     tracker.dragAccumulator = 0

@@ -373,6 +373,31 @@ public enum RadialMorphAction: String, CaseIterable, Codable, Identifiable, Send
 
     public var id: String { rawValue }
 
+    /// Canonical lowercase file extensions produced by pure format-conversion actions.
+    /// Used by `RadialActionCapabilityResolver` to block no-op self-conversions
+    /// (e.g., converting `.png` → PNG or `.md` → `.md`).
+    /// Intentionally empty for lossy re-encoding (`imageCompressJPEG` re-compresses JPEGs to 70%),
+    /// multi-file merges (`citationMerge*` deduplicate batches), and non-conversion actions.
+    public var targetFileExtensions: Set<String> {
+        switch self {
+        case .imageConvertPNG: ["png"]
+        case .imageConvertAVIF: ["avif"]
+        case .imageConvertHEIC: ["heic", "heif"]
+        case .imageConvertTIFF: ["tiff", "tif"]
+        case .fileConvertToMarkdown: ["md", "markdown"]
+        case .fileConvertToDOCX: ["docx"]
+        case .fileConvertToHTML: ["html", "htm"]
+        case .fileAudioConvertM4A: ["m4a"]
+        case .fileAudioConvertWAV: ["wav"]
+        case .citationToRIS: ["ris"]
+        case .citationToBibTeX: ["bib", "bibtex"]
+        case .citationToEndNoteXML: ["xml"]
+        case .citationToCSLJSON: ["csljson", "json"]
+        case .citationToENW: ["enw"]
+        default: []
+        }
+    }
+
     /// True when executing this action writes a transformed payload onto `NSPasteboard.general`
     /// that should auto-paste on drop. False for pure side-effect actions (open, reveal, save dialog, pin, queue, stats).
     public var producesClipboardPayload: Bool {

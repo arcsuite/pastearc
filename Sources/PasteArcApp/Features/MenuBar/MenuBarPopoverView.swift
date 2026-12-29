@@ -15,6 +15,8 @@ final class MenuBarPopoverState {
     var selectedIndex: Int = 0
     var hoveredClipID: UUID?
     var hoveredActionID: String?
+    var didClearClipboard: Bool = false
+    private var clearResetTask: Task<Void, Never>?
     /// Mouse screen position captured on keyboard arrow navigation so a stationary pointer
     /// resting over the list never steals selection back until the user actually moves the mouse.
     var keyboardNavMouseAnchor: NSPoint? = nil
@@ -26,11 +28,35 @@ final class MenuBarPopoverState {
         hoveredClipID = nil
         hoveredActionID = nil
         keyboardNavMouseAnchor = nil
+        cancelClearFeedback()
+    }
+
+    func triggerClearFeedback() {
+        clearResetTask?.cancel()
+        didClearClipboard = true
+        clearResetTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled, let self else { return }
+            self.didClearClipboard = false
+            self.clearResetTask = nil
+        }
+    }
+
+    func cancelClearFeedback() {
+        clearResetTask?.cancel()
+        clearResetTask = nil
+        didClearClipboard = false
     }
 
     func moveSelection(by delta: Int, count: Int) {
         guard count > 0 else { return }
-        selectedIndex = min(max(selectedIndex + delta, 0), count - 1)
+        let next = min(max(selectedIndex + delta, 0), count - 1)
+        if next != selectedIndex {
+            selectedIndex = next
+            HapticDetentEngine.scrubTick()
+        } else {
+            HapticDetentEngine.boundaryStop()
+        }
         keyboardNavMouseAnchor = NSEvent.mouseLocation
         hoveredClipID = nil
     }
@@ -87,6 +113,7 @@ struct MenuBarPopoverView: View {
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isSearchFocused: Bool
+    @Namespace private var rowSelectionNamespace
 
     private var isSolid: Bool {
         coordinator.surfaceAppearance == .solid
@@ -110,6 +137,10 @@ struct MenuBarPopoverView: View {
                 Divider().opacity(0.28)
                 searchAndFilterBar
                 recentClipsShelf
+                if coordinator.burnCopyEnabled && coordinator.isBurnCopyArmed {
+                    Divider().opacity(0.24)
+                    activeBurnCopyStrip
+                }
                 if coordinator.activeFinderCutCount > 0, let cutLabel = coordinator.activeFinderCutLabel {
                     Divider().opacity(0.24)
                     activeFinderCutStrip(label: cutLabel, count: coordinator.activeFinderCutCount)
@@ -141,6 +172,9 @@ struct MenuBarPopoverView: View {
                 await Task.yield()
                 isSearchFocused = true
             }
+        }
+        .onDisappear {
+            state.cancelClearFeedback()
         }
         .onChange(of: state.query) { _, _ in
             state.selectedIndex = 0
@@ -174,7 +208,7 @@ struct MenuBarPopoverView: View {
                         .background(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.055))
                         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TactilePressButtonStyle())
                 .help("Open PasteArc Main Stage (\(toggleCombo))")
             }
 
@@ -187,7 +221,7 @@ struct MenuBarPopoverView: View {
                     .frame(width: 24, height: 24)
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactilePressButtonStyle())
             .help("Settings… (⌘,)")
         }
         .padding(.horizontal, 12)
@@ -252,15 +286,15 @@ struct MenuBarPopoverView: View {
         }()
 
         return Button {
+            HapticDetentEngine.scrubTick()
             coordinator.toggleCapturePauseQuick()
         } label: {
             HStack(spacing: 5) {
-                Circle()
-                    .fill(dotColor)
-                    .frame(width: 6, height: 6)
+                LiveBeaconDot(color: dotColor, size: 5.5, isPulsing: !isPaused)
                 Text(labelText)
                     .font(.system(size: 10.5 * scale, weight: .medium))
                     .foregroundStyle(isPaused ? Color(nsColor: .systemOrange) : ColorTokens.secondaryText)
+                    .contentTransition(.interpolate)
             }
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
@@ -271,7 +305,7 @@ struct MenuBarPopoverView: View {
                           : Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.05))
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TactilePressButtonStyle())
         .help(isPaused ? "Click to resume clipboard capture" : "Click to pause clipboard capture")
         .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: isPaused)
     }
@@ -301,7 +335,7 @@ struct MenuBarPopoverView: View {
                             .font(.system(size: 11.5))
                             .foregroundStyle(ColorTokens.secondaryText)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TactilePressButtonStyle())
                 }
             }
             .padding(.horizontal, 8)
@@ -312,6 +346,7 @@ struct MenuBarPopoverView: View {
             )
 
             Button {
+                HapticDetentEngine.scrubTick()
                 withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
                     state.showPinnedOnly.toggle()
                 }
@@ -319,6 +354,7 @@ struct MenuBarPopoverView: View {
                 Image(systemName: state.showPinnedOnly ? "pin.fill" : "pin")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(state.showPinnedOnly ? ColorTokens.accent : ColorTokens.secondaryText)
+                    .contentTransition(.symbolEffect(.replace))
                     .frame(width: 26, height: 26)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -327,7 +363,7 @@ struct MenuBarPopoverView: View {
                                   : Color.primary.opacity(colorScheme == .dark ? 0.075 : 0.05))
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactilePressButtonStyle())
             .help(state.showPinnedOnly ? "Showing Pinned Clips (click for All)" : "Filter Pinned Clips")
         }
         .padding(.horizontal, 10)
@@ -363,6 +399,8 @@ struct MenuBarPopoverView: View {
                                     coordinator: coordinator,
                                     scale: scale,
                                     colorScheme: colorScheme,
+                                    reduceMotion: reduceMotion,
+                                    selectionNamespace: rowSelectionNamespace,
                                     onSelect: { asPlain in
                                         onPasteClip(item, asPlain)
                                     },
@@ -389,6 +427,7 @@ struct MenuBarPopoverView: View {
                         .padding(.vertical, 4)
                     }
                     .frame(maxHeight: 276)
+                    .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: state.selectedIndex)
                     .onChange(of: state.selectedIndex) { _, newIdx in
                         guard state.keyboardNavMouseAnchor != nil,
                               clips.indices.contains(newIdx) else { return }
@@ -410,6 +449,58 @@ struct MenuBarPopoverView: View {
 
     // MARK: - Zone 3: Context-Aware Action Dock
 
+    private var activeBurnCopyStrip: some View {
+        let accent = Color(nsColor: .systemOrange)
+        return HStack(spacing: 7) {
+            HStack(spacing: 4) {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: 9.5, weight: .bold))
+                Text("\(coordinator.burnCopyRemainingSeconds)s")
+                    .font(.system(size: 10 * scale, weight: .bold, design: .monospaced))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .frame(height: 20)
+            .background(accent)
+            .clipShape(Capsule())
+            .fixedSize()
+
+            VStack(alignment: .leading, spacing: 0.5) {
+                Text(L10n.tr("Burn Copy · 1 paste left"))
+                    .font(.system(size: 11 * scale, weight: .semibold))
+                    .foregroundStyle(ColorTokens.primaryText)
+                    .lineLimit(1)
+                Text(L10n.tr("Clears clipboard after one paste"))
+                    .font(.system(size: 9.5 * scale, weight: .medium))
+                    .foregroundStyle(ColorTokens.secondaryText)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                HapticDetentEngine.stampConfirm()
+                coordinator.onBurnCopyNowRequested?()
+            } label: {
+                Text(L10n.tr("Burn Now"))
+                    .font(.system(size: 10 * scale, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .padding(.horizontal, 7)
+                    .frame(height: 20)
+                    .background(accent.opacity(colorScheme == .dark ? 0.20 : 0.12))
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .fixedSize()
+            .help(L10n.tr("Clear clipboard immediately"))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6.5)
+        .background(accent.opacity(colorScheme == .dark ? 0.12 : 0.07))
+    }
+
     private func activeFinderCutStrip(label: String, count: Int) -> some View {
         let accent = Color(nsColor: .systemOrange)
         return HStack(spacing: 7) {
@@ -420,6 +511,7 @@ struct MenuBarPopoverView: View {
                     Text("\(count)")
                         .font(.system(size: 10 * scale, weight: .bold, design: .rounded))
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                 }
             }
             .foregroundStyle(.white)
@@ -443,6 +535,7 @@ struct MenuBarPopoverView: View {
             Spacer(minLength: 4)
 
             Button {
+                HapticDetentEngine.scrubTick()
                 coordinator.onCancelFinderCutRequested?()
             } label: {
                 Text("Keep Copy")
@@ -453,7 +546,7 @@ struct MenuBarPopoverView: View {
                     .background(accent.opacity(colorScheme == .dark ? 0.20 : 0.12))
                     .clipShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactilePressButtonStyle())
             .fixedSize()
             .help("Disarm Cut mode and keep files as a normal Copy")
         }
@@ -472,6 +565,7 @@ struct MenuBarPopoverView: View {
                 Text("\(coordinator.pasteQueue.count)")
                     .font(.system(size: 10 * scale, weight: .bold, design: .rounded))
                     .monospacedDigit()
+                    .contentTransition(.numericText())
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 7)
@@ -488,6 +582,7 @@ struct MenuBarPopoverView: View {
                 .bilingualTextLayout(isRTL: isNextRTL)
 
             Button {
+                HapticDetentEngine.stampConfirm()
                 onDismiss()
                 coordinator.dispatchNextQueuedItem()
             } label: {
@@ -499,11 +594,12 @@ struct MenuBarPopoverView: View {
                     .background(Color(nsColor: .systemIndigo))
                     .clipShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactilePressButtonStyle())
             .fixedSize()
             .help("Paste next queued step (⌃⇧V)")
 
             Button {
+                HapticDetentEngine.scrubTick()
                 coordinator.pasteQueue.clear()
                 coordinator.onSequenceStateChanged?()
             } label: {
@@ -514,7 +610,7 @@ struct MenuBarPopoverView: View {
                     .background(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06))
                     .clipShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactilePressButtonStyle())
             .fixedSize()
             .help("Clear Paste Sequence")
         }
@@ -541,54 +637,60 @@ struct MenuBarPopoverView: View {
                 onOpenMainStage()
             }
 
-            if airCount > 0 {
-                MenuBarActionTile(
-                    id: "air",
-                    icon: coordinator.hasGhostAirClips ? "eye.fill" : "macwindow.on.rectangle",
-                    title: coordinator.hasGhostAirClips ? "Show Air" : "Pin Air",
-                    badge: "\(airCount)",
-                    accentTint: ColorTokens.accent,
-                    isHovered: state.hoveredActionID == "air",
-                    scale: scale,
-                    colorScheme: colorScheme,
-                    onHoverChange: { state.hoveredActionID = $0 ? "air" : (state.hoveredActionID == "air" ? nil : state.hoveredActionID) }
-                ) {
-                    if coordinator.hasGhostAirClips {
-                        coordinator.toggleAllAirClipsGhostMode()
-                    } else {
+            if coordinator.airClipConfig.isEnabled {
+                if airCount > 0 {
+                    MenuBarActionTile(
+                        id: "air",
+                        icon: "macwindow.on.rectangle",
+                        useGhostGlyph: coordinator.hasGhostAirClips,
+                        title: coordinator.hasGhostAirClips ? "Show Air" : "Pin Air",
+                        badge: "\(airCount)",
+                        accentTint: ColorTokens.accent,
+                        isHovered: state.hoveredActionID == "air",
+                        scale: scale,
+                        colorScheme: colorScheme,
+                        onHoverChange: { state.hoveredActionID = $0 ? "air" : (state.hoveredActionID == "air" ? nil : state.hoveredActionID) }
+                    ) {
+                        if coordinator.hasGhostAirClips {
+                            HapticDetentEngine.scrubTick()
+                            coordinator.toggleAllAirClipsGhostMode()
+                        } else {
+                            onDismiss()
+                            coordinator.pinLatestClipToAir()
+                        }
+                    }
+                } else {
+                    MenuBarActionTile(
+                        id: "air",
+                        icon: "macwindow.on.rectangle",
+                        title: "Pin to Air",
+                        badge: nil,
+                        accentTint: nil,
+                        isHovered: state.hoveredActionID == "air",
+                        scale: scale,
+                        colorScheme: colorScheme,
+                        onHoverChange: { state.hoveredActionID = $0 ? "air" : (state.hoveredActionID == "air" ? nil : state.hoveredActionID) }
+                    ) {
                         onDismiss()
                         coordinator.pinLatestClipToAir()
                     }
                 }
-            } else {
-                MenuBarActionTile(
-                    id: "air",
-                    icon: "macwindow.on.rectangle",
-                    title: "Pin to Air",
-                    badge: nil,
-                    accentTint: nil,
-                    isHovered: state.hoveredActionID == "air",
-                    scale: scale,
-                    colorScheme: colorScheme,
-                    onHoverChange: { state.hoveredActionID = $0 ? "air" : (state.hoveredActionID == "air" ? nil : state.hoveredActionID) }
-                ) {
-                    onDismiss()
-                    coordinator.pinLatestClipToAir()
-                }
             }
 
-            MenuBarActionTile(
-                id: "third",
-                icon: "dial.medium",
-                title: "Revolver",
-                badge: nil,
-                accentTint: nil,
-                isHovered: state.hoveredActionID == "third",
-                scale: scale,
-                colorScheme: colorScheme,
-                onHoverChange: { state.hoveredActionID = $0 ? "third" : (state.hoveredActionID == "third" ? nil : state.hoveredActionID) }
-            ) {
-                onOpenRevolver()
+            if coordinator.revolverEnabled {
+                MenuBarActionTile(
+                    id: "third",
+                    icon: "dial.medium",
+                    title: "Revolver",
+                    badge: nil,
+                    accentTint: nil,
+                    isHovered: state.hoveredActionID == "third",
+                    scale: scale,
+                    colorScheme: colorScheme,
+                    onHoverChange: { state.hoveredActionID = $0 ? "third" : (state.hoveredActionID == "third" ? nil : state.hoveredActionID) }
+                ) {
+                    onOpenRevolver()
+                }
             }
         }
         .padding(.horizontal, 10)
@@ -631,6 +733,7 @@ struct MenuBarPopoverView: View {
                 HStack(spacing: 4) {
                     Image(systemName: coordinator.isCapturePaused ? "play.fill" : "pause.fill")
                         .font(.system(size: 9.5, weight: .semibold))
+                        .contentTransition(.symbolEffect(.replace))
                     Text(coordinator.isCapturePaused ? "Resume" : "Pause")
                         .font(.system(size: 11 * scale, weight: .medium))
                 }
@@ -669,15 +772,48 @@ struct MenuBarPopoverView: View {
 
             Button {
                 coordinator.clearSystemClipboard()
-                onDismiss()
+                HapticDetentEngine.stampConfirm()
+                withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
+                    state.triggerClearFeedback()
+                }
             } label: {
-                Text("Clear")
-                    .font(.system(size: 11 * scale, weight: .medium))
-                    .foregroundStyle(ColorTokens.secondaryText)
+                HStack(spacing: 3.5) {
+                    Image(systemName: state.didClearClipboard ? "checkmark.circle.fill" : "trash")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(state.didClearClipboard ? Color(nsColor: .systemGreen) : ColorTokens.secondaryText)
+                        .contentTransition(.symbolEffect(.replace))
+                    Text(state.didClearClipboard ? "Cleared" : "Clear")
+                        .font(.system(size: 11 * scale, weight: state.didClearClipboard ? .semibold : .medium))
+                        .foregroundStyle(state.didClearClipboard ? Color(nsColor: .systemGreen) : ColorTokens.secondaryText)
+                        .contentTransition(.interpolate)
+                }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactilePressButtonStyle())
             .accessibilityLabel("Clear System Clipboard")
             .help("Clear system clipboard")
+
+            Button {
+                HapticDetentEngine.scrubTick()
+                coordinator.togglePresentationMode()
+            } label: {
+                HStack(spacing: 3.5) {
+                    Image(systemName: coordinator.isPresentationModeActive ? "eye.slash.fill" : "display")
+                        .font(.system(size: 10, weight: .semibold))
+                        .contentTransition(.symbolEffect(.replace))
+                    Text(coordinator.isPresentationModeActive ? "Presenting" : "Present")
+                        .font(.system(size: 10.5 * scale, weight: coordinator.isPresentationModeActive ? .semibold : .medium))
+                        .contentTransition(.interpolate)
+                }
+                .foregroundStyle(coordinator.isPresentationModeActive ? ColorTokens.sensitiveWarning : ColorTokens.secondaryText)
+                .padding(.horizontal, 6.5)
+                .padding(.vertical, 2)
+                .background(coordinator.isPresentationModeActive ? ColorTokens.sensitiveWarning.opacity(0.14) : Color.clear)
+                .clipShape(Capsule())
+            }
+            .buttonStyle(TactilePressButtonStyle())
+            .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: coordinator.isPresentationModeActive)
+            .accessibilityLabel(coordinator.isPresentationModeActive ? "Exit Presentation Mode" : "Enable Presentation Mode")
+            .help("Presentation Mode: pause capture, hide Air Clips & clear RAM secrets in one click")
 
             Spacer()
 
@@ -688,7 +824,7 @@ struct MenuBarPopoverView: View {
                     .font(.system(size: 11 * scale, weight: .medium))
                     .foregroundStyle(ColorTokens.secondaryText)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactilePressButtonStyle())
             .help("Quit PasteArc (⌘Q)")
         }
         .padding(.horizontal, 12)
@@ -706,6 +842,8 @@ private struct MenuBarClipRow: View {
     let coordinator: AppCoordinator
     let scale: CGFloat
     let colorScheme: ColorScheme
+    let reduceMotion: Bool
+    let selectionNamespace: Namespace.ID
     let onSelect: (Bool) -> Void
     let onEnqueue: () -> Void
     let onPinToAir: () -> Void
@@ -733,9 +871,7 @@ private struct MenuBarClipRow: View {
 
     var body: some View {
         let isRTL = !isSecret && BilingualFontEngine.prefersRightToLeft(previewText)
-        let rowBG: Color = isSelected
-            ? ColorTokens.accent.opacity(colorScheme == .dark ? 0.22 : 0.14)
-            : Color.clear
+        let selectionFill = ColorTokens.accent.opacity(colorScheme == .dark ? 0.22 : 0.14)
 
         HStack(spacing: 8) {
             leadingBadge
@@ -768,6 +904,24 @@ private struct MenuBarClipRow: View {
 
             if isHovered {
                 HStack(spacing: 4) {
+                    if !isSecret {
+                        Button {
+                            HapticDetentEngine.scrubTick()
+                            coordinator.togglePin(item)
+                        } label: {
+                            Image(systemName: item.isPinned ? "pin.fill" : "pin")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(item.isPinned ? ColorTokens.accent : ColorTokens.secondaryText)
+                                .contentTransition(.symbolEffect(.replace))
+                                .frame(width: 22, height: 22)
+                                .background(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08))
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(TactilePressButtonStyle())
+                        .accessibilityLabel(item.isPinned ? "Unpin clip" : "Pin clip")
+                        .help(item.isPinned ? "Unpin" : "Pin")
+                    }
+
                     if coordinator.airClipConfig.isEnabled {
                         Button {
                             onPinToAir()
@@ -779,7 +933,7 @@ private struct MenuBarClipRow: View {
                                 .background(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08))
                                 .clipShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TactilePressButtonStyle())
                         .help("Pin to Air")
                     }
 
@@ -794,7 +948,7 @@ private struct MenuBarClipRow: View {
                                 .background(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08))
                                 .clipShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TactilePressButtonStyle())
                         .help("Paste as Plain Text (⇧-Click)")
                     }
                 }
@@ -808,11 +962,61 @@ private struct MenuBarClipRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(rowBG)
-        )
+        .background {
+            if isSelected {
+                if reduceMotion {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(selectionFill)
+                } else {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(selectionFill)
+                        .matchedGeometryEffect(id: "MenuBarSelectedRow", in: selectionNamespace)
+                }
+            }
+        }
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .contextMenu {
+            Button {
+                onSelect(false)
+            } label: {
+                Label("Paste", systemImage: "doc.on.clipboard")
+            }
+            if item.kind != .image && item.kind != .file && !isSecret {
+                Button {
+                    onSelect(true)
+                } label: {
+                    Label("Paste as Plain Text", systemImage: "doc.plaintext")
+                }
+            }
+            Divider()
+            if !isSecret {
+                Button {
+                    coordinator.togglePin(item)
+                } label: {
+                    Label(item.isPinned ? "Unpin" : "Pin Permanently", systemImage: item.isPinned ? "pin.slash" : "pin.fill")
+                }
+            }
+            if coordinator.airClipConfig.isEnabled {
+                Button {
+                    onPinToAir()
+                } label: {
+                    Label("Pin to Air", systemImage: "macwindow.on.rectangle")
+                }
+            }
+            if coordinator.pasteSequenceEnabled && !isSecret {
+                Button {
+                    onEnqueue()
+                } label: {
+                    Label("Add to Paste Sequence", systemImage: "arrow.right.to.line.compact")
+                }
+            }
+            Divider()
+            Button(role: .destructive) {
+                coordinator.delete(item)
+            } label: {
+                Label("Move to Trash", systemImage: "trash")
+            }
+        }
         .onTapGesture {
             let flags = NSEvent.modifierFlags
             if flags.contains(.option), coordinator.pasteSequenceEnabled {
@@ -884,6 +1088,7 @@ private struct MenuBarClipRow: View {
 private struct MenuBarActionTile: View {
     let id: String
     let icon: String
+    var useGhostGlyph: Bool = false
     let title: String
     let badge: String?
     let accentTint: Color?
@@ -901,9 +1106,15 @@ private struct MenuBarActionTile: View {
 
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(accentTint ?? ColorTokens.secondaryText)
+                if useGhostGlyph {
+                    AirGhostGlyphView(isFilled: true, size: 11.5)
+                        .foregroundStyle(accentTint ?? ColorTokens.secondaryText)
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(accentTint ?? ColorTokens.secondaryText)
+                        .contentTransition(.symbolEffect(.replace))
+                }
                 Text(title)
                     .font(.system(size: 11 * scale, weight: .medium))
                     .foregroundStyle(tint)
@@ -911,6 +1122,8 @@ private struct MenuBarActionTile: View {
                 if let badge {
                     Text(badge)
                         .font(.system(size: 9.5 * scale, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
                         .foregroundStyle(.white)
                         .padding(.horizontal, 4.5)
                         .padding(.vertical, 1)
@@ -929,7 +1142,7 @@ private struct MenuBarActionTile: View {
                     .strokeBorder((accentTint ?? Color.primary).opacity(isHovered ? 0.22 : 0.08), lineWidth: 0.7)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TactilePressButtonStyle())
         .onHover(perform: onHoverChange)
     }
 }

@@ -1,426 +1,846 @@
 {
-  "sourceLanguage" : "en",
-  "strings" : {
-    "Welcome to PasteArc" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "به PasteArc خوش آمدید" } }
-      }
-    },
-    "Try PasteArc's signature spatial interactions in 30 seconds." : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "تعاملات فضایی اختصاصی PasteArc را در ۳۰ ثانیه تجربه کنید." } }
-      }
-    },
-    "Start Using PasteArc" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "شروع کار با PasteArc" } }
-      }
-    },
-    "Open Shake Wheel Studio…" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "باز کردن استودیوی شیک‌ویل…" } }
-      }
-    },
-    "Edit Shake Wheel…" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "ویرایش شیک‌ویل…" } }
-      }
-    },
-    "Live Test" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "تست زنده" } }
-      }
-    },
-    "Edit" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "ویرایش" } }
-      }
-    },
-    "Done" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "پایان" } }
-      }
-    },
-    "Timeline" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "تایم‌لاین" } }
-      }
-    },
-    "Enable Sound Effects (Copy, Paste, Pin, Dial & Thanos Snap)" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "فعال‌سازی جلوه‌های صوتی (کپی، پیست، پین، چرخ و بشکن تانوس)" } }
-      }
-    },
-    "Enable Trackpad Haptic Feedback" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "فعال‌سازی بازخورد لمسی (هپتیک) ترک‌پد" } }
-      }
-    },
-    "Search All Clips…" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "جستجو در تمام کلیپ‌ها…" } }
-      }
-    },
-    "All" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "همه" } }
-      }
-    },
-    "Pinned" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "پین‌شده‌ها" } }
-      }
-    },
-    "Trash" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "سطل زباله" } }
-      }
-    },
-    "Paste" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "پیست" } }
-      }
-    },
-    "Plain" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "متن ساده" } }
-      }
-    },
-    "Reset" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "بازنشانی" } }
-      }
-    },
-    "Skip" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "رد شدن" } }
-      }
-    },
-    "Next" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "بعدی" } }
-      }
-    },
-    "Back" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "قبلی" } }
-      }
-    },
-    "Cancel" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "انصراف" } }
-      }
-    },
-    "Save" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "ذخیره" } }
-      }
-    },
-    "Copy" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "کپی" } }
-      }
-    },
-    "Delete" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "حذف" } }
-      }
-    },
-    "Restore" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "بازیابی" } }
-      }
-    },
-    "Restore All" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "بازیابی همه" } }
-      }
-    },
-    "Empty Trash" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "خالی کردن سطل زباله" } }
-      }
-    },
-    "Empty Trash Permanently" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "حذف دائمی سطل زباله" } }
-      }
-    },
-    "Permanently empty Trash?" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "سطل زباله برای همیشه خالی شود؟" } }
-      }
-    },
-    "Deleted clips auto-expire after 30 days" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "کلیپ‌های حذف‌شده پس از ۳۰ روز خودکار پاک می‌شوند" } }
-      }
-    },
-    "All Apps" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "همه برنامه‌ها" } }
-      }
-    },
-    "All Types" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "همه نوع‌ها" } }
-      }
-    },
-    "Group" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "گروه‌بندی" } }
-      }
-    },
-    "Capture Paused" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "ضبط کلیپ‌بورد متوقف است" } }
-      }
-    },
-    "Pinned Open" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "سنجاق‌شده در صفحه" } }
-      }
-    },
-    "Pinned Open  ·  Direct" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "سنجاق‌شده  ·  پیست مستقیم" } }
-      }
-    },
-    "Direct Auto-Paste Ready" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "پیست مستقیم آماده است" } }
-      }
-    },
-    "PasteArc  ·  100% Offline" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "PasteArc  ·  ۱۰۰٪ آفلاین" } }
-      }
-    },
-    "Revolver" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "ریوالور" } }
-      }
-    },
-    "Hide" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "بستن" } }
-      }
-    },
-    "Recently Deleted is empty" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "سطل زباله خالی است" } }
-      }
-    },
-    "No clips match your filters" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "هیچ کلیپی با فیلترهای شما مطابقت ندارد" } }
-      }
-    },
-    "No pinned clips yet" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "هنوز کلیپ پین‌شده‌ای ندارید" } }
-      }
-    },
-    "Ready when you copy" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "آماده برای اولین کپی شما" } }
-      }
-    },
-    "Deleted clips remain recoverable here for 30 days." : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "کلیپ‌های حذف‌شده تا ۳۰ روز اینجا قابل بازیابی هستند." } }
-      }
-    },
-    "Try clearing your search query, content type, source app, or Timeline filter." : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "جستجو، نوع محتوا، برنامه مبدا یا فیلتر تایم‌لاین را پاک کنید." } }
-      }
-    },
-    "Drag any clip onto this Pinboard tab or right-click a clip to save it here." : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "هر کلیپی را روی این تب پین‌برد بکشید یا با کلیک راست اینجا ذخیره کنید." } }
-      }
-    },
-    "Pin your favorite snippets or links so they stay permanently at the top." : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "متن‌ها یا لینک‌های پرکاربرد را پین کنید تا همیشه در دسترس باشند." } }
-      }
-    },
-    "Copy any text, code, color, or screenshot — it appears here instantly, 100% offline." : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "هر متن، کد، رنگ یا اسکرین‌شاتی را کپی کنید تا فوراً و ۱۰۰٪ آفلاین اینجا ظاهر شود." } }
-      }
-    },
-    "Reset All Filters" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "پاک کردن همه فیلترها" } }
-      }
-    },
-    "Browse All Clips" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "نمایش همه کلیپ‌ها" } }
-      }
-    },
-    "Enable Accessibility to paste directly into other apps" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "برای پیست مستقیم در سایر برنامه‌ها، دسترسی Accessibility را فعال کنید" } }
-      }
-    },
-    "Enable Accessibility for Direct Auto-Paste" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "فعال‌سازی Accessibility برای پیست مستقیم" } }
-      }
-    },
-    "Enable…" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "فعال‌سازی…" } }
-      }
-    },
-    "Start Sequence" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "شروع سکوئنس" } }
-      }
-    },
-    "All steps pasted" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "همه مراحل پیست شدند" } }
-      }
-    },
-    "Resume" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "ادامه" } }
-      }
-    },
-    "Paste Next" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "پیست بعدی" } }
-      }
-    },
-    "Copy Next" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "کپی بعدی" } }
-      }
-    },
-    "RECORDING · COPY TO ADD" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "در حال ضبط · برای افزودن کپی کنید" } }
-      }
-    },
-    "SEQUENCE PAUSED" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "سکوئنس متوقف شده است" } }
-      }
-    },
-    "NEXT TO PASTE" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "مرحله بعدی پیست" } }
-      }
-    },
-    "Copy items to build sequence…" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "برای ساخت سکوئنس، آیتم‌ها را کپی کنید…" } }
-      }
-    },
-    "Resume Sequence" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "ادامه سکوئنس" } }
-      }
-    },
-    "Pause Sequence" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "توقف موقت سکوئنس" } }
-      }
-    },
-    "Presets & Recent Runs" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "الگوها و اجراهای اخیر" } }
-      }
-    },
-    "Save Current Sequence…" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "ذخیره سکوئنس فعلی…" } }
-      }
-    },
-    "Always Plain Text" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "همیشه به صورت متن ساده" } }
-      }
-    },
-    "App-Aware Delimiter" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "جداکننده هوشمند بر اساس برنامه" } }
-      }
-    },
-    "Auto-Dim Floating HUD" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "کم‌نور شدن خودکار کپسول شناور" } }
-      }
-    },
-    "Completion Sound Cue" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "صدای اعلام پایان سکوئنس" } }
-      }
-    },
-    "Edit Step / Label…" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "ویرایش مرحله / برچسب…" } }
-      }
-    },
-    "Make Next Step" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "تنظیم به عنوان مرحله بعدی" } }
-      }
-    },
-    "Remove from Sequence" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "حذف از سکوئنس" } }
-      }
-    },
-    "Citations" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "سایتیشن‌ها" } }
-      }
-    },
-    "Extract DOI / PMID" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "استخراج DOI / PMID" } }
-      }
-    },
-    "Open Article" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "باز کردن مقاله" } }
-      }
-    },
-    "Open PDF" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "باز کردن PDF" } }
-      }
-    },
-    "Search Scholar" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "جستجو در گوگل اسکالر" } }
-      }
-    },
-    "PRISMA Report" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "گزارش PRISMA" } }
-      }
-    },
-    "Reading Note (.md)" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "یادداشت مطالعه (.md)" } }
-      }
-    },
-    "No readable citation records found" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "رکورد سایتیشن قابل خواندنی پیدا نشد" } }
-      }
+  "sourceLanguage": "en",
+  "strings": {
+    "Welcome to PasteArc": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "به PasteArc خوش آمدید"
+          }
+        }
+      }
+    },
+    "Start Using PasteArc": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شروع کار با PasteArc"
+          }
+        }
+      }
+    },
+    "Edit Shake Wheel…": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ویرایش شیک‌ویل…"
+          }
+        }
+      }
+    },
+    "Live Test": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تست زنده"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ویرایش"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پایان"
+          }
+        }
+      }
+    },
+    "Timeline": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تایم‌لاین"
+          }
+        }
+      }
+    },
+    "All": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "همه"
+          }
+        }
+      }
+    },
+    "Pinned": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پین‌شده‌ها"
+          }
+        }
+      }
+    },
+    "Trash": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سطل زباله"
+          }
+        }
+      }
     },
-    "No DOI or PMID found in PDF" : {
-      "localizations" : {
-        "fa" : { "stringUnit" : { "state" : "translated", "value" : "شناسه DOI یا PMID در این PDF پیدا نشد" } }
+    "Paste": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پیست"
+          }
+        }
+      }
+    },
+    "Plain": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متن ساده"
+          }
+        }
+      }
+    },
+    "Reset": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بازنشانی"
+          }
+        }
+      }
+    },
+    "Skip": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رد شدن"
+          }
+        }
+      }
+    },
+    "Next": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بعدی"
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قبلی"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انصراف"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ذخیره"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "کپی"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف"
+          }
+        }
+      }
+    },
+    "Restore": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بازیابی"
+          }
+        }
+      }
+    },
+    "Restore All": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بازیابی همه"
+          }
+        }
+      }
+    },
+    "Empty Trash": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خالی کردن سطل زباله"
+          }
+        }
+      }
+    },
+    "Empty Trash Permanently": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف دائمی سطل زباله"
+          }
+        }
+      }
+    },
+    "Permanently empty Trash?": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سطل زباله برای همیشه خالی شود؟"
+          }
+        }
+      }
+    },
+    "Deleted clips auto-expire after 30 days": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "کلیپ‌های حذف‌شده پس از ۳۰ روز خودکار پاک می‌شوند"
+          }
+        }
+      }
+    },
+    "All Apps": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "همه برنامه‌ها"
+          }
+        }
+      }
+    },
+    "All Types": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "همه نوع‌ها"
+          }
+        }
+      }
+    },
+    "Group": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "گروه‌بندی"
+          }
+        }
+      }
+    },
+    "Capture Paused": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ضبط کلیپ‌بورد متوقف است"
+          }
+        }
+      }
+    },
+    "Pinned Open": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سنجاق‌شده در صفحه"
+          }
+        }
+      }
+    },
+    "Pinned Open  ·  Direct": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سنجاق‌شده  ·  پیست مستقیم"
+          }
+        }
+      }
+    },
+    "Direct Auto-Paste Ready": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پیست مستقیم آماده است"
+          }
+        }
+      }
+    },
+    "PasteArc  ·  100% Offline": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PasteArc  ·  ۱۰۰٪ آفلاین"
+          }
+        }
+      }
+    },
+    "Revolver": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ریوالور"
+          }
+        }
+      }
+    },
+    "Hide": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بستن"
+          }
+        }
+      }
+    },
+    "Recently Deleted is empty": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سطل زباله خالی است"
+          }
+        }
+      }
+    },
+    "No clips match your filters": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هیچ کلیپی با فیلترهای شما مطابقت ندارد"
+          }
+        }
+      }
+    },
+    "No pinned clips yet": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هنوز کلیپ پین‌شده‌ای ندارید"
+          }
+        }
+      }
+    },
+    "Ready when you copy": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "آماده برای اولین کپی شما"
+          }
+        }
+      }
+    },
+    "Deleted clips remain recoverable here for 30 days.": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "کلیپ‌های حذف‌شده تا ۳۰ روز اینجا قابل بازیابی هستند."
+          }
+        }
+      }
+    },
+    "Try clearing your search query, content type, source app, or Timeline filter.": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جستجو، نوع محتوا، برنامه مبدا یا فیلتر تایم‌لاین را پاک کنید."
+          }
+        }
+      }
+    },
+    "Drag any clip onto this Pinboard tab or right-click a clip to save it here.": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هر کلیپی را روی این تب پین‌برد بکشید یا با کلیک راست اینجا ذخیره کنید."
+          }
+        }
+      }
+    },
+    "Pin your favorite snippets or links so they stay permanently at the top.": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متن‌ها یا لینک‌های پرکاربرد را پین کنید تا همیشه در دسترس باشند."
+          }
+        }
+      }
+    },
+    "Copy any text, code, color, or screenshot — it appears here instantly, 100% offline.": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هر متن، کد، رنگ یا اسکرین‌شاتی را کپی کنید تا فوراً و ۱۰۰٪ آفلاین اینجا ظاهر شود."
+          }
+        }
+      }
+    },
+    "Reset All Filters": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پاک کردن همه فیلترها"
+          }
+        }
+      }
+    },
+    "Browse All Clips": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نمایش همه کلیپ‌ها"
+          }
+        }
+      }
+    },
+    "Enable Accessibility to paste directly into other apps": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "برای پیست مستقیم در سایر برنامه‌ها، دسترسی Accessibility را فعال کنید"
+          }
+        }
+      }
+    },
+    "Enable Accessibility for Direct Auto-Paste": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فعال‌سازی Accessibility برای پیست مستقیم"
+          }
+        }
+      }
+    },
+    "Enable…": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فعال‌سازی…"
+          }
+        }
+      }
+    },
+    "Start Sequence": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شروع سکوئنس"
+          }
+        }
+      }
+    },
+    "All steps pasted": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "همه مراحل پیست شدند"
+          }
+        }
+      }
+    },
+    "Resume": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ادامه"
+          }
+        }
+      }
+    },
+    "Paste Next": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پیست بعدی"
+          }
+        }
+      }
+    },
+    "Copy Next": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "کپی بعدی"
+          }
+        }
+      }
+    },
+    "RECORDING · COPY TO ADD": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "در حال ضبط · برای افزودن کپی کنید"
+          }
+        }
+      }
+    },
+    "SEQUENCE PAUSED": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سکوئنس متوقف شده است"
+          }
+        }
+      }
+    },
+    "NEXT TO PASTE": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مرحله بعدی پیست"
+          }
+        }
+      }
+    },
+    "Copy items to build sequence…": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "برای ساخت سکوئنس، آیتم‌ها را کپی کنید…"
+          }
+        }
+      }
+    },
+    "Resume Sequence": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ادامه سکوئنس"
+          }
+        }
+      }
+    },
+    "Pause Sequence": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توقف موقت سکوئنس"
+          }
+        }
+      }
+    },
+    "Presets & Recent Runs": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الگوها و اجراهای اخیر"
+          }
+        }
+      }
+    },
+    "Save Current Sequence…": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ذخیره سکوئنس فعلی…"
+          }
+        }
+      }
+    },
+    "Always Plain Text": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "همیشه به صورت متن ساده"
+          }
+        }
+      }
+    },
+    "App-Aware Delimiter": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جداکننده هوشمند بر اساس برنامه"
+          }
+        }
+      }
+    },
+    "Auto-Dim Floating HUD": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "کم‌نور شدن خودکار کپسول شناور"
+          }
+        }
+      }
+    },
+    "Completion Sound Cue": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صدای اعلام پایان سکوئنس"
+          }
+        }
+      }
+    },
+    "Edit Step / Label…": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ویرایش مرحله / برچسب…"
+          }
+        }
+      }
+    },
+    "Make Next Step": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تنظیم به عنوان مرحله بعدی"
+          }
+        }
+      }
+    },
+    "Remove from Sequence": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف از سکوئنس"
+          }
+        }
+      }
+    },
+    "Citations": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سایتیشن‌ها"
+          }
+        }
+      }
+    },
+    "Open Article": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "باز کردن مقاله"
+          }
+        }
+      }
+    },
+    "Open PDF": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "باز کردن PDF"
+          }
+        }
+      }
+    },
+    "PRISMA Report": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "گزارش PRISMA"
+          }
+        }
+      }
+    },
+    "No readable citation records found": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رکورد سایتیشن قابل خواندنی پیدا نشد"
+          }
+        }
+      }
+    },
+    "No DOI or PMID found in PDF": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شناسه DOI یا PMID در این PDF پیدا نشد"
+          }
+        }
+      }
+    },
+    "Burn Copy · 1 paste left": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "کپی یک‌بارمصرف · ۱ پیست باقی مانده"
+          }
+        }
+      }
+    },
+    "Burn": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بسوزان"
+          }
+        }
+      }
+    },
+    "Burn Now": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پاک‌سازی فوری"
+          }
+        }
+      }
+    },
+    "Burned": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پاک شد"
+          }
+        }
+      }
+    },
+    "Clear clipboard immediately": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پاک‌سازی فوری کلیپ‌بورد"
+          }
+        }
+      }
+    },
+    "Clears clipboard after one paste": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پس از یک بار پیست، کلیپ‌بورد پاک می‌شود"
+          }
+        }
+      }
+    },
+    "Nothing selected to burn": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متنی برای کپی یک‌بارمصرف انتخاب نشده"
+          }
+        }
+      }
+    },
+    "Select content in another app first": {
+      "localizations": {
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ابتدا محتوا را در برنامه دیگر انتخاب کنید"
+          }
+        }
       }
     }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

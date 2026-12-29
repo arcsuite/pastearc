@@ -19,6 +19,14 @@ final class RadialOverlayPanel: NSPanel {
 /// morphed drag pill, Pin-to-Air badge, and display re-clamping.
 @MainActor
 extension RadialMorphPanelController {
+    public func updateScreenSharingProtection(_ hide: Bool) {
+        hideInScreenSharing = hide
+        let sharingType: NSWindow.SharingType = hide ? .none : .readOnly
+        panel?.sharingType = sharingType
+        morphedPillPanel?.sharingType = sharingType
+        airDragBadgePanel?.sharingType = sharingType
+    }
+
     public func reclampForScreenParametersChanged() {
         if let overlay = panel, overlay.isVisible {
             let anchor = wheelCenterScreenPoint == .zero

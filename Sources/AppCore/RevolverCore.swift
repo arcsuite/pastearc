@@ -153,6 +153,8 @@ public enum RevolverKeyCommand: Equatable, Sendable {
     case cycleForward
     case openFullStage
     case pinToAir
+    case togglePin
+    case togglePinnedFilter
     case armDelete
     case undoDelete
     case toggleQuickMorph
@@ -199,6 +201,9 @@ public enum RevolverKeyRouter {
             if keyCode == 36 || keyCode == 76 {
                 return .commit(asPlainText: true)
             }
+            if keyCode == 48 {
+                return .togglePinnedFilter
+            }
             return nil
         }
 
@@ -219,6 +224,9 @@ public enum RevolverKeyRouter {
         if modifiers == .command {
             if keyCode == fKeyCode {
                 return .openFullStage
+            }
+            if keyCode == pKeyCode {
+                return .togglePin
             }
             if keyCode == 51 {
                 return .armDelete

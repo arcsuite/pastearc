@@ -228,8 +228,9 @@ public final class RevolverSoundEngine {
         var leDataSize = dataSize.littleEndian
         data.append(Data(bytes: &leDataSize, count: 4))
         samples.withUnsafeBufferPointer { buf in
+            guard let baseAddress = buf.baseAddress else { return }
             data.append(UnsafeBufferPointer(
-                start: UnsafeRawPointer(buf.baseAddress!).assumingMemoryBound(to: UInt8.self),
+                start: UnsafeRawPointer(baseAddress).assumingMemoryBound(to: UInt8.self),
                 count: Int(dataSize)
             ))
         }

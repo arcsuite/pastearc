@@ -23,7 +23,7 @@ struct PasteQueuePillView: View {
     var onOpenDrawer: () -> Void = {}
     let onClear: () -> Void
 
-    private let fx = QueuePillEffectState()
+    @State private var fx = QueuePillEffectState()
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

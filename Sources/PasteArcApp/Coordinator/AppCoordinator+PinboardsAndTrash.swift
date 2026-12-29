@@ -317,6 +317,69 @@ extension AppCoordinator {
         }
     }
 
+    /// Runs a modal confirmation alert safely while preserving the floating panel's pinned state.
+    func confirmDestructiveAlert(title: String, message: String, confirmTitle: String) -> Bool {
+        let wasPinned = isWindowPinned
+        isWindowPinned = true
+        defer { isWindowPinned = wasPinned }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = message
+        let confirmButton = alert.addButton(withTitle: confirmTitle)
+        confirmButton.hasDestructiveAction = true
+        let cancelButton = alert.addButton(withTitle: "Cancel")
+        cancelButton.keyEquivalent = "\u{1b}"
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// Confirms permanent deletion when in Trash; soft-deletes immediately (with ⌘Z Undo) outside Trash.
+    public func confirmAndDelete(_ item: ClipItem) {
+        if showRecentlyDeleted && item.sensitivity != .sensitiveSecret {
+            let preview = item.title?.isEmpty == false ? item.title! : String(item.plainTextPreview.prefix(60))
+            let ok = confirmDestructiveAlert(
+                title: "Delete Clip Permanently?",
+                message: "\"\(preview)\" will be permanently removed from Trash and cannot be undone.",
+                confirmTitle: "Delete Permanently"
+            )
+            guard ok else { return }
+        }
+        delete(item)
+    }
+
+    /// Confirms permanent batch deletion when in Trash; soft-deletes immediately (with ⌘Z Undo) outside Trash.
+    public func confirmAndDeleteItems(_ clips: [ClipItem]) {
+        guard !clips.isEmpty else { return }
+        if clips.count == 1, let single = clips.first {
+            confirmAndDelete(single)
+            return
+        }
+        if showRecentlyDeleted {
+            let ok = confirmDestructiveAlert(
+                title: "Delete \(clips.count) Clips Permanently?",
+                message: "These \(clips.count) clips will be permanently removed from Trash and cannot be undone.",
+                confirmTitle: "Delete Permanently"
+            )
+            guard ok else { return }
+        }
+        deleteItems(clips)
+    }
+
+    /// Confirms Pinboard deletion (showing affected clip count) and preserves a 1-step Undo snapshot.
+    public func confirmAndDeletePinboard(_ board: Pinboard) {
+        let affectedCount = clipCount(for: board.id)
+        let message = affectedCount > 0
+            ? "Pinboard \"\(board.name)\" contains \(affectedCount) \(affectedCount == 1 ? "clip" : "clips"). Your clips will remain safe in All Clips, and you can press ⌘Z to undo."
+            : "Delete empty Pinboard \"\(board.name)\"? You can press ⌘Z to undo."
+        guard confirmDestructiveAlert(
+            title: "Delete Pinboard \"\(board.name)\"?",
+            message: message,
+            confirmTitle: "Delete Pinboard"
+        ) else { return }
+        deletePinboard(board)
+    }
+
     public func deletePinboard(_ board: Pinboard) {
         HapticDetentEngine.deleteSnap()
         RevolverSoundEngine.shared.playSnapDissolve()
@@ -324,16 +387,134 @@ extension AppCoordinator {
         if selectedPinboardID == board.id {
             updateFilter(reload: .none) { $0.selectedPinboardID = nil }
         }
-        showTransientFeedback("Deleted Pinboard \"\(board.name)\"")
         let clipStore = store
         let boardID = board.id
         Task { @MainActor [weak self] in
             guard let self else { return }
+            let assigned = (try? await clipStore.fetch(matching: ClipQuery(pinboardID: boardID, limit: 5000))) ?? []
+            self.lastDeletedPinboard = LastDeletedPinboardSnapshot(
+                board: board,
+                assignedClipIDs: assigned.map(\.id)
+            )
+            self.showTransientFeedback("Deleted Pinboard \"\(board.name)\"", keepUndo: true)
             _ = await self.performStorageMutation("delete pinboard") {
                 try await clipStore.deletePinboard(id: boardID)
             }
             await self.reloadItems()
         }
+    }
+
+    public func undoLastPinboardDelete() {
+        guard let snapshot = lastDeletedPinboard else { return }
+        lastDeletedPinboard = nil
+        HapticDetentEngine.stampConfirm()
+        RevolverSoundEngine.shared.playUndoShimmer()
+        let clipStore = store
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let ok = await self.performStorageMutation("restore pinboard") {
+                try await clipStore.savePinboard(snapshot.board)
+                for clipID in snapshot.assignedClipIDs {
+                    try await clipStore.assignPinboard(clipID: clipID, pinboardID: snapshot.board.id)
+                }
+            }
+            await self.reloadItems()
+            if ok {
+                self.showTransientFeedback("Restored Pinboard \"\(snapshot.board.name)\"")
+            }
+        }
+    }
+
+    /// Unified ⌘Z handler: restores whichever deletion (Pinboard or clips) happened most recently.
+    public func undoLastAction() {
+        switch UndoArbitratorCore.chooseTarget(
+            lastPinboardDeletedAt: lastDeletedPinboard?.deletedAt,
+            lastClipBatchDeletedAt: deletedClipUndoStack.last?.createdAt
+        ) {
+        case .pinboard:
+            undoLastPinboardDelete()
+        case .clips:
+            undoLastDelete()
+        case .none:
+            break
+        }
+    }
+
+    /// Manually converts a normal clip into a RAM-only Ephemeral Secret (removed from SQLite & disk blobs, auto-expires).
+    public func markClipAsSecret(_ item: ClipItem) {
+        guard item.sensitivity != .sensitiveSecret else {
+            showTransientFeedback("Clip is already a RAM-only Secret")
+            return
+        }
+        HapticDetentEngine.stampConfirm()
+        let ttlSeconds = max(15, Int(secretAutoExpireSeconds.rounded()))
+        let expiry = Date().addingTimeInterval(TimeInterval(ttlSeconds))
+        let secretCopy = ClipItem(
+            id: UUID(),
+            contentHash: item.contentHash,
+            kind: item.kind,
+            title: item.title,
+            plainTextPreview: item.plainTextPreview,
+            sourceBundleID: item.sourceBundleID,
+            sourceAppName: item.sourceAppName,
+            createdAt: item.createdAt,
+            lastUsedAt: Date(),
+            isPinned: false,
+            pinboardID: nil,
+            sensitivity: .sensitiveSecret,
+            expiresAt: expiry,
+            blobReference: nil,
+            payloadUTI: item.payloadUTI,
+            payloadByteSize: item.plainTextPreview.utf8.count
+        )
+        ephemeralSecrets.insert(secretCopy, at: 0)
+        items.removeAll { $0.id == item.id }
+        recentUnfilteredItems.removeAll { $0.id == item.id }
+        pasteQueue.removeClip(id: item.id, purgeHistory: true, purgePresets: true)
+        clearDeletedReferences(for: [item.id])
+        showTransientFeedback("Moved to RAM-Only Secret Vault (auto-expires in \(ttlSeconds)s)")
+
+        let clipStore = store
+        let oldID = item.id
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.performStorageMutation("move clip to secret vault") {
+                try await clipStore.delete(id: oldID)
+            }
+            await self.sweepOrphanBlobs()
+            await self.reloadItems()
+        }
+    }
+
+    /// Moves `.file` clips whose referenced paths no longer exist on disk into Trash (undoable via ⌘Z).
+    @discardableResult
+    public func pruneMissingFileLinksAndWait() async -> Int {
+        let allFiles = (try? await store.fetch(matching: ClipQuery(kindFilter: .file, limit: 5000))) ?? []
+        let fm = FileManager.default
+        let missingClips = allFiles.filter { clip in
+            let urls = clip.fileURLStrings.compactMap { URL(string: $0) }
+            guard !urls.isEmpty else { return false }
+            return urls.allSatisfy { !fm.fileExists(atPath: $0.path) }
+        }
+        guard !missingClips.isEmpty else {
+            showTransientFeedback("All file clips point to valid files on disk")
+            return 0
+        }
+        let missingIDs = Set(missingClips.map(\.id))
+        let clipStore = store
+        let ok = await performStorageMutation("prune missing file links") {
+            for clip in missingClips {
+                try await clipStore.softDelete(id: clip.id)
+            }
+        }
+        guard ok else { return 0 }
+        items.removeAll { missingIDs.contains($0.id) }
+        recentUnfilteredItems.removeAll { missingIDs.contains($0.id) }
+        pushUndoDeleteBatch(missingClips)
+        clearDeletedReferences(for: missingIDs)
+        await reloadItems()
+        showTransientFeedback("Moved \(missingClips.count) broken file \(missingClips.count == 1 ? "link" : "links") to Trash", keepUndo: true)
+        return missingClips.count
     }
 
     public func clipCount(for pinboardID: UUID) -> Int {
@@ -648,7 +829,10 @@ extension AppCoordinator {
                 showTransientFeedback("Vaporized \(secretIDs.count) Secret(s) from RAM")
             }
         }
-        for id in ids { pasteQueue.removeClip(id: id) }
+        for id in ids {
+            let isSecret = secretIDs.contains(id)
+            pasteQueue.removeClip(id: id, purgeHistory: wasTrash || isSecret, purgePresets: isSecret)
+        }
         clearDeletedReferences(for: ids)
         reconcileSelectionAfterListChange(preferringID: selectedClipID)
         onSequenceStateChanged?()
@@ -705,24 +889,52 @@ extension AppCoordinator {
 
     // MARK: - Trash, Delete & Multi-Item Undo Stack (Mutation-First)
 
+    /// Exact count of persistent active clips eligible for Clear Unpinned History
+    /// (unpinned AND not assigned to any Pinboard — matches `softDeleteAllUnpinned()` 1:1).
+    public var clearableUnpinnedCount: Int {
+        storageSummary.clearableUnpinnedClips
+    }
+
+    /// Total items that Clear Unpinned History will clear (clearable SQLite clips + RAM-only secrets).
+    public var totalClearableHistoryCount: Int {
+        storageSummary.clearableUnpinnedClips + ephemeralSecrets.count
+    }
+
     public func clearUnpinnedHistory() {
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            let clipStore = self.store
-            var moved: [ClipItem] = []
-            let ok = await self.performStorageMutation("clear unpinned history") {
-                moved = try await clipStore.softDeleteAllUnpinned()
-            }
-            guard ok else {
-                await self.reloadItems()
-                return
-            }
-            guard !moved.isEmpty else {
-                self.showTransientFeedback("No unpinned history clips to clear")
-                return
-            }
-            HapticDetentEngine.deleteSnap()
-            RevolverSoundEngine.shared.playSnapDissolve()
+            await self?.clearUnpinnedHistoryAndWait()
+        }
+    }
+
+    public func clearUnpinnedHistoryAndWait() async {
+        let clipStore = self.store
+        var moved: [ClipItem] = []
+        let ok = await self.performStorageMutation("clear unpinned history") {
+            moved = try await clipStore.softDeleteAllUnpinned()
+        }
+        guard ok else {
+            await self.reloadItems()
+            return
+        }
+
+        let secretIDs = Set(self.ephemeralSecrets.map(\.id))
+        let secretCount = secretIDs.count
+        if secretCount > 0 {
+            self.ephemeralSecrets.removeAll()
+            self.items.removeAll { secretIDs.contains($0.id) }
+            self.recentUnfilteredItems.removeAll { secretIDs.contains($0.id) }
+            for id in secretIDs { self.pasteQueue.removeClip(id: id) }
+            self.clearDeletedReferences(for: secretIDs)
+        }
+
+        guard !moved.isEmpty || secretCount > 0 else {
+            self.showTransientFeedback("No unpinned history clips to clear")
+            return
+        }
+
+        HapticDetentEngine.deleteSnap()
+        RevolverSoundEngine.shared.playSnapDissolve()
+        if !moved.isEmpty {
             let ordered = moved.map(\.id)
             let ids = Set(ordered)
 
@@ -733,10 +945,16 @@ extension AppCoordinator {
             self.pushUndoDeleteBatch(moved)
             for id in ordered { self.pasteQueue.removeClip(id: id) }
             self.clearDeletedReferences(for: ids)
-            self.reconcileSelectionAfterListChange(preferringID: self.selectedClipID)
-            self.onSequenceStateChanged?()
-            await self.reloadItems()
-            self.showTransientFeedback("Moved \(moved.count) unpinned clips to Trash", keepUndo: true)
+        }
+        self.reconcileSelectionAfterListChange(preferringID: self.selectedClipID)
+        self.onSequenceStateChanged?()
+        await self.reloadItems()
+        if !moved.isEmpty && secretCount > 0 {
+            self.showTransientFeedback("Moved \(moved.count) to Trash & cleared \(secretCount) secret\(secretCount == 1 ? "" : "s")", keepUndo: true)
+        } else if !moved.isEmpty {
+            self.showTransientFeedback("Moved \(moved.count) unpinned clip\(moved.count == 1 ? "" : "s") to Trash", keepUndo: true)
+        } else {
+            self.showTransientFeedback("Cleared \(secretCount) ephemeral secret\(secretCount == 1 ? "" : "s") from RAM")
         }
     }
 
@@ -780,7 +998,8 @@ extension AppCoordinator {
             pushUndoDeleteBatch([item])
             showTransientFeedback("Moved to Trash", keepUndo: true)
         }
-        pasteQueue.removeClip(id: item.id)
+        let isSecret = (item.sensitivity == .sensitiveSecret)
+        pasteQueue.removeClip(id: item.id, purgeHistory: wasTrash || isSecret, purgePresets: isSecret)
         clearDeletedReferences(for: [item.id])
         reconcileSelectionAfterListChange(preferringID: selectedClipID)
         onSequenceStateChanged?()
@@ -969,31 +1188,40 @@ extension AppCoordinator {
     }
 
     public func emptyTrash() {
+        Task { @MainActor [weak self] in
+            await self?.emptyTrashAndWait()
+        }
+    }
+
+    public func emptyTrashAndWait() async {
         let visibleTrashIDs = Set(trashItems.map(\.id))
         let clipStore = store
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            var removedCount = 0
-            let ok = await self.performStorageMutation("empty trash") {
-                removedCount = try await clipStore.emptyAllTrash()
-            }
-            guard ok else {
-                await self.reloadItems()
-                return
-            }
-            guard removedCount > 0 else {
-                self.trashItems.removeAll()
-                await self.reloadItems()
-                return
-            }
-            HapticDetentEngine.deleteSnap()
-            RevolverSoundEngine.shared.playSnapDissolve()
-            self.trashItems.removeAll()
-            self.deletedClipUndoStack.removeAll()
-            self.clearDeletedReferences(for: visibleTrashIDs)
-            await self.sweepOrphanBlobs()
-            await self.reloadItems()
-            self.showTransientFeedback("Permanently emptied Trash (\(removedCount) \(removedCount == 1 ? "clip" : "clips"))")
+        var removedIDs: [UUID] = []
+        let ok = await self.performStorageMutation("empty trash") {
+            removedIDs = try await clipStore.emptyAllTrashReturningIDs()
         }
+        guard ok else {
+            await self.reloadItems()
+            return
+        }
+        let removedCount = removedIDs.count
+        guard removedCount > 0 else {
+            self.trashItems.removeAll()
+            await self.reloadItems()
+            return
+        }
+        HapticDetentEngine.deleteSnap()
+        RevolverSoundEngine.shared.playSnapDissolve()
+        let allRemovedIDs = visibleTrashIDs.union(removedIDs)
+        self.trashItems.removeAll()
+        self.deletedClipUndoStack.removeAll()
+        for id in allRemovedIDs {
+            self.pasteQueue.removeClip(id: id, purgeHistory: true)
+        }
+        self.clearDeletedReferences(for: allRemovedIDs)
+        self.onSequenceStateChanged?()
+        await self.sweepOrphanBlobs()
+        await self.reloadItems()
+        self.showTransientFeedback("Permanently emptied Trash (\(removedCount) \(removedCount == 1 ? "clip" : "clips"))")
     }
 }

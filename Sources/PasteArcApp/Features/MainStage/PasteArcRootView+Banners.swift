@@ -111,7 +111,8 @@ extension PasteArcRootView {
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("This permanently deletes \(coordinator.trashItems.count) clips and cannot be undone.")
+                    let count = max(coordinator.storageSummary.trashClips, coordinator.trashItems.count)
+                    Text("This permanently deletes \(count) \(count == 1 ? "clip" : "clips") and cannot be undone.")
                 }
             }
             .padding(.horizontal, 16)

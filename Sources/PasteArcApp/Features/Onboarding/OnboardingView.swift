@@ -22,6 +22,9 @@ final class InteractiveOnboardingState {
 
     // Step 3: Paste Sequence mini-simulator
     var demoSequenceDispatched: Int = 0
+
+    // Step 4: Burn Copy interactive mini-demo (0 = ready, 1 = armed, 2 = burned)
+    var demoBurnStage: Int = 0
 }
 
 /// Interactive 5-step Apple-HIG Feature & Gesture Guide shown automatically on first launch
@@ -173,7 +176,7 @@ struct OnboardingView: View {
     // MARK: - Step 1: Tactile Revolver & Magnetic Inline Hook
 
     private var revolverAndHookStep: some View {
-        let revolverKey = coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌥⌘V"
+        let revolverKey = coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌃⌥V"
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 Label("1. Tactile Revolver & Inline Hook", systemImage: "dial.medium.fill")
@@ -376,7 +379,10 @@ struct OnboardingView: View {
                         state.demoAirGhost.toggle()
                         HapticDetentEngine.stampConfirm()
                     } label: {
-                        Label(state.demoAirGhost ? "Exit Ghost" : "Ghost Mode", systemImage: state.demoAirGhost ? "eye.fill" : "eye.slash")
+                        HStack(spacing: 4) {
+                            AirGhostGlyphView(isFilled: state.demoAirGhost, size: 11)
+                            Text(state.demoAirGhost ? "Exit Ghost" : "Ghost Mode")
+                        }
                     }
                     .nativeGlassCapsuleButton()
                     .controlSize(.small)
@@ -398,9 +404,14 @@ struct OnboardingView: View {
             // Interactive mini Air Clip preview card
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
-                    Image(systemName: state.demoAirGhost ? "eye.slash.fill" : "macwindow.on.rectangle")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(state.demoAirGhost ? Color(nsColor: .systemOrange) : Color(nsColor: .systemIndigo))
+                    if state.demoAirGhost {
+                        AirGhostGlyphView(isFilled: true, size: 11.5)
+                            .foregroundStyle(Color(nsColor: .systemCyan))
+                    } else {
+                        Image(systemName: "macwindow.on.rectangle")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(Color(nsColor: .systemIndigo))
+                    }
                     Text(state.demoAirGhost ? "Click-Through Ghost" : "Floating Air Clip")
                         .font(.system(size: 10 * scale, weight: .semibold))
                         .foregroundStyle(ColorTokens.primaryText)
@@ -736,15 +747,69 @@ struct OnboardingView: View {
         }
     }
 
-    // MARK: - Step 5: Zero-Leak Privacy & Direct Auto-Paste
+    // MARK: - Step 5: Zero-Leak Privacy, Burn Copy & Direct Auto-Paste
 
     private var privacyAndReadyStep: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("5. Zero-Leak Offline Privacy & Direct Paste", systemImage: "lock.shield.fill")
+        let burnKey = coordinator.shortcutConfig.bindings[.burnCopy]?.displayString ?? "⌃⌥⌘C"
+        return VStack(alignment: .leading, spacing: 10) {
+            Label("5. Zero-Leak Privacy, Burn Copy & Direct Paste", systemImage: "lock.shield.fill")
                 .font(.system(size: 13.5 * scale, weight: .semibold))
                 .foregroundStyle(Color(nsColor: .systemGreen))
 
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
+                // Interactive Burn Copy one-time paste tile
+                Button {
+                    withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
+                        state.demoBurnStage = (state.demoBurnStage + 1) % 3
+                    }
+                    HapticDetentEngine.scrubTick()
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 5) {
+                            Image(systemName: state.demoBurnStage == 2 ? "smoke.fill" : "flame.fill")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(state.demoBurnStage == 2 ? Color(nsColor: .systemGray) : Color(nsColor: .systemOrange))
+                                .contentTransition(.symbolEffect(.replace))
+                            Spacer(minLength: 2)
+                            Text(state.demoBurnStage == 0 ? burnKey : (state.demoBurnStage == 1 ? "1 left" : "Burned"))
+                                .font(.system(size: 9 * scale, weight: .bold, design: .monospaced))
+                                .foregroundStyle(state.demoBurnStage == 1 ? .white : Color(nsColor: .systemOrange))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(state.demoBurnStage == 1 ? Color(nsColor: .systemOrange) : Color(nsColor: .systemOrange).opacity(0.14))
+                                .clipShape(Capsule())
+                        }
+                        Text("Burn Copy")
+                            .font(.system(size: 11.5 * scale, weight: .semibold))
+                            .foregroundStyle(ColorTokens.primaryText)
+                        Text(state.demoBurnStage == 0
+                            ? "Copy & paste once — auto-burns with zero history."
+                            : (state.demoBurnStage == 1
+                                ? "Armed! Click again to simulate ⌘V paste & wipe."
+                                : "Clipboard cleared. Zero trace left behind."))
+                            .font(.system(size: 10 * scale))
+                            .foregroundStyle(ColorTokens.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(9)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(
+                        state.demoBurnStage == 1
+                            ? Color(nsColor: .systemOrange).opacity(colorScheme == .dark ? 0.16 : 0.11)
+                            : Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.04)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(
+                                state.demoBurnStage == 1 ? Color(nsColor: .systemOrange).opacity(0.65) : Color.clear,
+                                lineWidth: 1.0
+                            )
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Burn Copy interactive demo, shortcut \(burnKey)")
+
                 pillarTile(
                     symbol: "internaldrive.fill",
                     tint: ColorTokens.accent,
@@ -825,7 +890,7 @@ struct OnboardingView: View {
 
     private var footerBar: some View {
         let openKey = coordinator.shortcutConfig.bindings[.togglePanel]?.displayString ?? "⇧⌘V"
-        let revolverKey = coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌥⌘V"
+        let revolverKey = coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌃⌥V"
 
         return HStack(spacing: 10) {
             if step > 0 {

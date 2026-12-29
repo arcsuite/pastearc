@@ -61,8 +61,8 @@ public enum SettingsStore {
         case seqPace = "PasteArc.seq.pace"
         case seqAlwaysPlainText = "PasteArc.seq.alwaysPlainText"
         case seqAppAwareDelimiter = "PasteArc.seq.appAwareDelimiter"
-        case seqAutoHijackCmdV = "PasteArc.seq.autoHijackCmdV"
         case seqAutoClearIdleMinutes = "PasteArc.seq.autoClearIdleMinutes"
+        case revolverShortcutMigratedFromOptCmdV = "PasteArc.revolverShortcutMigratedFromOptCmdV"
         case seqHudPosition = "PasteArc.seq.hudPosition"
         case seqHudDensity = "PasteArc.seq.hudDensity"
         case seqAutoDimHUD = "PasteArc.seq.autoDimHUD"
@@ -76,6 +76,19 @@ public enum SettingsStore {
         case finderCutHapticFeedback = "PasteArc.finderCut.hapticFeedback"
         case finderCutCancelOnEscape = "PasteArc.finderCut.cancelOnEscape"
         case finderCutSkipHistory = "PasteArc.finderCut.skipHistory"
+        case burnCopyEnabled = "PasteArc.burnCopy.enabled"
+        case burnCopyTimeoutSeconds = "PasteArc.burnCopy.timeoutSeconds"
+        case customStoragePath = "PasteArc.customStoragePath"
+        case customStorageBookmark = "PasteArc.customStorageBookmark"
+    }
+
+    /// Removes all persisted PasteArc UserDefaults preferences during Factory Reset
+    /// (preserves macOS Keychain license activation).
+    public static func resetAllPreferences() {
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("PasteArc.") {
+            defaults.removeObject(forKey: key)
+        }
+        defaults.synchronize()
     }
 
     private static var defaults: UserDefaults { .standard }

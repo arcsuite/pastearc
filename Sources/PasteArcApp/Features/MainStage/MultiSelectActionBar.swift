@@ -9,12 +9,17 @@ import PasteDispatch
 /// Left: Close (×), Delete (Trash), selection count | Right: Native AppKit Multi-Drag, Merge (text-only), Sequence, Paste/Copy N (or Restore in Trash).
 struct MultiSelectActionBar: View {
     let selectedCount: Int
+    var totalVisibleCount: Int = 0
     let fontScale: CGFloat
     var isInTrash: Bool = false
     var isAutoPasteReady: Bool = true
     var canMergeText: Bool = true
+    var pinboards: [Pinboard] = []
     var dragItemsProvider: () -> [ClipItem] = { [] }
     var materializedDragURLsProvider: () -> [URL] = { [] }
+    var onToggleSelectAll: () -> Void = {}
+    var onPinSelected: () -> Void = {}
+    var onAssignSelectedPinboard: (UUID?) -> Void = { _ in }
     var onCommitSelected: () -> Void = {}
     let onMerge: (ClipMergeStyle, Bool, Bool) -> Void
     let onEnqueueSelected: () -> Void
@@ -74,6 +79,22 @@ struct MultiSelectActionBar: View {
             .foregroundStyle(ColorTokens.accent)
             .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: selectedCount)
 
+            if totalVisibleCount > 0 {
+                let allSelected = selectedCount >= totalVisibleCount && totalVisibleCount > 0
+                Button(action: onToggleSelectAll) {
+                    Text(allSelected ? "None" : "All")
+                        .font(.system(size: 10.5 * fontScale, weight: .semibold))
+                        .foregroundStyle(ColorTokens.secondaryText)
+                        .padding(.horizontal, 7)
+                        .frame(height: 20)
+                        .background(Color.primary.opacity(0.06))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(TactilePressButtonStyle())
+                .accessibilityLabel(allSelected ? "Deselect all visible clips" : "Select all visible clips")
+                .help(allSelected ? "Deselect All" : "Select All Visible (⌘A)")
+            }
+
             Spacer(minLength: 8)
 
             NativeGlassMorphContainer(spacing: 8) {
@@ -99,6 +120,46 @@ struct MultiSelectActionBar: View {
                         .accessibilityLabel("Restore selected clips from Trash")
                         .help("Restore selected clips from Trash")
                     } else {
+                        if selectedCount > 0 {
+                            Button(action: onPinSelected) {
+                                Image(systemName: "pin.fill")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(ColorTokens.primaryText)
+                                    .frame(width: 24, height: 24)
+                                    .background(Color.primary.opacity(0.07))
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .accessibilityLabel("Pin selected clips")
+                            .help("Pin Selected Clips")
+
+                            if !pinboards.isEmpty {
+                                Menu {
+                                    Button("Remove from Pinboard") { onAssignSelectedPinboard(nil) }
+                                    Divider()
+                                    ForEach(pinboards) { board in
+                                        Button {
+                                            onAssignSelectedPinboard(board.id)
+                                        } label: {
+                                            Label(board.name, systemImage: board.symbolName)
+                                        }
+                                    }
+                                } label: {
+                                    Image(systemName: "bookmark")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(ColorTokens.primaryText)
+                                        .frame(width: 24, height: 24)
+                                        .background(Color.primary.opacity(0.07))
+                                        .clipShape(Circle())
+                                }
+                                .menuStyle(.borderlessButton)
+                                .menuIndicator(.hidden)
+                                .fixedSize()
+                                .accessibilityLabel("Assign selected clips to Pinboard")
+                                .help("Assign Selected to Pinboard")
+                            }
+                        }
+
                         if selectedCount >= 2 {
                             MultiItemAppKitDragHandle(
                                 selectedCount: selectedCount,

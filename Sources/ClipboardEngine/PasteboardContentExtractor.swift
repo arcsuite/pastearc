@@ -329,9 +329,12 @@ public enum PasteboardContentExtractor {
         // 6. Plain Text / Color / URL / Code classification
         guard let text = plainText, !text.isEmpty else { return nil }
         let kind = classifyText(text)
-        let title: String? = (kind == .url && urlName != nil && !urlName!.isEmpty && urlName != text.trimmingCharacters(in: .whitespacesAndNewlines))
-            ? urlName
-            : nil
+        let title: String?
+        if kind == .url, let urlName, !urlName.isEmpty, urlName != text.trimmingCharacters(in: .whitespacesAndNewlines) {
+            title = urlName
+        } else {
+            title = nil
+        }
         return ExtractedClipPayload(
             kind: kind,
             title: title,

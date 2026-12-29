@@ -177,7 +177,7 @@ struct TimelineScrubberView: View {
     var isWindowVisible: Bool = true
     let onResetLive: () -> Void
 
-    private let hoverTracker = TimelineHoverTracker()
+    @State private var hoverTracker = TimelineHoverTracker()
     @Namespace private var jumpNamespace
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

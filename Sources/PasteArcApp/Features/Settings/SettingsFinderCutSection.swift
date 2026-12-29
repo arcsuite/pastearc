@@ -29,15 +29,32 @@ struct SettingsFinderCutSection: View {
                 ) {
                     SettingsControlRow(
                         "Grant Accessibility Access",
-                        subtitle: "Same permission used by Direct Auto-Paste and Sticky Text-Box Hook. 0% CPU outside Finder.",
+                        subtitle: "Same permission used by Direct Auto-Paste and Revolver's Text-Box Quick Button.",
                         fontScale: scale
                     ) {
-                        Button("Open System Settings") {
-                            AccessibilityPermissionHelper.requestAccessibilityPrompt()
-                            state.showStatus("Grant PasteArc in Privacy & Security → Accessibility")
+                        HStack(spacing: 6) {
+                            Button {
+                                coordinator.refreshAccessibilityStatus()
+                                state.accessibilityGranted = coordinator.isAccessibilityGranted
+                                if coordinator.isAccessibilityGranted {
+                                    state.showStatus("Accessibility permission verified.")
+                                }
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
+                            .help("Re-check Accessibility permission")
+
+                            Button("Grant…") {
+                                coordinator.requestAccessibilityForAutoPaste()
+                                state.showStatus("Enable PasteArc in Privacy & Security → Accessibility.")
+                            }
+                            .nativeProminentCapsuleButton()
+                            .controlSize(.small)
                         }
-                        .nativeGlassCapsuleButton()
-                        .controlSize(.small)
+                        .fixedSize()
                     }
                 }
             }
@@ -160,7 +177,7 @@ struct SettingsFinderCutSection: View {
                 isSolid: isSolid,
                 fontScale: scale
             ) {
-                workflowStepRow(key: "⌘X", title: "Cut Selected Files", detail: "Arms a safe pending Cut session in Finder without touching disk.")
+                workflowStepRow(key: "⌘X", title: "Cut Selected Files", detail: "Marks selected files to move without modifying or deleting anything on disk.")
                 SettingsRowDivider()
                 workflowStepRow(key: "⌘V", title: "Move Here Natively", detail: "Translates cleanly to Finder's native Move (⌥⌘V) — press ⌘Z in Finder anytime to Undo.")
                 SettingsRowDivider()

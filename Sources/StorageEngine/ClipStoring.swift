@@ -17,12 +17,23 @@ public struct StorageUsageSummary: Sendable {
     public let totalClips: Int
     public let imageClips: Int
     public let pinnedClips: Int
+    public let clearableUnpinnedClips: Int
+    public let trashClips: Int
     public let totalPayloadBytes: Int64
 
-    public init(totalClips: Int, imageClips: Int, pinnedClips: Int, totalPayloadBytes: Int64) {
+    public init(
+        totalClips: Int,
+        imageClips: Int,
+        pinnedClips: Int,
+        clearableUnpinnedClips: Int? = nil,
+        trashClips: Int = 0,
+        totalPayloadBytes: Int64
+    ) {
         self.totalClips = totalClips
         self.imageClips = imageClips
         self.pinnedClips = pinnedClips
+        self.clearableUnpinnedClips = clearableUnpinnedClips ?? max(0, totalClips - pinnedClips)
+        self.trashClips = trashClips
         self.totalPayloadBytes = totalPayloadBytes
     }
 }
@@ -46,9 +57,12 @@ public protocol ClipStoring: Sendable {
     func restoreAllTrash() async throws -> Int
     func delete(id: UUID) async throws
     func emptyAllTrash() async throws -> Int
+    func emptyAllTrashReturningIDs() async throws -> [UUID]
     func purgeExpired(referenceDate: Date, trashRetentionDays: Int, historyRetentionInterval: TimeInterval?) async throws -> Int
+    func purgeExpiredReturningIDs(referenceDate: Date, trashRetentionDays: Int, historyRetentionInterval: TimeInterval?) async throws -> [UUID]
     func activeBlobReferences() async throws -> Set<String>
     func enforceQuota(_ quota: StorageQuota, blobStore: ContentAddressedBlobStore?) async throws -> Int
+    func enforceQuotaReturningIDs(_ quota: StorageQuota, blobStore: ContentAddressedBlobStore?, protectedBlobReferences: Set<String>) async throws -> [UUID]
 
     func savePinboard(_ pinboard: Pinboard) async throws
     func fetchPinboards() async throws -> [Pinboard]
@@ -74,16 +88,20 @@ public extension ClipStoring {
     }
 
     func emptyAllTrash() async throws -> Int {
-        var total = 0
+        try await emptyAllTrashReturningIDs().count
+    }
+
+    func emptyAllTrashReturningIDs() async throws -> [UUID] {
+        var removed: [UUID] = []
         while true {
             let batch = try await fetchRecentlyDeleted(limit: 500)
             if batch.isEmpty { break }
             for item in batch {
                 try await delete(id: item.id)
-                total += 1
+                removed.append(item.id)
             }
         }
-        return total
+        return removed
     }
 
     func softDeleteAllUnpinned() async throws -> [ClipItem] {
@@ -97,6 +115,18 @@ public extension ClipStoring {
 
     func purgeExpired(referenceDate: Date = Date(), trashRetentionDays: Int = 30) async throws -> Int {
         try await purgeExpired(referenceDate: referenceDate, trashRetentionDays: trashRetentionDays, historyRetentionInterval: nil)
+    }
+
+    func purgeExpired(referenceDate: Date, trashRetentionDays: Int, historyRetentionInterval: TimeInterval?) async throws -> Int {
+        try await purgeExpiredReturningIDs(
+            referenceDate: referenceDate,
+            trashRetentionDays: trashRetentionDays,
+            historyRetentionInterval: historyRetentionInterval
+        ).count
+    }
+
+    func enforceQuota(_ quota: StorageQuota, blobStore: ContentAddressedBlobStore?) async throws -> Int {
+        try await enforceQuotaReturningIDs(quota, blobStore: blobStore, protectedBlobReferences: []).count
     }
 
     func importBackup(pinboards: [Pinboard], clips: [ClipItem]) async throws -> Int {

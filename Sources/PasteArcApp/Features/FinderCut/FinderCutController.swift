@@ -23,6 +23,7 @@ final class FinderCutHUDViewModel {
     var isInfoNotice: Bool = false
     var isStickyMini: Bool = false
     var hudSize: FinderCutHUDSize = .standard
+    var hudPosition: FinderCutHUDPosition = .bottomCenter
     var isSolid: Bool = false
     var fontScale: CGFloat = 1.0
     var isVisible: Bool = false
@@ -56,6 +57,7 @@ public final class FinderCutController {
     private var pasteboardWatchTimer: Timer?
     private var capturePollTask: Task<Void, Never>?
     private var hudAutoDismissTask: Task<Void, Never>?
+    private var hudVisibilityGeneration: UInt64 = 0
     private var hudPanel: FinderCutHUDPanel?
     private let hudViewModel = FinderCutHUDViewModel()
 
@@ -161,6 +163,31 @@ public final class FinderCutController {
     /// Disarms the active Cut session from UI controls (e.g. Menu Bar popover "Keep Copy").
     public func cancelActiveCutFromUI() {
         cancelCutSession(hideHUD: true)
+    }
+
+    /// Temporarily tucks the Finder Cut HUD away while another PasteArc surface (Revolver, Shake Wheel, Menu Bar) is visible.
+    public func dismissHUDForActiveSurface() {
+        hideHUD(immediate: true)
+    }
+
+    /// Restores the sticky mini-pill if a Cut session is still armed in Finder after another PasteArc surface dismisses.
+    public func restoreHUDIfActiveAfterSurfaceDismiss() {
+        guard isFinderFrontmost, stateMachine.hasActiveCut,
+              (showHUDProvider?() ?? true), (stickyMiniPillProvider?() ?? true),
+              let label = stateMachine.activeCutLabel else {
+            return
+        }
+        let cancelHint = (cancelOnEscapeProvider?() ?? true) ? "⌘V to Move · Esc to Cancel" : "⌘V in Finder to Move"
+        showHUD(
+            title: "Cut · \(label)",
+            subtitle: cancelHint,
+            compactLabel: label,
+            isMovedState: false,
+            isInfoNotice: false,
+            isStickyMini: true,
+            autoHideAfter: nil,
+            morphToStickyAfterDelay: false
+        )
     }
 
     /// Shows a brief live preview of the Finder Cut capsule at the user's chosen screen position & size.
@@ -269,8 +296,15 @@ public final class FinderCutController {
             return
         }
         accessibilityGrantObserver.stop()
-        installEventTapIfNeeded()
         syncTapEnabledState()
+    }
+
+    private var shouldEventTapBeActive: Bool {
+        isStarted
+            && (isEnabledProvider?() ?? false)
+            && AccessibilityPermissionHelper.isDirectBuild
+            && isFinderFrontmost
+            && AccessibilityPermissionHelper.isAccessibilityGranted
     }
 
     private func installEventTapIfNeeded() {
@@ -317,23 +351,28 @@ public final class FinderCutController {
     }
 
     private func teardownEventTap() {
-        if let tap = eventTap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-        }
-        if let source = runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
-            runLoopSource = nil
-        }
+        let tap = eventTap
+        let source = runLoopSource
         eventTap = nil
+        runLoopSource = nil
+        if let source {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+        }
     }
 
     private func syncTapEnabledState() {
-        guard let tap = eventTap else { return }
-        let shouldBeActive = isStarted
-            && (isEnabledProvider?() ?? false)
-            && isFinderFrontmost
-            && AccessibilityPermissionHelper.isAccessibilityGranted
-        CGEvent.tapEnable(tap: tap, enable: shouldBeActive)
+        if shouldEventTapBeActive {
+            installEventTapIfNeeded()
+            if let tap = eventTap {
+                CGEvent.tapEnable(tap: tap, enable: true)
+            }
+        } else {
+            teardownEventTap()
+        }
     }
 
     // MARK: - Key Interception (Finder Only)
@@ -347,9 +386,17 @@ public final class FinderCutController {
         isAutorepeat: Bool,
         firstUnicodeUnit: UInt16
     ) -> Bool {
-        if typeRaw == CGEventType.tapDisabledByTimeout.rawValue
-            || typeRaw == CGEventType.tapDisabledByUserInput.rawValue {
-            syncTapEnabledState()
+        if typeRaw == CGEventType.tapDisabledByTimeout.rawValue {
+            if let tap = eventTap, shouldEventTapBeActive {
+                CGEvent.tapEnable(tap: tap, enable: true)
+            } else {
+                teardownEventTap()
+            }
+            return false
+        }
+        if typeRaw == CGEventType.tapDisabledByUserInput.rawValue {
+            // Never call CGEvent.tapEnable(..., enable: false) here: SkyLight delivers
+            // tapDisabledByUserInput in response to tapEnable(enable: false), causing a 60%+ CPU spin loop.
             return false
         }
         guard typeRaw == CGEventType.keyDown.rawValue else {
@@ -379,6 +426,7 @@ public final class FinderCutController {
                 cancelOnEscapeEnabled: cancelOnEscapeProvider?() ?? true,
                 isFinderFrontmost: isFinderFrontmost,
                 isEditingText: isEditing,
+                isAnyPasteArcSurfaceVisible: surfaceVisible,
                 hasActiveCut: stateMachine.hasActiveCut
             ) {
                 cancelCutSession(hideHUD: true)
@@ -401,6 +449,7 @@ public final class FinderCutController {
                 isEnabled: isEnabled,
                 isFinderFrontmost: isFinderFrontmost,
                 isEditingText: isEditing,
+                isAnyPasteArcSurfaceVisible: surfaceVisible,
                 hasActiveCut: stateMachine.hasActiveCut
             ) {
                 cancelCutSession(hideHUD: true)
@@ -659,17 +708,20 @@ public final class FinderCutController {
               FinderCutPolicy.selectableContainerRoles.contains(role) else {
             return false
         }
+        var observedAnySelectionAttr = false
         var selectedRowsRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXSelectedRowsAttribute as CFString, &selectedRowsRef) == .success,
            let rows = selectedRowsRef as? [AnyObject] {
-            return rows.isEmpty
+            observedAnySelectionAttr = true
+            if !rows.isEmpty { return false }
         }
         var selectedChildrenRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXSelectedChildrenAttribute as CFString, &selectedChildrenRef) == .success,
            let children = selectedChildrenRef as? [AnyObject] {
-            return children.isEmpty
+            observedAnySelectionAttr = true
+            if !children.isEmpty { return false }
         }
-        return false
+        return observedAnySelectionAttr
     }
 
     /// Returns `true` if every cut URL resides on a read-only volume (e.g., mounted `.dmg`) where Finder cannot Move.
@@ -703,8 +755,8 @@ public final class FinderCutController {
         postTaggedKey(virtualKey: CGKeyCode(Self.keyCodeC), flags: .maskCommand)
 
         capturePollTask = Task { @MainActor [weak self] in
-            // Tight sub-15ms first-frame polling cadence for instantaneous HUD & haptic confirmation
-            for delayMs in [10, 15, 20, 30, 50] {
+            // Fast initial cadence (~10ms) with ~600ms total window for heavy Finder / iCloud / network selections
+            for delayMs in [10, 15, 25, 40, 60, 100, 150, 200] {
                 try? await Task.sleep(for: .milliseconds(delayMs))
                 guard !Task.isCancelled, let self else { return }
                 let currentCount = NSPasteboard.general.changeCount
@@ -783,7 +835,8 @@ public final class FinderCutController {
         postTaggedKey(virtualKey: CGKeyCode(Self.keyCodeV), flags: [.maskCommand, .maskAlternate])
     }
 
-    /// Uses `.privateState` isolated event source so held physical `⌘` or synthesized `⌥` flags never leak or stick.
+    /// Uses `.privateState` isolated event source and delivers directly to Finder's PID when active so
+    /// global Carbon hotkeys (e.g. a user-bound `⌥⌘V`) never hijack synthesized Finder Move events.
     private func postTaggedKey(virtualKey: CGKeyCode, flags: CGEventFlags) {
         guard let source = CGEventSource(stateID: .privateState),
               let down = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: true),
@@ -794,8 +847,15 @@ public final class FinderCutController {
         up.flags = flags
         down.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
         up.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
-        down.post(tap: .cgSessionEventTap)
-        up.post(tap: .cgSessionEventTap)
+        if let frontApp = NSWorkspace.shared.frontmostApplication,
+           FinderCutPolicy.isFinderBundleID(frontApp.bundleIdentifier) {
+            let pid = frontApp.processIdentifier
+            down.postToPid(pid)
+            up.postToPid(pid)
+        } else {
+            down.post(tap: .cgSessionEventTap)
+            up.post(tap: .cgSessionEventTap)
+        }
     }
 
     private func readFinderFileURLsFromPasteboard() -> [URL] {
@@ -854,18 +914,13 @@ public final class FinderCutController {
 
     // MARK: - Whisper-Quiet Liquid Glass Micro-HUD (6 Positions × 3 Sizes + Sticky Mini-Pill)
 
-    private func panelDimensions(size: FinderCutHUDSize, isStickyMini: Bool) -> CGSize {
-        if isStickyMini {
-            switch size {
-            case .micro: return CGSize(width: 210, height: 42)
-            case .compact: return CGSize(width: 235, height: 46)
-            case .standard: return CGSize(width: 260, height: 48)
-            }
-        }
+    /// Fixed transparent stage size per HUD preset so morphing full pill → sticky mini-pill
+    /// animates purely inside SwiftUI without abrupt AppKit `NSPanel` frame jumps or shadow clipping.
+    private func stageDimensions(size: FinderCutHUDSize) -> CGSize {
         switch size {
-        case .micro: return CGSize(width: 250, height: 48)
-        case .compact: return CGSize(width: 292, height: 58)
-        case .standard: return CGSize(width: 344, height: 68)
+        case .micro: return CGSize(width: 280, height: 66)
+        case .compact: return CGSize(width: 320, height: 76)
+        case .standard: return CGSize(width: 372, height: 86)
         }
     }
 
@@ -874,10 +929,11 @@ public final class FinderCutController {
         let size = hudSizeProvider?() ?? .standard
         let position = hudPositionProvider?() ?? .bottomCenter
         hudViewModel.hudSize = size
-        let panelSize = panelDimensions(size: size, isStickyMini: hudViewModel.isStickyMini)
+        hudViewModel.hudPosition = position
+        let stageSize = stageDimensions(size: size)
         let screenFrame = activeFinderScreenVisibleFrame()
-        let origin = FinderCutHUDLayout.origin(in: screenFrame, panelSize: panelSize, position: position)
-        panel.setFrame(NSRect(origin: origin, size: panelSize), display: true, animate: false)
+        let origin = FinderCutHUDLayout.origin(in: screenFrame, panelSize: stageSize, position: position)
+        panel.setFrame(NSRect(origin: origin, size: stageSize), display: true, animate: false)
     }
 
     private func showHUD(
@@ -891,6 +947,7 @@ public final class FinderCutController {
         morphToStickyAfterDelay: Bool
     ) {
         hudAutoDismissTask?.cancel()
+        hudVisibilityGeneration &+= 1
         let size = hudSizeProvider?() ?? .standard
         let position = hudPositionProvider?() ?? .bottomCenter
 
@@ -901,6 +958,7 @@ public final class FinderCutController {
         hudViewModel.isInfoNotice = isInfoNotice
         hudViewModel.isStickyMini = isStickyMini
         hudViewModel.hudSize = size
+        hudViewModel.hudPosition = position
         hudViewModel.isSolid = isSolidProvider?() ?? false
         hudViewModel.fontScale = fontScaleProvider?() ?? 1.0
 
@@ -908,10 +966,10 @@ public final class FinderCutController {
         panel.sharingType = (hideInScreenSharingProvider?() == true) ? .none : .readOnly
 
         let screenFrame = activeFinderScreenVisibleFrame()
-        let panelSize = panelDimensions(size: size, isStickyMini: isStickyMini)
-        let origin = FinderCutHUDLayout.origin(in: screenFrame, panelSize: panelSize, position: position)
+        let stageSize = stageDimensions(size: size)
+        let origin = FinderCutHUDLayout.origin(in: screenFrame, panelSize: stageSize, position: position)
 
-        panel.setFrame(NSRect(origin: origin, size: panelSize), display: true, animate: false)
+        panel.setFrame(NSRect(origin: origin, size: stageSize), display: true, animate: false)
         panel.alphaValue = 1.0
         panel.orderFrontRegardless()
         hudViewModel.isVisible = true
@@ -924,7 +982,6 @@ public final class FinderCutController {
                 if morphToStickyAfterDelay && self.stateMachine.hasActiveCut && self.isFinderFrontmost && (self.stickyMiniPillProvider?() ?? true) {
                     self.hudViewModel.isInfoNotice = false
                     self.hudViewModel.isStickyMini = true
-                    self.repositionHUDIfVisible()
                 } else {
                     self.hideHUD(immediate: false)
                 }
@@ -935,20 +992,31 @@ public final class FinderCutController {
     private func hideHUD(immediate: Bool) {
         hudAutoDismissTask?.cancel()
         hudAutoDismissTask = nil
+        hudVisibilityGeneration &+= 1
+        let gen = hudVisibilityGeneration
         hudViewModel.isVisible = false
-        guard let panel = hudPanel, panel.isVisible else { return }
+        guard let panel = hudPanel else { return }
+        guard panel.isVisible else {
+            panel.contentView = nil
+            hudPanel = nil
+            return
+        }
         if immediate || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             panel.orderOut(nil)
             panel.alphaValue = 1.0
+            panel.contentView = nil
+            hudPanel = nil
         } else {
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.16
                 panel.animator().alphaValue = 0.0
             }, completionHandler: { [weak self] in
                 Task { @MainActor [weak self] in
-                    guard let self, !self.hudViewModel.isVisible else { return }
+                    guard let self, self.hudVisibilityGeneration == gen else { return }
                     self.hudPanel?.orderOut(nil)
                     self.hudPanel?.alphaValue = 1.0
+                    self.hudPanel?.contentView = nil
+                    self.hudPanel = nil
                 }
             })
         }
@@ -956,7 +1024,7 @@ public final class FinderCutController {
 
     private func createHUDPanel() -> FinderCutHUDPanel {
         let panel = FinderCutHUDPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 344, height: 68),
+            contentRect: NSRect(x: 0, y: 0, width: 372, height: 86),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -1006,6 +1074,17 @@ private struct FinderCutMicroHUDView: View {
         return "scissors"
     }
 
+    private var stageAlignment: Alignment {
+        switch model.hudPosition {
+        case .topLeft: return .topLeading
+        case .topCenter: return .top
+        case .topRight: return .topTrailing
+        case .bottomLeft: return .bottomLeading
+        case .bottomCenter: return .bottom
+        case .bottomRight: return .bottomTrailing
+        }
+    }
+
     var body: some View {
         let scale = min(max(model.fontScale, 0.92), 1.12)
         let accent = accentColor
@@ -1022,6 +1101,7 @@ private struct FinderCutMicroHUDView: View {
                 Image(systemName: symbolName)
                     .font(.system(size: iconFont, weight: .semibold))
                     .foregroundStyle(accent)
+                    .contentTransition(.symbolEffect(.replace))
             }
 
             if isSingleLineCompact {
@@ -1030,6 +1110,7 @@ private struct FinderCutMicroHUDView: View {
                         .font(.system(size: 11 * scale, weight: .semibold))
                         .foregroundStyle(ColorTokens.primaryText)
                         .lineLimit(1)
+                        .contentTransition(.interpolate)
                     if !model.isMovedState && !model.isInfoNotice {
                         Text("· Esc")
                             .font(.system(size: 10 * scale, weight: .medium))
@@ -1043,10 +1124,12 @@ private struct FinderCutMicroHUDView: View {
                         .font(.system(size: (model.hudSize == .compact ? 11.2 : 12) * scale, weight: .semibold))
                         .foregroundStyle(ColorTokens.primaryText)
                         .lineLimit(1)
+                        .contentTransition(.interpolate)
                     Text(model.subtitle)
                         .font(.system(size: (model.hudSize == .compact ? 9.6 : 10.2) * scale, weight: .medium))
                         .foregroundStyle(ColorTokens.secondaryText)
                         .lineLimit(1)
+                        .contentTransition(.interpolate)
                 }
             }
         }
@@ -1080,10 +1163,14 @@ private struct FinderCutMicroHUDView: View {
                 )
         )
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.32 : 0.13), radius: isSingleLineCompact ? 8 : 12, y: 3)
+        .fixedSize(horizontal: true, vertical: true)
         .scaleEffect(model.isVisible ? 1.0 : 0.90)
         .opacity(model.isVisible ? (model.isStickyMini ? 0.92 : 1.0) : 0.0)
         .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.24, dampingFraction: 0.80), value: model.isVisible)
         .animation(reduceMotion ? .easeOut(duration: 0.14) : .spring(response: 0.28, dampingFraction: 0.82), value: model.isStickyMini)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.24, dampingFraction: 0.82), value: model.isMovedState)
+        .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.24, dampingFraction: 0.82), value: model.isInfoNotice)
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: stageAlignment)
     }
 }

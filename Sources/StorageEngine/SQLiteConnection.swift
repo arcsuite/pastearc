@@ -98,7 +98,17 @@ final class SQLiteConnection {
 
     /// Flushes and truncates the Write-Ahead Log cleanly on app termination or maintenance.
     func checkpointWAL() {
+        guard handle != nil else { return }
         try? execute("PRAGMA wal_checkpoint(TRUNCATE);")
+    }
+
+    /// Cleanly checkpoints WAL and closes the underlying SQLite handle so on-disk files can be safely
+    /// migrated or erased without leaving open file descriptors or recreating `-wal`/`-shm` on quit.
+    func close() {
+        guard let active = handle else { return }
+        try? execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        sqlite3_close_v2(active)
+        handle = nil
     }
 
     private func configurePragmas() throws {

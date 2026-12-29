@@ -280,8 +280,21 @@ extension SpotlightLivePreviewPane {
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // 1-Click Dynamic Template Token Insert Strip
-            ScrollView(.horizontal, showsIndicators: false) {
+            // Live word & character counter + 1-Click Dynamic Template Token Insert Strip
+            HStack(spacing: 8) {
+                let draftWords = editor.draftBody.split { $0.isWhitespace || $0.isNewline }.count
+                let draftChars = editor.draftBody.count
+                Text("\(draftWords) \(draftWords == 1 ? "word" : "words") · \(draftChars) chars")
+                    .font(.system(size: 10 * fontScale, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(ColorTokens.secondaryText)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .background(Color.primary.opacity(0.055))
+                    .clipShape(Capsule())
+                    .fixedSize()
+
+                ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     Text("Insert Token:")
                         .font(.system(size: 10.5 * fontScale))
@@ -301,6 +314,7 @@ extension SpotlightLivePreviewPane {
                         .buttonStyle(TactilePressButtonStyle())
                         .help("Insert dynamic template placeholder \(token)")
                     }
+                }
                 }
             }
 
@@ -568,18 +582,25 @@ extension SpotlightLivePreviewPane {
                         }
                     } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: "ellipsis.circle")
-                                .font(.system(size: 11, weight: .medium))
-                            Text("More")
+                            if isTransformInProgress {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .scaleEffect(0.75)
+                            } else {
+                                Image(systemName: "ellipsis.circle")
+                                    .font(.system(size: 11, weight: .medium))
+                            }
+                            Text(isTransformInProgress ? "Working…" : "More")
                                 .font(.system(size: 11 * fontScale, weight: .medium))
                         }
-                        .foregroundStyle(ColorTokens.secondaryText)
+                        .foregroundStyle(isTransformInProgress ? ColorTokens.accent : ColorTokens.secondaryText)
                         .padding(.horizontal, 10)
                         .frame(height: 26)
-                        .background(Color.primary.opacity(0.06))
+                        .background(isTransformInProgress ? ColorTokens.accent.opacity(0.14) : Color.primary.opacity(0.06))
                         .clipShape(Capsule())
-                        .overlay(Capsule().strokeBorder(ColorTokens.hairlineBorder, lineWidth: DesignTokens.Stroke.hairline))
+                        .overlay(Capsule().strokeBorder(isTransformInProgress ? ColorTokens.accent.opacity(0.45) : ColorTokens.hairlineBorder, lineWidth: DesignTokens.Stroke.hairline))
                     }
+                    .disabled(isTransformInProgress)
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
@@ -720,6 +741,35 @@ extension SpotlightLivePreviewPane {
                     colorCopyPill(color.rgbString, label: "Copied RGB")
                     colorCopyPill(color.oklchString, label: "Copied OKLCH")
                 }
+            }
+
+            // WCAG 2.1 Contrast Accessibility Readout (White & Black Text)
+            let whiteRatio = color.contrastAgainstWhite
+            let blackRatio = color.contrastAgainstBlack
+            let whiteGrade = color.wcagGrade(against: ColorValue(red: 1, green: 1, blue: 1))
+            let blackGrade = color.wcagGrade(against: ColorValue(red: 0, green: 0, blue: 0))
+            HStack(spacing: 8) {
+                Label(
+                    String(format: "On White %.1f:1 (%@)", whiteRatio, whiteGrade),
+                    systemImage: whiteRatio >= 4.5 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                )
+                .font(.system(size: 10.5 * fontScale, weight: .medium, design: .rounded))
+                .foregroundStyle(whiteRatio >= 4.5 ? Color(nsColor: .systemGreen) : ColorTokens.secondaryText)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.primary.opacity(0.05))
+                .clipShape(Capsule())
+
+                Label(
+                    String(format: "On Black %.1f:1 (%@)", blackRatio, blackGrade),
+                    systemImage: blackRatio >= 4.5 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                )
+                .font(.system(size: 10.5 * fontScale, weight: .medium, design: .rounded))
+                .foregroundStyle(blackRatio >= 4.5 ? Color(nsColor: .systemGreen) : ColorTokens.secondaryText)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.primary.opacity(0.05))
+                .clipShape(Capsule())
             }
         }
     }

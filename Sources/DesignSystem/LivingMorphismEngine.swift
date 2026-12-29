@@ -21,7 +21,7 @@ public struct LivingSpecularSurfaceModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    private let tracker = LivingSurfaceTracker()
+    @State private var tracker = LivingSurfaceTracker()
 
     public init(
         cornerRadius: CGFloat = 14,
@@ -68,12 +68,33 @@ public struct LivingSpecularSurfaceModifier: ViewModifier {
 
 @MainActor
 @Observable
+public final class PowerStateMonitor {
+    public static let shared = PowerStateMonitor()
+    public private(set) var isLowPowerMode: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @ObservationIgnored private var observer: (any NSObjectProtocol)?
+
+    private init() {
+        observer = NotificationCenter.default.addObserver(
+            forName: .NSProcessInfoPowerStateDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+        }
+    }
+}
+
+@MainActor
+@Observable
 private final class BeaconPulseState {
     var breathe: Bool = false
 }
 
 /// Precision micro-beacon dot indicating live, active system states without distraction.
-/// Uses pure CoreAnimation GPU opacity/scale breathing (zero SwiftUI TimelineView CPU overhead).
+/// Uses pure CoreAnimation GPU opacity/scale breathing (zero SwiftUI TimelineView CPU overhead)
+/// and automatically pauses breathing in macOS Low Power Mode or Reduce Motion.
 public struct LiveBeaconDot: View {
     let color: Color
     let size: CGFloat
@@ -82,10 +103,11 @@ public struct LiveBeaconDot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.controlActiveState) private var controlActiveState
-    private let pulseState = BeaconPulseState()
+    @State private var pulseState = BeaconPulseState()
+    private let powerMonitor = PowerStateMonitor.shared
 
     private var shouldAnimatePulse: Bool {
-        isPulsing && !reduceMotion && controlActiveState != .inactive
+        isPulsing && !reduceMotion && !powerMonitor.isLowPowerMode && controlActiveState != .inactive
     }
 
     public init(color: Color = Color(nsColor: .systemGreen), size: CGFloat = 6, isPulsing: Bool = true) {
@@ -139,7 +161,7 @@ public struct LivingRowHoverModifier: ViewModifier {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let tracker = LivingSurfaceTracker()
+    @State private var tracker = LivingSurfaceTracker()
 
     public init(isSelected: Bool, tint: Color = ColorTokens.accent, cornerRadius: CGFloat = 10) {
         self.isSelected = isSelected
@@ -175,7 +197,7 @@ public struct GentlemanHoverIconModifier: ViewModifier {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let tracker = LivingSurfaceTracker()
+    @State private var tracker = LivingSurfaceTracker()
 
     public init(tint: Color = ColorTokens.accent, diameter: CGFloat = 30) {
         self.tint = tint
@@ -211,7 +233,7 @@ public struct GentlemanHoverPillModifier: ViewModifier {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let tracker = LivingSurfaceTracker()
+    @State private var tracker = LivingSurfaceTracker()
 
     public init(tint: Color = ColorTokens.accent, isActive: Bool = false) {
         self.tint = tint

@@ -75,6 +75,14 @@ public actor SQLiteFTS5ClipStore: ClipStoring {
         }
     }
 
+    /// Checkpoints WAL and closes the underlying SQLite handle so subsequent `checkpointWAL()` calls
+    /// (e.g. during `applicationWillTerminate`) become no-ops and never recreate `-wal`/`-shm` after erase.
+    public func close() async {
+        try? await withSerializedWrite {
+            db.close()
+        }
+    }
+
     private static func quarantineCorruptedDatabase(at databaseURL: URL) throws -> String? {
         let fm = FileManager.default
         guard fm.fileExists(atPath: databaseURL.path) else { return nil }
@@ -384,11 +392,13 @@ public actor SQLiteFTS5ClipStore: ClipStoring {
 
     public func fetchStorageSummary() async throws -> StorageUsageSummary {
         let sql = """
-        SELECT COUNT(*),
-               SUM(CASE WHEN kind = 'image' THEN 1 ELSE 0 END),
-               SUM(CASE WHEN is_pinned = 1 THEN 1 ELSE 0 END),
-               COALESCE(SUM(payload_byte_size), 0)
-        FROM clips WHERE deleted_at IS NULL;
+        SELECT COALESCE(SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN deleted_at IS NULL AND kind = 'image' THEN 1 ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN deleted_at IS NULL AND is_pinned = 1 THEN 1 ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN deleted_at IS NULL AND is_pinned = 0 AND pinboard_id IS NULL THEN 1 ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN deleted_at IS NULL THEN payload_byte_size ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END), 0)
+        FROM clips;
         """
         let stmt = try db.prepare(sql)
         defer { sqlite3_finalize(stmt) }
@@ -397,10 +407,12 @@ public actor SQLiteFTS5ClipStore: ClipStoring {
                 totalClips: Int(sqlite3_column_int64(stmt, 0)),
                 imageClips: Int(sqlite3_column_int64(stmt, 1)),
                 pinnedClips: Int(sqlite3_column_int64(stmt, 2)),
-                totalPayloadBytes: sqlite3_column_int64(stmt, 3)
+                clearableUnpinnedClips: Int(sqlite3_column_int64(stmt, 3)),
+                trashClips: Int(sqlite3_column_int64(stmt, 5)),
+                totalPayloadBytes: sqlite3_column_int64(stmt, 4)
             )
         }
-        return StorageUsageSummary(totalClips: 0, imageClips: 0, pinnedClips: 0, totalPayloadBytes: 0)
+        return StorageUsageSummary(totalClips: 0, imageClips: 0, pinnedClips: 0, clearableUnpinnedClips: 0, trashClips: 0, totalPayloadBytes: 0)
     }
 
     public func fetchDistinctSourceApps() async throws -> [String] {
@@ -565,13 +577,34 @@ public actor SQLiteFTS5ClipStore: ClipStoring {
     }
 
     public func emptyAllTrash() async throws -> Int {
+        try await emptyAllTrashReturningIDs().count
+    }
+
+    public func emptyAllTrashReturningIDs() async throws -> [UUID] {
         try await withSerializedWrite {
-            let stmt = try db.prepare("DELETE FROM clips WHERE deleted_at IS NOT NULL;")
-            defer { sqlite3_finalize(stmt) }
-            guard sqlite3_step(stmt) == SQLITE_DONE else {
-                throw StorageError.stepFailed(message: db.lastErrorMessage())
+            try db.execute("BEGIN IMMEDIATE TRANSACTION;")
+            do {
+                let selStmt = try db.prepare("SELECT id FROM clips WHERE deleted_at IS NOT NULL;")
+                defer { sqlite3_finalize(selStmt) }
+                var removedIDs: [UUID] = []
+                while sqlite3_step(selStmt) == SQLITE_ROW {
+                    if let cStr = sqlite3_column_text(selStmt, 0), let uuid = UUID(uuidString: String(cString: cStr)) {
+                        removedIDs.append(uuid)
+                    }
+                }
+                if !removedIDs.isEmpty {
+                    let delStmt = try db.prepare("DELETE FROM clips WHERE deleted_at IS NOT NULL;")
+                    defer { sqlite3_finalize(delStmt) }
+                    guard sqlite3_step(delStmt) == SQLITE_DONE else {
+                        throw StorageError.stepFailed(message: db.lastErrorMessage())
+                    }
+                }
+                try db.execute("COMMIT;")
+                return removedIDs
+            } catch {
+                try? db.execute("ROLLBACK;")
+                throw error
             }
-            return db.changesCount()
         }
     }
 
@@ -580,41 +613,89 @@ public actor SQLiteFTS5ClipStore: ClipStoring {
         trashRetentionDays: Int = 30,
         historyRetentionInterval: TimeInterval? = nil
     ) async throws -> Int {
+        try await purgeExpiredReturningIDs(
+            referenceDate: referenceDate,
+            trashRetentionDays: trashRetentionDays,
+            historyRetentionInterval: historyRetentionInterval
+        ).count
+    }
+
+    public func purgeExpiredReturningIDs(
+        referenceDate: Date = Date(),
+        trashRetentionDays: Int = 30,
+        historyRetentionInterval: TimeInterval? = nil
+    ) async throws -> [UUID] {
         try await withSerializedWrite {
-            let trashCutoff = referenceDate.addingTimeInterval(-TimeInterval(trashRetentionDays) * 86_400)
-            var totalRemoved = 0
+            try db.execute("BEGIN IMMEDIATE TRANSACTION;")
+            do {
+                let trashCutoff = referenceDate.addingTimeInterval(-TimeInterval(trashRetentionDays) * 86_400)
+                var removedIDs: [UUID] = []
 
-            let sql = """
-            DELETE FROM clips
-            WHERE (deleted_at IS NOT NULL AND deleted_at <= ?1)
-               OR (expires_at IS NOT NULL AND expires_at <= ?2 AND is_pinned = 0 AND pinboard_id IS NULL);
-            """
-            let stmt = try db.prepare(sql)
-            defer { sqlite3_finalize(stmt) }
-            sqlite3_bind_double(stmt, 1, trashCutoff.timeIntervalSince1970)
-            sqlite3_bind_double(stmt, 2, referenceDate.timeIntervalSince1970)
-            guard sqlite3_step(stmt) == SQLITE_DONE else {
-                throw StorageError.stepFailed(message: db.lastErrorMessage())
-            }
-            totalRemoved += db.changesCount()
+                let selectExpiredSQL = """
+                SELECT id FROM clips
+                WHERE (deleted_at IS NOT NULL AND deleted_at <= ?1)
+                   OR (expires_at IS NOT NULL AND expires_at <= ?2 AND is_pinned = 0 AND pinboard_id IS NULL);
+                """
+                let selStmt = try db.prepare(selectExpiredSQL)
+                defer { sqlite3_finalize(selStmt) }
+                sqlite3_bind_double(selStmt, 1, trashCutoff.timeIntervalSince1970)
+                sqlite3_bind_double(selStmt, 2, referenceDate.timeIntervalSince1970)
+                while sqlite3_step(selStmt) == SQLITE_ROW {
+                    if let cStr = sqlite3_column_text(selStmt, 0), let uuid = UUID(uuidString: String(cString: cStr)) {
+                        removedIDs.append(uuid)
+                    }
+                }
 
-            if let retention = historyRetentionInterval, retention > 0 {
-                let historyCutoff = referenceDate.addingTimeInterval(-retention)
-                let retStmt = try db.prepare("""
-                    DELETE FROM clips
-                    WHERE deleted_at IS NULL
-                      AND is_pinned = 0
-                      AND pinboard_id IS NULL
-                      AND last_used_at < ?1;
-                    """)
-                defer { sqlite3_finalize(retStmt) }
-                sqlite3_bind_double(retStmt, 1, historyCutoff.timeIntervalSince1970)
-                guard sqlite3_step(retStmt) == SQLITE_DONE else {
+                let delExpiredSQL = """
+                DELETE FROM clips
+                WHERE (deleted_at IS NOT NULL AND deleted_at <= ?1)
+                   OR (expires_at IS NOT NULL AND expires_at <= ?2 AND is_pinned = 0 AND pinboard_id IS NULL);
+                """
+                let delStmt = try db.prepare(delExpiredSQL)
+                defer { sqlite3_finalize(delStmt) }
+                sqlite3_bind_double(delStmt, 1, trashCutoff.timeIntervalSince1970)
+                sqlite3_bind_double(delStmt, 2, referenceDate.timeIntervalSince1970)
+                guard sqlite3_step(delStmt) == SQLITE_DONE else {
                     throw StorageError.stepFailed(message: db.lastErrorMessage())
                 }
-                totalRemoved += db.changesCount()
+
+                if let retention = historyRetentionInterval, retention > 0 {
+                    let historyCutoff = referenceDate.addingTimeInterval(-retention)
+                    let selRetStmt = try db.prepare("""
+                        SELECT id FROM clips
+                        WHERE deleted_at IS NULL
+                          AND is_pinned = 0
+                          AND pinboard_id IS NULL
+                          AND last_used_at < ?1;
+                        """)
+                    defer { sqlite3_finalize(selRetStmt) }
+                    sqlite3_bind_double(selRetStmt, 1, historyCutoff.timeIntervalSince1970)
+                    while sqlite3_step(selRetStmt) == SQLITE_ROW {
+                        if let cStr = sqlite3_column_text(selRetStmt, 0), let uuid = UUID(uuidString: String(cString: cStr)) {
+                            removedIDs.append(uuid)
+                        }
+                    }
+
+                    let retStmt = try db.prepare("""
+                        DELETE FROM clips
+                        WHERE deleted_at IS NULL
+                          AND is_pinned = 0
+                          AND pinboard_id IS NULL
+                          AND last_used_at < ?1;
+                        """)
+                    defer { sqlite3_finalize(retStmt) }
+                    sqlite3_bind_double(retStmt, 1, historyCutoff.timeIntervalSince1970)
+                    guard sqlite3_step(retStmt) == SQLITE_DONE else {
+                        throw StorageError.stepFailed(message: db.lastErrorMessage())
+                    }
+                }
+
+                try db.execute("COMMIT;")
+                return removedIDs
+            } catch {
+                try? db.execute("ROLLBACK;")
+                throw error
             }
-            return totalRemoved
         }
     }
 
@@ -632,25 +713,75 @@ public actor SQLiteFTS5ClipStore: ClipStoring {
 
     @discardableResult
     public func enforceQuota(_ quota: StorageQuota, blobStore: ContentAddressedBlobStore?) async throws -> Int {
+        try await enforceQuotaReturningIDs(quota, blobStore: blobStore, protectedBlobReferences: []).count
+    }
+
+    @discardableResult
+    public func enforceQuotaReturningIDs(
+        _ quota: StorageQuota,
+        blobStore: ContentAddressedBlobStore?,
+        protectedBlobReferences: Set<String> = []
+    ) async throws -> [UUID] {
         try await withSerializedWrite {
-            let sql = """
-            DELETE FROM clips WHERE id IN (
+            // Fast O(1) aggregate pre-check: avoid full-table sorting/scanning on 99%+ of copies
+            // when both unpinned clip count and total payload bytes are well within quota.
+            let statsSQL = """
+            SELECT COUNT(*), COALESCE(SUM(payload_byte_size), 0)
+            FROM clips
+            WHERE is_pinned = 0 AND pinboard_id IS NULL AND deleted_at IS NULL;
+            """
+            let statsStmt = try db.prepare(statsSQL)
+            defer { sqlite3_finalize(statsStmt) }
+            var unpinnedCount: Int64 = 0
+            var unpinnedBytes: Int64 = 0
+            if sqlite3_step(statsStmt) == SQLITE_ROW {
+                unpinnedCount = sqlite3_column_int64(statsStmt, 0)
+                unpinnedBytes = sqlite3_column_int64(statsStmt, 1)
+            }
+            let exceedsCount = unpinnedCount > Int64(quota.maxUnpinnedItems)
+            let exceedsBytes = quota.maxBytes > 0 && unpinnedBytes > quota.maxBytes
+            guard exceedsCount || exceedsBytes else {
+                return []
+            }
+
+            var evictedIDs: [UUID] = []
+
+            if exceedsCount {
+                let selCountSQL = """
                 SELECT id FROM clips
                 WHERE is_pinned = 0 AND pinboard_id IS NULL AND deleted_at IS NULL
                 ORDER BY last_used_at DESC
-                LIMIT -1 OFFSET ?1
-            );
-            """
-            let stmt = try db.prepare(sql)
-            defer { sqlite3_finalize(stmt) }
-            sqlite3_bind_int64(stmt, 1, Int64(quota.maxUnpinnedItems))
-            guard sqlite3_step(stmt) == SQLITE_DONE else {
-                throw StorageError.stepFailed(message: db.lastErrorMessage())
-            }
-            var evictedCount = db.changesCount()
+                LIMIT -1 OFFSET ?1;
+                """
+                let selCountStmt = try db.prepare(selCountSQL)
+                defer { sqlite3_finalize(selCountStmt) }
+                sqlite3_bind_int64(selCountStmt, 1, Int64(quota.maxUnpinnedItems))
+                while sqlite3_step(selCountStmt) == SQLITE_ROW {
+                    if let cStr = sqlite3_column_text(selCountStmt, 0), let uuid = UUID(uuidString: String(cString: cStr)) {
+                        evictedIDs.append(uuid)
+                    }
+                }
 
-            // Also enforce maxBytes by evicting oldest unpinned clips when total payload exceeds quota
-            if quota.maxBytes > 0 {
+                if !evictedIDs.isEmpty {
+                    let delCountSQL = """
+                    DELETE FROM clips WHERE id IN (
+                        SELECT id FROM clips
+                        WHERE is_pinned = 0 AND pinboard_id IS NULL AND deleted_at IS NULL
+                        ORDER BY last_used_at DESC
+                        LIMIT -1 OFFSET ?1
+                    );
+                    """
+                    let stmt = try db.prepare(delCountSQL)
+                    defer { sqlite3_finalize(stmt) }
+                    sqlite3_bind_int64(stmt, 1, Int64(quota.maxUnpinnedItems))
+                    guard sqlite3_step(stmt) == SQLITE_DONE else {
+                        throw StorageError.stepFailed(message: db.lastErrorMessage())
+                    }
+                }
+            }
+
+            // Also enforce maxBytes by evicting oldest unpinned clips only when total payload exceeds quota
+            if exceedsBytes {
                 let sizeStmt = try db.prepare("SELECT id, payload_byte_size FROM clips WHERE is_pinned = 0 AND pinboard_id IS NULL AND deleted_at IS NULL ORDER BY last_used_at DESC;")
                 defer { sqlite3_finalize(sizeStmt) }
                 var runningBytes: Int64 = 0
@@ -666,20 +797,20 @@ public actor SQLiteFTS5ClipStore: ClipStoring {
                     let delStmt = try db.prepare("DELETE FROM clips WHERE id = ?1;")
                     defer { sqlite3_finalize(delStmt) }
                     SQLiteClipRowMapper.bindText(delStmt, index: 1, value: idStr)
-                    if sqlite3_step(delStmt) == SQLITE_DONE {
-                        evictedCount += db.changesCount()
+                    if sqlite3_step(delStmt) == SQLITE_DONE, db.changesCount() > 0, let uuid = UUID(uuidString: idStr) {
+                        evictedIDs.append(uuid)
                     }
                 }
             }
 
-            if evictedCount > 0 {
+            if !evictedIDs.isEmpty {
                 if let blobStore {
-                    let activeRefs = try await activeBlobReferences()
+                    let activeRefs = try await activeBlobReferences().union(protectedBlobReferences)
                     _ = try await blobStore.sweepOrphans(retaining: activeRefs)
                 }
                 try? db.execute("PRAGMA incremental_vacuum(64);")
             }
-            return evictedCount
+            return evictedIDs
         }
     }
 

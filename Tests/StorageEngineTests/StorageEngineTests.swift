@@ -375,4 +375,173 @@ struct StorageEngineTests {
         let blobPerms = (blobAttrs[.posixPermissions] as? NSNumber)?.intValue
         #expect(blobPerms == 0o600)
     }
+
+    @Test("StorageLocationEngine validates destinations, detects cloud-synced folders, and isolates non-empty folders")
+    func storageLocationValidationAndCloudDetection() throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let src = dir.appendingPathComponent("CurrentStore", isDirectory: true)
+        let child = src.appendingPathComponent("Child", isDirectory: true)
+        let nonEmpty = dir.appendingPathComponent("Documents", isDirectory: true)
+        let empty = dir.appendingPathComponent("EmptyTarget", isDirectory: true)
+        let regularFile = dir.appendingPathComponent("not-a-folder.txt")
+
+        try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: nonEmpty, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        try Data("file".utf8).write(to: regularFile)
+        try Data("doc".utf8).write(to: nonEmpty.appendingPathComponent("Report.pdf"))
+
+        #expect(StorageLocationEngine.isCloudSyncedPath(URL(fileURLWithPath: "/Users/a/Library/Mobile Documents/com~apple~CloudDocs/PasteArc")))
+        #expect(StorageLocationEngine.isCloudSyncedPath(URL(fileURLWithPath: "/Users/a/Dropbox/PasteArc")))
+        #expect(StorageLocationEngine.isCloudSyncedPath(URL(fileURLWithPath: "/Users/a/Library/CloudStorage/OneDrive-Personal/PasteArc")))
+        #expect(!StorageLocationEngine.isCloudSyncedPath(URL(fileURLWithPath: "/Volumes/WorkSSD/PasteArc")))
+
+        #expect(StorageLocationEngine.resolveTargetRootDirectory(selectedFolder: nonEmpty).lastPathComponent == "PasteArc")
+        #expect(StorageLocationEngine.resolveTargetRootDirectory(selectedFolder: empty).standardizedFileURL.path == empty.standardizedFileURL.path)
+
+        #expect(throws: StorageLocationValidationError.sameLocation) {
+            _ = try StorageLocationEngine.validateDestination(from: src, selectedFolder: src)
+        }
+        #expect(throws: StorageLocationValidationError.nestedInsideCurrentLocation) {
+            _ = try StorageLocationEngine.validateDestination(from: src, selectedFolder: child)
+        }
+        #expect(throws: StorageLocationValidationError.notADirectory) {
+            _ = try StorageLocationEngine.validateDestination(from: src, selectedFolder: regularFile)
+        }
+    }
+
+    @Test("StorageLocationEngine migrates atomically, rolls back completely on corrupt DB, and never deletes unrelated user files")
+    func storageLocationMigrationAndCorruptRollback() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let fm = FileManager.default
+        let src = dir.appendingPathComponent("Src", isDirectory: true)
+        let dst = dir.appendingPathComponent("Dst", isDirectory: true)
+        try fm.createDirectory(at: src, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dst, withIntermediateDirectories: true)
+
+        let userFile = src.appendingPathComponent("ImportantUserDoc.txt")
+        try Data("DO_NOT_DELETE".utf8).write(to: userFile)
+
+        let srcPaths = StoragePaths(rootDirectory: src)
+        let store = try SQLiteFTS5ClipStore(databaseURL: srcPaths.databaseURL)
+        let blobStore = try ContentAddressedBlobStore(rootDirectory: srcPaths.blobsDirectory)
+        let bytes = Data("verified-blob-payload".utf8)
+        let ref = try await blobStore.store(bytes)
+        let clip = ClipItem(contentHash: "mig-unit-1", kind: .plainText, plainTextPreview: "Hello SSD", blobReference: ref, payloadByteSize: bytes.count)
+        try await store.save(clip)
+        await store.close()
+
+        let result = try StorageLocationEngine.migrateData(from: src, to: dst, removeSourceArtifactsAfterVerify: true)
+        #expect(result.mode == .migrated)
+        #expect(result.copiedBlobCount == 1)
+        #expect(fm.fileExists(atPath: userFile.path))
+        #expect(!fm.fileExists(atPath: srcPaths.databaseURL.path))
+
+        let dstPaths = StoragePaths(rootDirectory: dst)
+        let dstStore = try SQLiteFTS5ClipStore(databaseURL: dstPaths.databaseURL)
+        let fetched = try await dstStore.fetch(matching: ClipQuery(limit: 10))
+        #expect(fetched.count == 1)
+        #expect(fetched.first?.id == clip.id)
+
+        // Post-close checkpointWAL must be a no-op and never recreate -wal/-shm after erase
+        await dstStore.close()
+        _ = try StorageLocationEngine.eraseAllPasteArcData(at: dst)
+        await dstStore.checkpointWAL()
+        #expect(!fm.fileExists(atPath: dstPaths.databaseURL.path))
+        #expect(!fm.fileExists(atPath: dstPaths.databaseURL.path + "-wal"))
+        #expect(!fm.fileExists(atPath: dstPaths.databaseURL.path + "-shm"))
+
+        // Fault-injection: corrupt DB migration must fail verification, roll back blobs/ at destination, and keep source intact
+        let badSrc = dir.appendingPathComponent("CorruptSrc", isDirectory: true)
+        let badDst = dir.appendingPathComponent("CorruptDst", isDirectory: true)
+        try fm.createDirectory(at: badSrc, withIntermediateDirectories: true)
+        try fm.createDirectory(at: badDst, withIntermediateDirectories: true)
+        let badPaths = StoragePaths(rootDirectory: badSrc)
+        try Data("NOT_A_VALID_SQLITE_HEADER_1234567890".utf8).write(to: badPaths.databaseURL)
+        let badBlobs = try ContentAddressedBlobStore(rootDirectory: badPaths.blobsDirectory)
+        _ = try await badBlobs.store(Data("should-rollback".utf8))
+
+        var threwVerification = false
+        do {
+            _ = try StorageLocationEngine.migrateData(from: badSrc, to: badDst, removeSourceArtifactsAfterVerify: true)
+        } catch StorageLocationValidationError.verificationFailed {
+            threwVerification = true
+        }
+        #expect(threwVerification)
+        #expect(fm.fileExists(atPath: badPaths.databaseURL.path))
+        #expect(!fm.fileExists(atPath: StoragePaths(rootDirectory: badDst).blobsDirectory.path))
+    }
+
+    @Test("StorageUsageSummary.clearableUnpinnedClips excludes Pinboard-assigned clips and matches softDeleteAllUnpinned 1:1")
+    func clearableUnpinnedCountMatchesSoftDelete() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = try SQLiteFTS5ClipStore(databaseURL: dir.appendingPathComponent("counts.sqlite"))
+        let board = Pinboard(name: "Docs", accentToken: "arcBlue", symbolName: "folder.fill", sortOrder: 0)
+        try await store.savePinboard(board)
+        try await store.save(ClipItem(contentHash: "p1", kind: .plainText, plainTextPreview: "Pinned", isPinned: true))
+        try await store.save(ClipItem(contentHash: "b1", kind: .plainText, plainTextPreview: "Boarded", isPinned: false, pinboardID: board.id))
+        try await store.save(ClipItem(contentHash: "u1", kind: .plainText, plainTextPreview: "Unpinned", isPinned: false))
+
+        let summary = try await store.fetchStorageSummary()
+        #expect(summary.totalClips == 3)
+        #expect(summary.pinnedClips == 1)
+        #expect(summary.clearableUnpinnedClips == 1)
+
+        let moved = try await store.softDeleteAllUnpinned()
+        #expect(moved.count == 1)
+        #expect(moved.first?.contentHash == "u1")
+    }
+
+    @Test("StorageLocationEngine canonicalizes symlinks, isolates non-empty PasteArc folders, and archives stale fallback DBs on reset")
+    func storageLocationSymlinkAndArchiveResetEdgeCases() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let fm = FileManager.default
+        let realSrc = dir.appendingPathComponent("RealSrc", isDirectory: true)
+        try fm.createDirectory(at: realSrc, withIntermediateDirectories: true)
+        let symAlias = dir.appendingPathComponent("SymAlias")
+        try fm.createSymbolicLink(at: symAlias, withDestinationURL: realSrc)
+
+        #expect(throws: StorageLocationValidationError.sameLocation) {
+            _ = try StorageLocationEngine.validateDestination(from: realSrc, selectedFolder: symAlias)
+        }
+
+        let nonEmptyPasteArc = dir.appendingPathComponent("PasteArc", isDirectory: true)
+        try fm.createDirectory(at: nonEmptyPasteArc, withIntermediateDirectories: true)
+        try Data("user".utf8).write(to: nonEmptyPasteArc.appendingPathComponent("UserFile.txt"))
+        #expect(StorageLocationEngine.resolveTargetRootDirectory(selectedFolder: nonEmptyPasteArc).lastPathComponent == "PasteArcData")
+
+        let activeCustom = dir.appendingPathComponent("CustomActive", isDirectory: true)
+        let staleDefault = dir.appendingPathComponent("StaleDefault", isDirectory: true)
+        try fm.createDirectory(at: activeCustom, withIntermediateDirectories: true)
+        try fm.createDirectory(at: staleDefault, withIntermediateDirectories: true)
+
+        let customStore = try SQLiteFTS5ClipStore(databaseURL: StoragePaths(rootDirectory: activeCustom).databaseURL)
+        let freshClip = ClipItem(contentHash: "fresh-custom", kind: .plainText, plainTextPreview: "Fresh")
+        try await customStore.save(freshClip)
+        await customStore.close()
+
+        let staleStore = try SQLiteFTS5ClipStore(databaseURL: StoragePaths(rootDirectory: staleDefault).databaseURL)
+        try await staleStore.save(ClipItem(contentHash: "stale-default", kind: .plainText, plainTextPreview: "Stale"))
+        await staleStore.close()
+
+        let result = try StorageLocationEngine.migrateData(
+            from: activeCustom,
+            to: staleDefault,
+            existingDestinationPolicy: .archiveExistingAndMigrate,
+            removeSourceArtifactsAfterVerify: true
+        )
+        #expect(result.mode == .migrated)
+        #expect(result.archivedDestinationBackupURL != nil)
+        let reopened = try SQLiteFTS5ClipStore(databaseURL: StoragePaths(rootDirectory: staleDefault).databaseURL)
+        let clips = try await reopened.fetch(matching: ClipQuery(limit: 10))
+        #expect(clips.contains(where: { $0.id == freshClip.id }))
+    }
 }

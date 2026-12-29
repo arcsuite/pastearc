@@ -91,14 +91,21 @@ extension RadialMorphOrchestrator {
         let tempURL = Self.makeCleanTempImageURL(stem: "QR-Code", ext: "png")
         try? pngData.write(to: tempURL, options: [.atomic])
         let sizeStr = ByteCountFormatter.string(fromByteCount: Int64(pngData.count), countStyle: .file)
-        PasteboardCoordinator.shared.writeImageData(pngData, uti: UTType.png.identifier, tempFileURL: tempURL)
-        FeedbackSoundPlayer.playCopyCue(enabled: soundFeedbackEnabled)
-        showTransientFeedback("Copied QR Code PNG (512×512 · \(sizeStr))")
+        let savedClip = await coordinator.commitGeneratedImage(
+            pngData,
+            uti: UTType.png.identifier,
+            title: tempURL.lastPathComponent,
+            tempFileURL: tempURL,
+            sourceItem: nil,
+            feedback: "Copied QR Code PNG (512×512 · \(sizeStr))",
+            plainTextPreview: "QR Code · \(trimmed.prefix(80))"
+        )
         return RadialMorphExecutionResult(
             succeeded: true,
             producesClipboardPayload: true,
             deltaSummary: "QR 512×512 · \(sizeStr)",
             previewSnippet: "QR Code PNG (\(sizeStr))",
+            chainedItem: savedClip,
             payloadOverride: .imageData(pngData, uti: UTType.png.identifier)
         )
     }
@@ -108,14 +115,22 @@ extension RadialMorphOrchestrator {
             showTransientFeedback("Image data unavailable")
             return RadialMorphExecutionResult(succeeded: false, producesClipboardPayload: false, previewSnippet: "Image data unavailable")
         }
+        coordinator.beginTransform(for: item.id)
+        defer { coordinator.endTransform(for: item.id) }
         let originalBytes = (try? imageURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? item.payloadByteSize
         showTransientFeedback("Removing Background…")
-        let pngData = await Task.detached(priority: .userInitiated) {
-            VisionImageIntelligence.removeBackground(from: imageURL)
+        let visionResult = await Task.detached(priority: .userInitiated) {
+            VisionImageIntelligence.removeBackgroundResult(from: imageURL)
         }.value
-        guard let pngData else {
-            showTransientFeedback("No foreground subject detected")
-            return RadialMorphExecutionResult(succeeded: false, producesClipboardPayload: false, previewSnippet: "No foreground subject detected")
+        let pngData: Data
+        switch visionResult {
+        case .success(let data):
+            pngData = data
+        case .failure(let error):
+            let message = error.localizedDescription
+            await LocalDiagnosticLogger.shared.log("Vision", "removeBackground failed: \(message)")
+            showTransientFeedback(message)
+            return RadialMorphExecutionResult(succeeded: false, producesClipboardPayload: false, previewSnippet: message)
         }
         Self.pruneStaleTempFiles()
         let sizeStr = ByteCountFormatter.string(fromByteCount: Int64(pngData.count), countStyle: .file)
@@ -123,25 +138,21 @@ extension RadialMorphOrchestrator {
         let baseStem = item.title.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent } ?? "Image"
         let tempURL = Self.makeCleanTempImageURL(stem: "\(baseStem)-nobg", ext: "png")
         try? pngData.write(to: tempURL, options: [.atomic])
-        let chained = ClipItem(
-            contentHash: "chain-\(UUID().uuidString)",
-            kind: .image,
+        let savedClip = await coordinator.commitGeneratedImage(
+            pngData,
+            uti: UTType.png.identifier,
             title: tempURL.lastPathComponent,
-            plainTextPreview: item.plainTextPreview,
-            sourceBundleID: item.sourceBundleID,
-            sourceAppName: item.sourceAppName,
-            payloadByteSize: pngData.count,
-            fileURLStrings: [tempURL.absoluteString]
+            tempFileURL: tempURL,
+            sourceItem: item,
+            feedback: "Removed Background & Saved (PNG · \(sizeStr))",
+            plainTextPreview: item.plainTextPreview.isEmpty ? tempURL.lastPathComponent : item.plainTextPreview
         )
-        PasteboardCoordinator.shared.writeImageData(pngData, uti: UTType.png.identifier, tempFileURL: tempURL)
-        FeedbackSoundPlayer.playCopyCue(enabled: soundFeedbackEnabled)
-        showTransientFeedback("Removed Background (PNG · \(sizeStr))")
         return RadialMorphExecutionResult(
             succeeded: true,
             producesClipboardPayload: true,
             deltaSummary: delta,
             previewSnippet: "BG Removed · \(sizeStr)",
-            chainedItem: chained,
+            chainedItem: savedClip,
             payloadOverride: .imageData(pngData, uti: UTType.png.identifier)
         )
     }
@@ -151,12 +162,20 @@ extension RadialMorphOrchestrator {
             showTransientFeedback("Image data unavailable")
             return RadialMorphExecutionResult(succeeded: false, producesClipboardPayload: false, previewSnippet: "Image data unavailable")
         }
-        let payloads = await Task.detached(priority: .userInitiated) {
-            VisionImageIntelligence.detectBarcodes(in: imageURL)
+        coordinator.beginTransform(for: item.id)
+        defer { coordinator.endTransform(for: item.id) }
+        let result = await Task.detached(priority: .userInitiated) {
+            VisionImageIntelligence.detectBarcodesResult(in: imageURL)
         }.value
-        guard !payloads.isEmpty else {
-            showTransientFeedback("No QR code or barcode found")
-            return RadialMorphExecutionResult(succeeded: false, producesClipboardPayload: false, previewSnippet: "No QR code or barcode found")
+        let payloads: [String]
+        switch result {
+        case .success(let decoded):
+            payloads = decoded
+        case .failure(let error):
+            let message = error.localizedDescription
+            await LocalDiagnosticLogger.shared.log("Vision", "detectBarcodes failed: \(message)")
+            showTransientFeedback(message)
+            return RadialMorphExecutionResult(succeeded: false, producesClipboardPayload: false, previewSnippet: message)
         }
         let joined = payloads.joined(separator: "\n")
         let label = payloads.count > 1 ? "Copied \(payloads.count) QR / Barcode Payloads" : "Copied QR Code Payload"
@@ -396,35 +415,27 @@ extension RadialMorphOrchestrator {
         Self.pruneStaleTempFiles()
         let sizeStr = ByteCountFormatter.string(fromByteCount: Int64(transformed.data.count), countStyle: .file)
         let delta = RadialMorphDeltaFormatter.formatByteDelta(before: transformed.rawCount, after: transformed.data.count)
-        let chained = ClipItem(
-            contentHash: "chain-\(UUID().uuidString)",
-            kind: .image,
-            title: transformed.tempURL.lastPathComponent,
-            plainTextPreview: item.plainTextPreview,
-            sourceBundleID: item.sourceBundleID,
-            sourceAppName: item.sourceAppName,
-            payloadByteSize: transformed.data.count,
-            fileURLStrings: [transformed.tempURL.absoluteString]
-        )
         let actualLabel: String
         if (format == .heic || format == .avif) && transformed.uti == ImageOutputFormat.jpeg.uti {
             actualLabel = "Converted to JPEG (\(format.displayName) unavailable)"
         } else {
             actualLabel = label
         }
-        PasteboardCoordinator.shared.writeImageData(
+        let savedClip = await coordinator.commitGeneratedImage(
             transformed.data,
             uti: transformed.uti,
-            tempFileURL: transformed.tempURL
+            title: transformed.tempURL.lastPathComponent,
+            tempFileURL: transformed.tempURL,
+            sourceItem: item,
+            feedback: "\(actualLabel) · \(transformed.width)×\(transformed.height) (\(sizeStr))",
+            plainTextPreview: item.plainTextPreview.isEmpty ? transformed.tempURL.lastPathComponent : item.plainTextPreview
         )
-        FeedbackSoundPlayer.playCopyCue(enabled: soundFeedbackEnabled)
-        showTransientFeedback("\(actualLabel) · \(transformed.width)×\(transformed.height) (\(sizeStr))")
         return RadialMorphExecutionResult(
             succeeded: true,
             producesClipboardPayload: true,
             deltaSummary: delta,
             previewSnippet: "\(transformed.width)×\(transformed.height) · \(sizeStr)",
-            chainedItem: chained,
+            chainedItem: savedClip,
             payloadOverride: .imageData(transformed.data, uti: transformed.uti)
         )
     }
@@ -443,25 +454,34 @@ extension RadialMorphOrchestrator {
     }
 
     /// Periodically removes stale PasteArc ShakeWheel temporary drag/chain/export files older than 30 minutes.
-    static func pruneStaleTempFiles() {
+    static func pruneStaleTempFiles(olderThanSeconds: TimeInterval = 1_800) {
         Task.detached(priority: .utility) {
-            let fm = FileManager.default
-            let tmp = fm.temporaryDirectory
-            guard let contents = try? fm.contentsOfDirectory(
-                at: tmp,
-                includingPropertiesForKeys: [.contentModificationDateKey],
-                options: [.skipsHiddenFiles]
-            ) else { return }
-            let cutoff = Date().addingTimeInterval(-1_800)
-            for url in contents {
-                let name = url.lastPathComponent
-                guard name.hasPrefix("PasteArc-Drag-")
-                    || name.hasPrefix("PasteArc-Chain-")
-                    || name.hasPrefix("PasteArc-Export-") else { continue }
-                if let modDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate),
-                   modDate < cutoff {
-                    try? fm.removeItem(at: url)
-                }
+            Self.pruneStaleTempFilesSync(olderThanSeconds: olderThanSeconds)
+        }
+    }
+
+    /// Synchronously removes PasteArc ShakeWheel temporary drag/chain/export files (used by Factory Reset).
+    nonisolated static func pruneStaleTempFilesSync(olderThanSeconds: TimeInterval = 0) {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory
+        guard let contents = try? fm.contentsOfDirectory(
+            at: tmp,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        let cutoff = Date().addingTimeInterval(-max(0, olderThanSeconds))
+        for url in contents {
+            let name = url.lastPathComponent
+            guard name.hasPrefix("PasteArc-Drag-")
+                || name.hasPrefix("PasteArc-Chain-")
+                || name.hasPrefix("PasteArc-Export-") else { continue }
+            if olderThanSeconds <= 0 {
+                try? fm.removeItem(at: url)
+                continue
+            }
+            if let modDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate),
+               modDate < cutoff {
+                try? fm.removeItem(at: url)
             }
         }
     }

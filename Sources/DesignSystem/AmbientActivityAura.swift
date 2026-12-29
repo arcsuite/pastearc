@@ -61,7 +61,7 @@ public struct AmbientActivityRimOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.controlActiveState) private var controlActiveState
-    private let localState = AmbientRimLocalState()
+    @State private var localState = AmbientRimLocalState()
 
     public init(
         mode: AmbientActivityMode,

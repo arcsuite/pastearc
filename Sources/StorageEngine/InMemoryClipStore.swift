@@ -132,9 +132,13 @@ public actor InMemoryClipStore: ClipStoring {
     }
 
     public func emptyAllTrash() async throws -> Int {
-        let before = items.count
+        try await emptyAllTrashReturningIDs().count
+    }
+
+    public func emptyAllTrashReturningIDs() async throws -> [UUID] {
+        let removed = items.filter { $0.deletedAt != nil }.map(\.id)
         items.removeAll { $0.deletedAt != nil }
-        return before - items.count
+        return removed
     }
 
     public func updateContent(id: UUID, title: String?, plainTextPreview: String, kind: ClipContentKind? = nil) async throws {
@@ -178,10 +182,13 @@ public actor InMemoryClipStore: ClipStoring {
 
     public func fetchStorageSummary() async throws -> StorageUsageSummary {
         let active = items.filter { $0.deletedAt == nil }
+        let trashedCount = items.count - active.count
         return StorageUsageSummary(
             totalClips: active.count,
             imageClips: active.filter { $0.kind == .image }.count,
             pinnedClips: active.filter(\.isPinned).count,
+            clearableUnpinnedClips: active.filter { !$0.isPinned && $0.pinboardID == nil }.count,
+            trashClips: trashedCount,
             totalPayloadBytes: active.reduce(0) { $0 + Int64($1.payloadByteSize) }
         )
     }
@@ -208,18 +215,34 @@ public actor InMemoryClipStore: ClipStoring {
         trashRetentionDays: Int = 30,
         historyRetentionInterval: TimeInterval? = nil
     ) async throws -> Int {
-        let before = items.count
+        try await purgeExpiredReturningIDs(
+            referenceDate: referenceDate,
+            trashRetentionDays: trashRetentionDays,
+            historyRetentionInterval: historyRetentionInterval
+        ).count
+    }
+
+    public func purgeExpiredReturningIDs(
+        referenceDate: Date = Date(),
+        trashRetentionDays: Int = 30,
+        historyRetentionInterval: TimeInterval? = nil
+    ) async throws -> [UUID] {
         let trashCutoff = referenceDate.addingTimeInterval(-TimeInterval(trashRetentionDays) * 86_400)
         let historyCutoff = historyRetentionInterval.map { referenceDate.addingTimeInterval(-$0) }
+        var removedIDs: [UUID] = []
         items.removeAll { item in
-            if let deletedAt = item.deletedAt, deletedAt <= trashCutoff { return true }
-            if let expiresAt = item.expiresAt, referenceDate >= expiresAt && !item.isPinned && item.pinboardID == nil { return true }
-            if let historyCutoff, item.deletedAt == nil, !item.isPinned, item.pinboardID == nil, item.lastUsedAt < historyCutoff {
-                return true
-            }
-            return false
+            let shouldRemove: Bool = {
+                if let deletedAt = item.deletedAt, deletedAt <= trashCutoff { return true }
+                if let expiresAt = item.expiresAt, referenceDate >= expiresAt && !item.isPinned && item.pinboardID == nil { return true }
+                if let historyCutoff, item.deletedAt == nil, !item.isPinned, item.pinboardID == nil, item.lastUsedAt < historyCutoff {
+                    return true
+                }
+                return false
+            }()
+            if shouldRemove { removedIDs.append(item.id) }
+            return shouldRemove
         }
-        return before - items.count
+        return removedIDs
     }
 
     public func activeBlobReferences() async throws -> Set<String> {
@@ -227,21 +250,29 @@ public actor InMemoryClipStore: ClipStoring {
     }
 
     public func enforceQuota(_ quota: StorageQuota, blobStore: ContentAddressedBlobStore?) async throws -> Int {
+        try await enforceQuotaReturningIDs(quota, blobStore: blobStore, protectedBlobReferences: []).count
+    }
+
+    public func enforceQuotaReturningIDs(
+        _ quota: StorageQuota,
+        blobStore: ContentAddressedBlobStore?,
+        protectedBlobReferences: Set<String> = []
+    ) async throws -> [UUID] {
         try await withSerializedWrite {
-            var removed = 0
+            var evictedIDs: [UUID] = []
             while items.filter({ !$0.isPinned && $0.pinboardID == nil && $0.deletedAt == nil }).count > quota.maxUnpinnedItems {
                 if let oldestIndex = items.lastIndex(where: { !$0.isPinned && $0.pinboardID == nil && $0.deletedAt == nil }) {
+                    evictedIDs.append(items[oldestIndex].id)
                     items.remove(at: oldestIndex)
-                    removed += 1
                 } else {
                     break
                 }
             }
-            if let blobStore {
-                let refs = try await activeBlobReferences()
+            if !evictedIDs.isEmpty, let blobStore {
+                let refs = try await activeBlobReferences().union(protectedBlobReferences)
                 _ = try await blobStore.sweepOrphans(retaining: refs)
             }
-            return removed
+            return evictedIDs
         }
     }
 

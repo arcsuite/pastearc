@@ -35,7 +35,7 @@ final class PinboardCreatorState {
 /// - Per-tab Edit, Reorder (Move Left / Right), Export JSON, and Delete.
 struct PinboardBarView: View {
     @Bindable var coordinator: AppCoordinator
-    private let creatorState = PinboardCreatorState()
+    @State private var creatorState = PinboardCreatorState()
     @Namespace private var tabNamespace
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -217,9 +217,9 @@ struct PinboardBarView: View {
                         }
                         Divider()
                         Button(role: .destructive) {
-                            coordinator.deletePinboard(board)
+                            coordinator.confirmAndDeletePinboard(board)
                         } label: {
-                            Label("Delete Pinboard", systemImage: "trash")
+                            Label("Delete Pinboard…", systemImage: "trash")
                         }
                     }
                     .popover(isPresented: Binding(
@@ -249,11 +249,12 @@ struct PinboardBarView: View {
                     createPinboardPopover
                 }
 
+                let totalTrashCount = max(coordinator.storageSummary.trashClips, coordinator.trashItems.count)
                 tabPill(
                     title: "Trash",
                     symbol: "trash",
                     accentColor: Color(nsColor: .systemRed),
-                    count: coordinator.trashItems.isEmpty ? nil : coordinator.trashItems.count,
+                    count: totalTrashCount == 0 ? nil : totalTrashCount,
                     isSelected: coordinator.showRecentlyDeleted,
                     isDropTargeted: creatorState.isTargetingTrashTab
                 ) {

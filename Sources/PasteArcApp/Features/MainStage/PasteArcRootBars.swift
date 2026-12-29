@@ -318,12 +318,15 @@ extension PasteArcRootView {
             Spacer(minLength: 8)
 
             HStack(spacing: 8) {
+                let revolverShortcut = coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌃⌥V"
                 if coordinator.showShortcutHints {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 10) {
                             footerKeyHint("⌘1–9", "Paste")
                             footerKeyHint("Space", "Look")
-                            footerKeyHint("⌥⌘V", "Revolver")
+                            if coordinator.revolverEnabled {
+                                footerKeyHint(revolverShortcut, "Revolver")
+                            }
                             footerKeyHint("Esc", "Hide")
                         }
                         HStack(spacing: 10) {
@@ -360,7 +363,7 @@ extension PasteArcRootView {
                 .buttonStyle(.plain)
                 .fixedSize()
                 .accessibilityLabel(coordinator.showShortcutHints ? "Hide Shortcut Hints" : "Show Shortcut Hints")
-                .help(coordinator.showShortcutHints ? "Hide Keyboard Shortcut Hints" : "Show Keyboard Shortcut Hints (⌘1–9, ⌃1–9, Space, ⌥⌘V)")
+                .help(coordinator.showShortcutHints ? "Hide Keyboard Shortcut Hints" : (coordinator.revolverEnabled ? "Show Keyboard Shortcut Hints (⌘1–9, ⌃1–9, Space, \(revolverShortcut))" : "Show Keyboard Shortcut Hints (⌘1–9, ⌃1–9, Space)"))
             }
         }
         .padding(.horizontal, 14)

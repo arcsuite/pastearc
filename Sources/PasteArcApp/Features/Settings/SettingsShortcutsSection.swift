@@ -22,6 +22,8 @@ struct SettingsShortcutsSection: View {
             return !coordinator.pasteSequenceEnabled
         case .pinLatestToAir, .toggleAirGhostMode:
             return !coordinator.airClipConfig.isEnabled
+        case .burnCopy:
+            return !coordinator.burnCopyEnabled
         default:
             return false
         }
@@ -42,10 +44,10 @@ struct SettingsShortcutsSection: View {
         ("⇧⌘P", "Pin Clip to Air"),
         ("⌘N", "New Snippet"),
         ("Space", "Quick Look"),
-        ("⌘I", "Content Lens"),
+        ("⌘I", "Inspect Clip"),
         ("⌘E", "Edit Clip"),
         ("⌘Z", "Multi-Undo"),
-        ("Esc", "Close Stage")
+        ("Esc", "Close Window")
     ]
 
     var body: some View {
@@ -61,7 +63,7 @@ struct SettingsShortcutsSection: View {
 
             SettingsGroupCard(
                 title: "Global Hotkeys",
-                footer: "Click any shortcut pill to record a new key combination. Requires Command, Control, or Option.",
+                footer: "Click any shortcut to record a new key combination (Command, Control, Option, or F1–F19). Press Esc to cancel.",
                 isSolid: isSolid,
                 fontScale: scale
             ) {
@@ -77,6 +79,9 @@ struct SettingsShortcutsSection: View {
                         }
                         if action == .pinLatestToAir || action == .toggleAirGhostMode {
                             return "Disabled in Workflow → Pin to Air."
+                        }
+                        if action == .burnCopy {
+                            return "Disabled in Privacy → Burn Copy."
                         }
                         return "Disabled in General → Paste Behavior."
                     }()

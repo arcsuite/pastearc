@@ -100,36 +100,9 @@ extension AppCoordinator {
         return NSImage(contentsOf: url)
     }
 
+    /// Unified image save dialog delegating to the 6-format non-modal `executeImageSaveAs` pipeline.
     public func saveImageAs(_ item: ClipItem) {
-        guard item.kind == .image, let blobRef = item.blobReference, let blobStore,
-              let sourceURL = blobStore.safeBlobURL(for: blobRef) else { return }
-        guard let data = try? Data(contentsOf: sourceURL) else {
-            showTransientFeedback("Image file unavailable")
-            return
-        }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png, .jpeg]
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
-        panel.nameFieldStringValue = "PasteArc-\(formatter.string(from: item.createdAt)).png"
-        if panel.runModal() == .OK, let dest = panel.url {
-            do {
-                let ext = dest.pathExtension.lowercased()
-                if (ext == "jpg" || ext == "jpeg"),
-                   let converted = MediaSquisher.transform(data: data, scaleFactor: 1.0, format: .jpeg, quality: 0.9, crop: .original) {
-                    try converted.data.write(to: dest, options: [.atomic])
-                } else if ext == "png",
-                          item.payloadUTI != NSPasteboard.PasteboardType.png.rawValue,
-                          let converted = MediaSquisher.transform(data: data, scaleFactor: 1.0, format: .png, quality: 1.0, crop: .original) {
-                    try converted.data.write(to: dest, options: [.atomic])
-                } else {
-                    try data.write(to: dest, options: [.atomic])
-                }
-                showTransientFeedback("Saved \(dest.lastPathComponent)")
-            } catch {
-                showTransientFeedback("Failed to save image")
-            }
-        }
+        radialMorphOrchestrator.executeImageSaveAs(for: item)
     }
 
     /// Returns the on-disk file URL for dragging actual images or files out of PasteArc (zero main-thread disk stat during scroll).
@@ -306,6 +279,8 @@ extension AppCoordinator {
         }.value
     }
 
+    /// Unified image compression/conversion delegating to `RadialMorphOrchestrator.transformAndCopyImageAsync`
+    /// so compressed images get `.tiff` + `.fileURL` compatibility, error reporting, and durable history persistence.
     public func copySquishedImage(
         for item: ClipItem,
         quality: Double,
@@ -313,42 +288,44 @@ extension AppCoordinator {
         format: ImageOutputFormat = .jpeg,
         scaleFactor: Double = 1.0
     ) {
-        guard item.kind == .image, let blobRef = item.blobReference, let blobStore,
-              let url = blobStore.safeBlobURL(for: blobRef) else { return }
-        Task.detached(priority: .userInitiated) { [weak self] in
-            guard let raw = try? Data(contentsOf: url, options: .mappedIfSafe),
-                  let squished = MediaSquisher.transform(
-                    data: raw,
-                    scaleFactor: scaleFactor,
-                    format: format,
-                    quality: quality,
-                    crop: crop
-                  ) else {
-                return
-            }
-            let sizeStr = ByteCountFormatter.string(fromByteCount: Int64(squished.data.count), countStyle: .file)
-            await MainActor.run {
-                PasteboardCoordinator.shared.writeData(
-                    squished.data,
-                    forType: NSPasteboard.PasteboardType(squished.uti)
-                )
-                self?.showTransientFeedback("Copied \(format.displayName) · \(squished.width)×\(squished.height) (\(sizeStr))")
-            }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.beginTransform(for: item.id)
+            defer { self.endTransform(for: item.id) }
+            _ = await self.radialMorphOrchestrator.transformAndCopyImageAsync(
+                item,
+                scaleFactor: scaleFactor,
+                format: format,
+                quality: quality,
+                crop: crop,
+                label: "Compressed \(format.displayName)"
+            )
         }
     }
 
-    /// Runs on-device Vision OCR on demand for an existing image clip with clear user feedback.
+    /// Runs on-device Vision OCR on demand for an existing image clip with explicit error logging and feedback.
     public func runOCRNow(for item: ClipItem) {
         guard item.kind == .image, let blobRef = item.blobReference, let blobStore,
-              let imageURL = blobStore.safeBlobURL(for: blobRef) else { return }
+              let imageURL = blobStore.safeBlobURL(for: blobRef) else {
+            showTransientFeedback("Image data unavailable")
+            return
+        }
         guard !ocrInProgressIDs.contains(item.id) else { return }
         let clipID = item.id
         let engine = ocrEngine
         let clipStore = store
         ocrInProgressIDs.insert(clipID)
         Task.detached(priority: .userInitiated) { [weak self] in
-            let recognized = try? await engine.recognizeText(at: imageURL)
-            let cleaned = recognized?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            var ocrErrorMessage: String?
+            let cleaned: String
+            do {
+                let recognized = try await engine.recognizeText(at: imageURL)
+                cleaned = recognized.trimmingCharacters(in: .whitespacesAndNewlines)
+            } catch {
+                cleaned = ""
+                ocrErrorMessage = error.localizedDescription
+                await LocalDiagnosticLogger.shared.log("Vision", "OCR failed: \(error.localizedDescription)")
+            }
             var saveFailed = false
             if !cleaned.isEmpty {
                 do {
@@ -362,6 +339,10 @@ extension AppCoordinator {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.ocrInProgressIDs.remove(clipID)
+                if let ocrErrorMessage {
+                    self.showTransientFeedback("OCR error: \(ocrErrorMessage)")
+                    return
+                }
                 guard let refreshed = self.items.first(where: { $0.id == clipID }) else { return }
                 if saveFailed {
                     self.showTransientFeedback("Storage error: could not save OCR text")

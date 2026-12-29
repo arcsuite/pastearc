@@ -3,29 +3,55 @@ import ImageIO
 import Vision
 
 /// On-device Apple Vision OCR engine running strictly off the Main Thread.
-/// Downsamples large screenshots before recognition to keep peak RAM minimal.
+/// Enforces a FIFO concurrency-1 serialization gate and downsamples large screenshots
+/// before recognition so burst captures never spike peak RAM.
 public actor VisionOCREngine {
+    private var isRecognizing = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
     public init() {}
+
+    private func withSerializedOCR<T: Sendable>(_ body: () async throws -> T) async throws -> T {
+        if isRecognizing {
+            await withCheckedContinuation { continuation in
+                waiters.append(continuation)
+            }
+        }
+        isRecognizing = true
+        defer {
+            if !waiters.isEmpty {
+                let next = waiters.removeFirst()
+                next.resume()
+            } else {
+                isRecognizing = false
+            }
+        }
+        return try await body()
+    }
 
     /// Extracts text directly from an on-disk image URL using capped pixel resolution.
     public func recognizeText(at imageURL: URL, maxPixelDimension: Int = 2_048) async throws -> String {
-        try await Task.detached(priority: .utility) {
-            try autoreleasepool {
-                guard let cgImage = Self.loadCappedCGImage(from: imageURL, maxPixelDimension: maxPixelDimension) else {
-                    return ""
+        try await withSerializedOCR {
+            try await Task.detached(priority: .utility) {
+                try autoreleasepool {
+                    guard let cgImage = Self.loadCappedCGImage(from: imageURL, maxPixelDimension: maxPixelDimension) else {
+                        return ""
+                    }
+                    return try Self.performVisionOCR(on: cgImage)
                 }
-                return try Self.performVisionOCR(on: cgImage)
-            }
-        }.value
+            }.value
+        }
     }
 
     /// Extracts text from an in-memory CGImage (used by unit tests and live captures).
     public func recognizeText(in cgImage: CGImage) async throws -> String {
-        try await Task.detached(priority: .utility) {
-            try autoreleasepool {
-                try Self.performVisionOCR(on: cgImage)
-            }
-        }.value
+        try await withSerializedOCR {
+            try await Task.detached(priority: .utility) {
+                try autoreleasepool {
+                    try Self.performVisionOCR(on: cgImage)
+                }
+            }.value
+        }
     }
 
     private static func loadCappedCGImage(from url: URL, maxPixelDimension: Int) -> CGImage? {

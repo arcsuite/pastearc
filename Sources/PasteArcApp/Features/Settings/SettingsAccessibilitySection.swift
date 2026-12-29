@@ -90,8 +90,8 @@ struct SettingsAccessibilitySection: View {
             }
 
             SettingsGroupCard(
-                title: "Offline Diagnostics & Local Signing",
-                footer: "Rolling local log (last 200 sanitized events, zero clip content, 100% offline). Run Scripts/setup_local_signing.sh once for a stable local certificate.",
+                title: "Offline Diagnostics",
+                footer: "Rolling local log (last 200 events, zero clipboard content, 100% offline). Only shared if you manually export it.",
                 isSolid: isSolid,
                 fontScale: scale
             ) {

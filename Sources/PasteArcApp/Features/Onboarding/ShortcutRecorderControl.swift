@@ -3,12 +3,37 @@ import Carbon
 import SwiftUI
 import CoreModels
 import DesignSystem
+import PasteDispatch
 
 @MainActor
 @Observable
 final class ShortcutRecorderVisualState {
     var isRecording: Bool = false
     var didConfirmFlash: Bool = false
+    var heldModifiers: NSEvent.ModifierFlags = []
+    private var confirmFlashTask: Task<Void, Never>?
+
+    func triggerConfirmFlash(reduceMotion: Bool) {
+        confirmFlashTask?.cancel()
+        withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
+            didConfirmFlash = true
+        }
+        confirmFlashTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(650))
+            guard !Task.isCancelled, let self else { return }
+            withAnimation(reduceMotion ? .none : .easeOut(duration: 0.20)) {
+                self.didConfirmFlash = false
+            }
+            self.confirmFlashTask = nil
+        }
+    }
+
+    func cancelConfirmFlash() {
+        confirmFlashTask?.cancel()
+        confirmFlashTask = nil
+        didConfirmFlash = false
+        heldModifiers = []
+    }
 }
 
 /// Live key-capture recorder for customizing global shortcuts in Settings.
@@ -18,8 +43,36 @@ struct ShortcutRecorderControl: View {
     let currentCombo: KeyCombo
     var onRecordingStateChanged: ((Bool) -> Void)? = nil
     let onRecord: (KeyCombo) -> Void
-    private let visual = ShortcutRecorderVisualState()
+    @State private var visual = ShortcutRecorderVisualState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var activeModifierSymbols: [String] {
+        var symbols: [String] = []
+        if visual.heldModifiers.contains(.control) { symbols.append("⌃") }
+        if visual.heldModifiers.contains(.option) { symbols.append("⌥") }
+        if visual.heldModifiers.contains(.shift) { symbols.append("⇧") }
+        if visual.heldModifiers.contains(.command) { symbols.append("⌘") }
+        return symbols
+    }
+
+    @ViewBuilder
+    private func modifierKeycap(_ symbol: String) -> some View {
+        let chipTransition: AnyTransition = reduceMotion ? .opacity : .scale(scale: 0.86).combined(with: .opacity)
+        Text(symbol)
+            .font(.system(size: 11, weight: .semibold, design: .rounded))
+            .foregroundStyle(ColorTokens.accent)
+            .frame(minWidth: 18, minHeight: 18)
+            .padding(.horizontal, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .fill(ColorTokens.accent.opacity(0.16))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .strokeBorder(ColorTokens.accent.opacity(0.42), lineWidth: 0.75)
+            )
+            .transition(chipTransition)
+    }
 
     var body: some View {
         KeyCaptureRepresentable(
@@ -27,23 +80,36 @@ struct ShortcutRecorderControl: View {
             onRecordingChanged: { active in
                 withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
                     visual.isRecording = active
+                    if !active {
+                        visual.heldModifiers = []
+                    }
                 }
                 onRecordingStateChanged?(active)
             },
-            onRecord: { combo in
+            onModifiersChanged: { mods in
                 withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
-                    visual.didConfirmFlash = true
+                    visual.heldModifiers = mods
                 }
+            },
+            onRecord: { combo in
+                visual.heldModifiers = []
+                HapticDetentEngine.stampConfirm()
+                visual.triggerConfirmFlash(reduceMotion: reduceMotion)
                 onRecord(combo)
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(650))
-                    withAnimation(reduceMotion ? .none : .easeOut(duration: 0.20)) {
-                        visual.didConfirmFlash = false
-                    }
-                }
             }
         )
         .frame(width: 116, height: 26)
+        .overlay {
+            if visual.isRecording && !activeModifierSymbols.isEmpty {
+                HStack(spacing: 3) {
+                    ForEach(activeModifierSymbols, id: \.self) { symbol in
+                        modifierKeycap(symbol)
+                    }
+                }
+                .environment(\.layoutDirection, .leftToRight)
+                .allowsHitTesting(false)
+            }
+        }
         .overlay(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .strokeBorder(
@@ -60,9 +126,13 @@ struct ShortcutRecorderControl: View {
                 : (visual.didConfirmFlash ? Color(nsColor: .systemGreen).opacity(0.28) : .clear),
             radius: 6
         )
-        .scaleEffect(visual.isRecording && !reduceMotion ? 1.03 : 1.0)
+        .scaleEffect(visual.isRecording && !reduceMotion ? (activeModifierSymbols.isEmpty ? 1.03 : 0.99) : 1.0)
         .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: visual.isRecording)
         .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: visual.didConfirmFlash)
+        .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: activeModifierSymbols)
+        .onDisappear {
+            visual.cancelConfirmFlash()
+        }
         .accessibilityLabel("Shortcut \(currentCombo.displayString)")
         .accessibilityValue(visual.isRecording ? "Recording new shortcut" : currentCombo.displayString)
         .accessibilityHint("Click and press a new key combination, or press Escape to cancel.")
@@ -72,11 +142,13 @@ struct ShortcutRecorderControl: View {
 private struct KeyCaptureRepresentable: NSViewRepresentable {
     let currentLabel: String
     let onRecordingChanged: (Bool) -> Void
+    let onModifiersChanged: (NSEvent.ModifierFlags) -> Void
     let onRecord: (KeyCombo) -> Void
 
     func makeNSView(context: Context) -> KeyCaptureButton {
         let button = KeyCaptureButton()
         button.onRecordingChanged = onRecordingChanged
+        button.onModifiersChanged = onModifiersChanged
         button.onRecord = onRecord
         button.displayLabel = currentLabel
         return button
@@ -84,6 +156,7 @@ private struct KeyCaptureRepresentable: NSViewRepresentable {
 
     func updateNSView(_ nsView: KeyCaptureButton, context: Context) {
         nsView.onRecordingChanged = onRecordingChanged
+        nsView.onModifiersChanged = onModifiersChanged
         nsView.onRecord = onRecord
         if !nsView.isRecording {
             nsView.displayLabel = currentLabel
@@ -92,10 +165,18 @@ private struct KeyCaptureRepresentable: NSViewRepresentable {
 }
 
 private final class KeyCaptureButton: NSButton {
+    private static let trackedModifierMask: NSEvent.ModifierFlags = [.control, .option, .shift, .command]
+
     var onRecordingChanged: ((Bool) -> Void)?
+    var onModifiersChanged: ((NSEvent.ModifierFlags) -> Void)?
     var onRecord: ((KeyCombo) -> Void)?
+    private var lastReportedModifiers: NSEvent.ModifierFlags = []
     var isRecording = false {
         didSet {
+            if !isRecording {
+                lastReportedModifiers = []
+                onModifiersChanged?([])
+            }
             updateTitle()
             onRecordingChanged?(isRecording)
         }
@@ -126,6 +207,23 @@ private final class KeyCaptureButton: NSButton {
     override func resignFirstResponder() -> Bool {
         isRecording = false
         return super.resignFirstResponder()
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        guard isRecording else {
+            super.flagsChanged(with: event)
+            return
+        }
+        let relevant = event.modifierFlags.intersection(Self.trackedModifierMask)
+        if relevant != lastReportedModifiers {
+            let newlyPressed = relevant.subtracting(lastReportedModifiers)
+            if !newlyPressed.isEmpty {
+                HapticDetentEngine.scrubTick()
+            }
+            lastReportedModifiers = relevant
+            updateTitle()
+            onModifiersChanged?(relevant)
+        }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -185,7 +283,11 @@ private final class KeyCaptureButton: NSButton {
     }
 
     private func updateTitle() {
-        title = isRecording ? "Press keys…" : displayLabel
+        if isRecording {
+            title = lastReportedModifiers.isEmpty ? "Press keys…" : ""
+        } else {
+            title = displayLabel
+        }
     }
 
     /// Layout-independent ANSI keyCode → readable label mapping (immune to Persian/Arabic/non-Latin keyboard layouts).

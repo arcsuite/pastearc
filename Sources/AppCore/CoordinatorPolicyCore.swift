@@ -77,3 +77,69 @@ public enum UsageCounterCore: Sendable {
         return next
     }
 }
+
+/// Pure chronological arbitrator deciding whether `⌘Z` should restore a deleted Pinboard or deleted clips.
+public enum UndoArbitratorCore: Sendable {
+    public enum Target: Equatable, Sendable {
+        case pinboard
+        case clips
+        case none
+    }
+
+    public static func chooseTarget(
+        lastPinboardDeletedAt: Date?,
+        lastClipBatchDeletedAt: Date?
+    ) -> Target {
+        switch (lastPinboardDeletedAt, lastClipBatchDeletedAt) {
+        case (nil, nil):
+            return .none
+        case (.some, nil):
+            return .pinboard
+        case (nil, .some):
+            return .clips
+        case (.some(let pbDate), .some(let clipDate)):
+            return pbDate >= clipDate ? .pinboard : .clips
+        }
+    }
+}
+
+/// Pure Sparkle 2 appcast & EdDSA public-key configuration validator (enforces HTTPS + valid 32-byte Ed25519 key).
+public enum SparkleFeedValidationCore: Sendable {
+    public enum Status: Equatable, Sendable {
+        case valid(URL)
+        case unconfigured
+        case insecureFeedScheme(String)
+        case invalidFeedURL
+        case missingOrInvalidPublicEDKey
+
+        public var isReady: Bool {
+            if case .valid = self { return true }
+            return false
+        }
+    }
+
+    public static func validate(feedURLString: String?, publicEDKey: String?) -> Status {
+        let rawFeed = feedURLString?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let rawKey = publicEDKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        if rawFeed.isEmpty && rawKey.isEmpty {
+            return .unconfigured
+        }
+        guard !rawFeed.isEmpty,
+              let url = URL(string: rawFeed),
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host,
+              !host.isEmpty else {
+            return .invalidFeedURL
+        }
+        guard scheme == "https" else {
+            return .insecureFeedScheme(scheme)
+        }
+        guard !rawKey.isEmpty,
+              let keyData = Data(base64Encoded: rawKey),
+              keyData.count == 32 else {
+            return .missingOrInvalidPublicEDKey
+        }
+        return .valid(url)
+    }
+}

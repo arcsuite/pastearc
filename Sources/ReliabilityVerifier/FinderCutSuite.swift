@@ -116,12 +116,28 @@ func runFinderCutSuite(check: (Bool, String) -> Void) {
     let invalidated = sm.invalidateIfPasteboardChanged(currentChangeCount: 202)
     check(invalidated && !sm.hasActiveCut, "FinderCut SM: external clipboard copy invalidates pending cut")
 
-    // 10. Escape cancellation
+    // 10. Escape & Cmd+C cancellation (including non-activating surface leak guard)
     sm.beginCut(baselineChangeCount: 300, skipHistory: false, now: t0)
     _ = sm.confirmCutCaptured(changeCount: 301, itemCount: 2, firstItemName: "X.txt", skipHistory: false, now: t0)
     check(
-        FinderCutPolicy.shouldCancelOnEscape(isEnabled: true, cancelOnEscapeEnabled: true, isFinderFrontmost: true, isEditingText: false, hasActiveCut: sm.hasActiveCut),
+        FinderCutPolicy.shouldCancelOnEscape(isEnabled: true, cancelOnEscapeEnabled: true, isFinderFrontmost: true, isEditingText: false, isAnyPasteArcSurfaceVisible: false, hasActiveCut: sm.hasActiveCut),
         "FinderCut Policy: Escape cancels active cut in Finder"
+    )
+    check(
+        !FinderCutPolicy.shouldCancelOnEscape(isEnabled: true, cancelOnEscapeEnabled: true, isFinderFrontmost: true, isEditingText: false, isAnyPasteArcSurfaceVisible: true, hasActiveCut: sm.hasActiveCut),
+        "FinderCut Policy: Escape does NOT cancel active cut while Revolver/ShakeWheel/MenuBar is visible"
+    )
+    check(
+        !FinderCutPolicy.shouldCancelOnCopy(isEnabled: true, isFinderFrontmost: true, isEditingText: false, isAnyPasteArcSurfaceVisible: true, hasActiveCut: sm.hasActiveCut),
+        "FinderCut Policy: Cmd+C does NOT cancel active cut while a PasteArc surface is visible"
+    )
+    check(
+        !FinderCutPolicy.selectableContainerRoles.contains("AXBrowser"),
+        "FinderCut Policy: AXBrowser (Column View) excluded from empty-selection pre-check"
+    )
+    check(
+        KeyCombo.defaultCombo(for: .inlineGhostPaste) != KeyCombo(keyCode: 9, modifiers: KeyCombo.optionFlag | KeyCombo.cmdFlag, keyLabel: "V"),
+        "FinderCut Policy: Revolver default hotkey does not collide with Finder Move (⌥⌘V)"
     )
     sm.cancel()
     check(!sm.hasActiveCut, "FinderCut SM: cancel resets to idle")

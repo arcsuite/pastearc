@@ -24,6 +24,13 @@ extension AppCoordinator {
         }
     }
 
+    public func refreshLaunchAtLoginStatus() {
+        let current = (SMAppService.mainApp.status == .enabled)
+        if launchAtLogin != current {
+            launchAtLogin = current
+        }
+    }
+
     public func setLaunchAtLogin(_ enabled: Bool) {
         do {
             if enabled {
@@ -39,11 +46,7 @@ extension AppCoordinator {
         }
     }
 
-    public func pinToAir(_ item: ClipItem, at screenPoint: NSPoint? = nil) {
-        guard airClipConfig.isEnabled else {
-            showTransientFeedback("Pin to Air is disabled in Settings")
-            return
-        }
+    public func resolveAirClipPayloads(for item: ClipItem) -> (fullText: String?, imageData: Data?) {
         var imageData: Data? = nil
         if item.kind == .image, let blobRef = item.blobReference, let blobStore,
            let url = blobStore.safeBlobURL(for: blobRef) {
@@ -62,7 +65,16 @@ extension AppCoordinator {
            !str.isEmpty {
             fullText = str
         }
-        onPinToAirRequested?(item, fullText, imageData, screenPoint)
+        return (fullText, imageData)
+    }
+
+    public func pinToAir(_ item: ClipItem, at screenPoint: NSPoint? = nil) {
+        guard airClipConfig.isEnabled else {
+            showTransientFeedback("Pin to Air is disabled in Settings")
+            return
+        }
+        let payloads = resolveAirClipPayloads(for: item)
+        onPinToAirRequested?(item, payloads.fullText, payloads.imageData, screenPoint)
     }
 
     /// Saves an externally dragged item (from any macOS app) into PasteArc clipboard history
@@ -285,6 +297,7 @@ extension AppCoordinator {
                 dismissAccessibilityBanner = false
             }
             onInlineHookConfigChanged?()
+            onFinderCutConfigChanged?()
             onLayoutContextChanged?()
             Task { await LocalDiagnosticLogger.shared.log("Accessibility", "Permission changed: \(nowGranted ? "granted" : "revoked")") }
         }

@@ -283,6 +283,7 @@ public struct FloatingGlassPill<Content: View>: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var useHighContrastSolid: Bool {
@@ -410,6 +411,6 @@ public struct FloatingGlassPill<Content: View>: View {
             .allowsHitTesting(false)
         }
         .animation(.easeInOut(duration: 0.24), value: isSolid)
-        .animation(.spring(response: 0.24, dampingFraction: 0.80), value: isActive)
+        .animation(ProMotionPhysics.morphFluid(reduceMotion: reduceMotion), value: isActive)
     }
 }

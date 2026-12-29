@@ -98,4 +98,41 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .accessibility: Color(nsColor: .systemBlue)
         }
     }
+
+    /// Rich keyword index enabling instant Settings sidebar search across all 11 sections.
+    public var searchKeywords: [String] {
+        switch self {
+        case .general:
+            return ["auto-paste", "paste", "plain text", "single click", "login", "startup", "dock", "menu bar", "sequence", "form-fill", "sound", "volume", "haptics", "pause", "ocr", "screenshots", "rules", "smart", "pinboards", "license", "trial", "update", "guide"]
+        case .layout:
+            return ["liquid glass", "solid", "theme", "appearance", "density", "compact", "split", "horizontal", "grid", "pin window", "scrollbars", "frame", "window position"]
+        case .revolver:
+            return ["cylinder", "quick paste", "cursor", "hook", "button", "notch", "text box", "caret", "icons", "mute"]
+        case .shakeWheel:
+            return ["radial", "morph", "gesture", "drag", "wheel", "studio", "sensitivity", "option"]
+        case .airClips:
+            return ["floating", "tear-off", "ghost", "click-through", "opacity", "pin to air", "sticky", "toss", "flick", "double click"]
+        case .finderCut:
+            return ["finder", "cut", "move", "cmd+x", "files", "windows", "capsule", "hud", "escape", "mini-pill"]
+        case .shortcuts:
+            return ["hotkey", "keybinding", "keyboard", "command", "shortcut", "shortcut hints", "keycap", "cheat sheet"]
+        case .privacy:
+            return ["secret", "password", "vault", "touch id", "biometric", "screen sharing", "spotlight", "burn copy", "one-time", "self-destruct", "safe mode", "adobe", "excel", "universal clipboard", "handoff", "ignore", "excluded apps", "ram", "expiry", "policy"]
+        case .storage:
+            return ["disk", "quota", "retention", "sqlite", "trash", "maintenance", "folder", "move", "prune", "missing files", "erase", "reset", "uninstall"]
+        case .backup:
+            return ["export", "import", "restore", "aes", "encrypted", "passphrase", "keychain", "archive"]
+        case .accessibility:
+            return ["font", "scale", "text size", "bilingual", "persian", "rtl", "voiceover", "reduce motion", "contrast", "diagnostics", "logs"]
+        }
+    }
+
+    public func matches(query: String) -> Bool {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else { return true }
+        if rawValue.lowercased().contains(needle) || shortTitle.lowercased().contains(needle) || subtitle.lowercased().contains(needle) {
+            return true
+        }
+        return searchKeywords.contains { $0.contains(needle) }
+    }
 }

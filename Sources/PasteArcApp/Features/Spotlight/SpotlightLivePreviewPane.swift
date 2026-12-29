@@ -19,6 +19,7 @@ struct SpotlightLivePreviewPane: View {
     var showScrollbars: Bool = false
     let isEditing: Bool
     let isOCRInProgress: Bool
+    var isTransformInProgress: Bool = false
     let isDirectAutoPasteActive: Bool
     var isDefaultPlainText: Bool = false
     var showShortcutHints: Bool = false
@@ -51,7 +52,7 @@ struct SpotlightLivePreviewPane: View {
     let onEstimateSquish: (Double, MediaCropAspect, ImageOutputFormat, Double) async -> Int?
     let onCopySquished: (Double, MediaCropAspect, ImageOutputFormat, Double) -> Void
 
-    let editor = InlineClipEditorState()
+    @State var editor = InlineClipEditorState()
     @State private var showQRPopover: Bool = false
 
     private var lineCount: Int {

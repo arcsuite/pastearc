@@ -58,6 +58,15 @@ enum MainStageKeyRouter {
 
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
+        // Modal isolation for Keyboard Shortcuts Cheat Sheet (⌘/ or Esc dismisses cleanly)
+        if coordinator.showShortcutsSheet {
+            if event.keyCode == 53 || (flags.contains(.command) && event.keyCode == 44) {
+                coordinator.showShortcutsSheet = false
+                return true
+            }
+            return true
+        }
+
         // B3: Full modal isolation + arrow/Return/Esc navigation while Feature Guide is open
         if coordinator.showFeatureGuide {
             switch event.keyCode {
@@ -176,14 +185,17 @@ enum MainStageKeyRouter {
                     }
                     return true
                 }
-            case 51: // Cmd + Delete (Delete selected clip(s); pass through when editing search text)
+            case 44: // Cmd + / (Toggle Keyboard Shortcuts Cheat Sheet)
+                coordinator.showShortcutsSheet.toggle()
+                return true
+            case 51: // Cmd + Delete (Delete selected clip(s); confirms permanent delete in Trash)
                 guard !isInspectorOpen, !isEditingSearchText else { return isInspectorOpen }
                 if !coordinator.selectedClipIDs.isEmpty {
-                    coordinator.deleteSelectedClips()
+                    coordinator.confirmAndDeleteSelectedClips()
                     return true
                 }
                 if let item = coordinator.selectedItem {
-                    coordinator.delete(item)
+                    coordinator.confirmAndDelete(item)
                     return true
                 }
             case 1 where flags.contains(.shift): // Cmd + Shift + S (Toggle Paste Sequence Studio)
@@ -209,9 +221,12 @@ enum MainStageKeyRouter {
                     }
                     return true
                 }
-            case 9 where flags.contains(.option): // Option + Cmd + V (Switch to Revolver)
-                guard coordinator.revolverEnabled else { return true }
-                if let onOpenRevolver {
+            case 9 where flags.contains(.option): // Only match if Revolver is explicitly bound to ⌥⌘V
+                if coordinator.revolverEnabled,
+                   let combo = coordinator.shortcutConfig.bindings[.inlineGhostPaste],
+                   combo.keyCode == 9,
+                   combo.modifiers == (KeyCombo.optionFlag | KeyCombo.cmdFlag),
+                   let onOpenRevolver {
                     onOpenRevolver()
                     return true
                 }
@@ -242,9 +257,9 @@ enum MainStageKeyRouter {
                 guard !isInspectorOpen else { return true }
                 coordinator.cycleCollectionTab(forward: true)
                 return true
-            case 6: // Cmd + Z (Undo Delete — pass through to NSTextView when editing search text)
-                if !isInspectorOpen, !isEditingSearchText, coordinator.lastDeletedClipID != nil {
-                    coordinator.undoLastDelete()
+            case 6: // Cmd + Z (Undo Delete / Pinboard Delete — pass through to NSTextView when editing search text)
+                if !isInspectorOpen, !isEditingSearchText, coordinator.canUndoAction {
+                    coordinator.undoLastAction()
                     return true
                 }
             case 34: // Cmd + I (Content Lens Inspector; blocked in Trash)
@@ -487,6 +502,8 @@ enum MainStageKeyRouter {
         case 53: // Layered Escape
             if NativeQuickLookController.shared.isVisible {
                 NativeQuickLookController.shared.close()
+            } else if coordinator.showShortcutsSheet {
+                coordinator.showShortcutsSheet = false
             } else if coordinator.showFeatureGuide {
                 coordinator.completeFeatureGuide()
             } else if coordinator.inspectedItem != nil {

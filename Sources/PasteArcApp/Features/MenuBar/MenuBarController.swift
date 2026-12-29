@@ -39,7 +39,7 @@ final class MenuBarController: NSObject {
 
     // Action callbacks wired by PasteArcApp
     private var buildPopoverView: (@MainActor () -> AnyView)?
-    private var statusStateProvider: (@MainActor () -> (isPaused: Bool, queueCount: Int, isRecording: Bool, airCount: Int, activeCutCount: Int, toggleShortcut: String?))?
+    private var statusStateProvider: (@MainActor () -> (isPaused: Bool, queueCount: Int, isRecording: Bool, airCount: Int, activeCutCount: Int, burnCopyArmed: Bool, revolverEnabled: Bool, airEnabled: Bool, toggleShortcut: String?))?
     private var onOpenMainStage: (@MainActor () -> Void)?
     private var onOpenRevolver: (@MainActor () -> Void)?
     private var onPinLatestToAir: (@MainActor () -> Void)?
@@ -47,6 +47,7 @@ final class MenuBarController: NSObject {
     private var onPauseTimed: (@MainActor (TimeInterval?) -> Void)?
     private var onPauseUntilAppSwitch: (@MainActor () -> Void)?
     private var onClearClipboard: (@MainActor () -> Void)?
+    private var onBurnNow: (@MainActor () -> Void)?
     private var onOpenSettings: (@MainActor (SettingsSection) -> Void)?
     private var onKeyEvent: (@MainActor (NSEvent) -> Bool)?
 
@@ -57,7 +58,7 @@ final class MenuBarController: NSObject {
     func configure(
         enabled: Bool,
         hideInScreenSharing: Bool,
-        statusStateProvider: @escaping @MainActor () -> (isPaused: Bool, queueCount: Int, isRecording: Bool, airCount: Int, activeCutCount: Int, toggleShortcut: String?),
+        statusStateProvider: @escaping @MainActor () -> (isPaused: Bool, queueCount: Int, isRecording: Bool, airCount: Int, activeCutCount: Int, burnCopyArmed: Bool, revolverEnabled: Bool, airEnabled: Bool, toggleShortcut: String?),
         onOpenMainStage: @escaping @MainActor () -> Void,
         onOpenRevolver: @escaping @MainActor () -> Void,
         onPinLatestToAir: @escaping @MainActor () -> Void,
@@ -65,6 +66,7 @@ final class MenuBarController: NSObject {
         onPauseTimed: @escaping @MainActor (TimeInterval?) -> Void,
         onPauseUntilAppSwitch: @escaping @MainActor () -> Void,
         onClearClipboard: @escaping @MainActor () -> Void,
+        onBurnNow: @escaping @MainActor () -> Void,
         onOpenSettings: @escaping @MainActor (SettingsSection) -> Void,
         onKeyEvent: @escaping @MainActor (NSEvent) -> Bool,
         buildPopoverView: @escaping @MainActor () -> AnyView
@@ -78,6 +80,7 @@ final class MenuBarController: NSObject {
         self.onPauseTimed = onPauseTimed
         self.onPauseUntilAppSwitch = onPauseUntilAppSwitch
         self.onClearClipboard = onClearClipboard
+        self.onBurnNow = onBurnNow
         self.onOpenSettings = onOpenSettings
         self.onKeyEvent = onKeyEvent
         self.buildPopoverView = buildPopoverView
@@ -113,8 +116,10 @@ final class MenuBarController: NSObject {
             button.imagePosition = .imageLeading
         }
 
-        // Compact tabular micro-badge when Paste Sequence is active or a Finder Cut is armed
-        if state.isRecording {
+        // Compact tabular micro-badge when Burn Copy, Paste Sequence, or Finder Cut is armed
+        if state.burnCopyArmed {
+            button.attributedTitle = Self.makeBadgeTitle(" 🔥")
+        } else if state.isRecording {
             let badgeText = state.queueCount > 0 ? " ●\(state.queueCount)" : " ●"
             button.attributedTitle = Self.makeBadgeTitle(badgeText)
         } else if state.queueCount > 0 {
@@ -133,6 +138,9 @@ final class MenuBarController: NSObject {
             parts.append("Capture Paused")
         } else {
             parts.append("Live")
+        }
+        if state.burnCopyArmed {
+            parts.append("Burn Copy Armed · 1 paste left")
         }
         if state.activeCutCount > 0 {
             parts.append("Finder Cut Armed: \(state.activeCutCount)")
@@ -323,23 +331,27 @@ final class MenuBarController: NSObject {
         openItem.image = NSImage(systemSymbolName: "rectangle.grid.1x2", accessibilityDescription: nil)
         menu.addItem(openItem)
 
-        let revolverItem = NSMenuItem(
-            title: "Open Revolver",
-            action: #selector(menuOpenRevolver),
-            keyEquivalent: ""
-        )
-        revolverItem.target = self
-        revolverItem.image = NSImage(systemSymbolName: "dial.medium", accessibilityDescription: nil)
-        menu.addItem(revolverItem)
+        if state?.revolverEnabled ?? true {
+            let revolverItem = NSMenuItem(
+                title: "Open Revolver",
+                action: #selector(menuOpenRevolver),
+                keyEquivalent: ""
+            )
+            revolverItem.target = self
+            revolverItem.image = NSImage(systemSymbolName: "dial.medium", accessibilityDescription: nil)
+            menu.addItem(revolverItem)
+        }
 
-        let pinAirItem = NSMenuItem(
-            title: "Pin Latest Clip to Air",
-            action: #selector(menuPinLatestToAir),
-            keyEquivalent: ""
-        )
-        pinAirItem.target = self
-        pinAirItem.image = NSImage(systemSymbolName: "pin", accessibilityDescription: nil)
-        menu.addItem(pinAirItem)
+        if state?.airEnabled ?? true {
+            let pinAirItem = NSMenuItem(
+                title: "Pin Latest Clip to Air",
+                action: #selector(menuPinLatestToAir),
+                keyEquivalent: ""
+            )
+            pinAirItem.target = self
+            pinAirItem.image = NSImage(systemSymbolName: "pin", accessibilityDescription: nil)
+            menu.addItem(pinAirItem)
+        }
 
         menu.addItem(.separator())
 
@@ -377,6 +389,17 @@ final class MenuBarController: NSObject {
 
             pauseParent.submenu = pauseSubmenu
             menu.addItem(pauseParent)
+        }
+
+        if state?.burnCopyArmed == true {
+            let burnNowItem = NSMenuItem(
+                title: L10n.tr("Burn Now"),
+                action: #selector(menuBurnNow),
+                keyEquivalent: ""
+            )
+            burnNowItem.target = self
+            burnNowItem.image = NSImage(systemSymbolName: "flame.fill", accessibilityDescription: nil)
+            menu.addItem(burnNowItem)
         }
 
         let clearItem = NSMenuItem(
@@ -421,6 +444,7 @@ final class MenuBarController: NSObject {
     @objc private func menuPauseAppSwitch() { onPauseUntilAppSwitch?() }
     @objc private func menuPauseIndefinitely() { onPauseTimed?(nil) }
     @objc private func menuClearClipboard() { onClearClipboard?() }
+    @objc private func menuBurnNow() { onBurnNow?() }
     @objc private func menuOpenSettings() { onOpenSettings?(.general) }
     @objc private func menuQuitApp() { NSApp.terminate(nil) }
 
@@ -492,7 +516,7 @@ final class MenuBarController: NSObject {
         }
 
         localKeyMonitor = ScopedEventMonitor.local(matching: .keyDown) { [weak self] event in
-            guard let self, self.isVisible else { return event }
+            guard let self, self.isVisible, event.window === self.panel, NSApp.modalWindow == nil else { return event }
             if event.keyCode == EscapeCancellationScope.escapeKeyCode {
                 self.hidePopover(restoreFocus: true)
                 return nil

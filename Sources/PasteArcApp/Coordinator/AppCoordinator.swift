@@ -56,6 +56,7 @@ public final class AppCoordinator {
     @ObservationIgnored public let selectionStore = SelectionStateStore()
     @ObservationIgnored public let overlayStore = OverlayStateStore()
     @ObservationIgnored public var onCatalogMutated: (() -> Void)?
+    @ObservationIgnored public var onInitialCatalogLoaded: (() -> Void)?
 
     // Search, Advanced Filters, Grouping, Pagination & Time Machine (atomic value-typed filter state)
     public private(set) var filterState = CollectionFilterState()
@@ -198,6 +199,7 @@ public final class AppCoordinator {
     public internal(set) var availableSourceApps: [String] = []
     public internal(set) var storageSummary: StorageUsageSummary = StorageUsageSummary(totalClips: 0, imageClips: 0, pinnedClips: 0, totalPayloadBytes: 0)
     public internal(set) var ocrInProgressIDs: Set<UUID> = []
+    public internal(set) var transformInProgressIDs: Set<UUID> = []
 
     // Direct Distribution, Auto-Paste, Single-Click, Inline Text-Box Hook & Launch at Login (delegated to `preferences`)
     public var autoPasteEnabled: Bool {
@@ -330,16 +332,40 @@ public final class AppCoordinator {
     }
     public var activeFinderCutLabel: String? = nil
     public var activeFinderCutCount: Int = 0
+    public var burnCopyEnabled: Bool {
+        get { preferences.burnCopyEnabled }
+        set {
+            let oldValue = preferences.burnCopyEnabled
+            preferences.burnCopyEnabled = newValue
+            if newValue != oldValue {
+                onBurnCopyConfigChanged?()
+            }
+        }
+    }
+    public var burnCopyTimeoutSeconds: Int {
+        get { preferences.burnCopyTimeoutSeconds }
+        set {
+            let clamped = BurnCopyPolicy.clampTimeoutSeconds(newValue)
+            preferences.burnCopyTimeoutSeconds = clamped
+            onBurnCopyConfigChanged?()
+        }
+    }
+    public var isBurnCopyArmed: Bool = false
+    public var burnCopyRemainingSeconds: Int = 0
     public var shouldSuppressClipboardChangeCount: (@MainActor (Int) -> Bool)? {
         didSet { (monitor as? PasteboardMonitor)?.shouldIgnoreChangeCount = shouldSuppressClipboardChangeCount }
     }
     @ObservationIgnored public var onFinderCutConfigChanged: (() -> Void)?
     @ObservationIgnored public var onCancelFinderCutRequested: (() -> Void)?
     @ObservationIgnored public var onPreviewFinderCutHUDRequested: (() -> Void)?
+    @ObservationIgnored public var onBurnCopyConfigChanged: (() -> Void)?
+    @ObservationIgnored public var onTriggerBurnCopyRequested: (() -> Void)?
+    @ObservationIgnored public var onBurnCopyNowRequested: (() -> Void)?
     @ObservationIgnored public var onInlineHookConfigChanged: (() -> Void)?
     @ObservationIgnored public var onRevolverEnabledChanged: ((Bool) -> Void)?
     @ObservationIgnored public var onPasteSequenceEnabledChanged: ((Bool) -> Void)?
     @ObservationIgnored public var onAirClipConfigChanged: ((AirClipConfiguration) -> Void)?
+    @ObservationIgnored public var onRadialWheelConfigChanged: (() -> Void)?
     @ObservationIgnored public var onPinToAirRequested: ((ClipItem, String?, Data?, NSPoint?) -> Void)?
     @ObservationIgnored public var onToggleAllAirGhostRequested: (() -> Void)?
     @ObservationIgnored public var onCloseAllAirClipsRequested: (() -> Void)?
@@ -463,7 +489,21 @@ public final class AppCoordinator {
 
     // Multi-Item Batch Persistent Undo Delete Stack (Mutation-First), Manual Snippet Creation & Internal Drag-to-Pinboard State
     var deletedClipUndoStack: [UndoDeleteTransaction] = []
+    public struct LastDeletedPinboardSnapshot: Sendable {
+        public let board: Pinboard
+        public let assignedClipIDs: [UUID]
+        public let deletedAt: Date
+
+        public init(board: Pinboard, assignedClipIDs: [UUID], deletedAt: Date = Date()) {
+            self.board = board
+            self.assignedClipIDs = assignedClipIDs
+            self.deletedAt = deletedAt
+        }
+    }
+
+    public var lastDeletedPinboard: LastDeletedPinboardSnapshot? = nil
     public var lastDeletedClipID: UUID? { deletedClipUndoStack.last?.clipIDs.last }
+    public var canUndoAction: Bool { lastDeletedClipID != nil || lastDeletedPinboard != nil }
     public var showNewSnippetSheet: Bool {
         get { overlayStore.showNewSnippetSheet }
         set { overlayStore.showNewSnippetSheet = newValue }
@@ -585,6 +625,10 @@ public final class AppCoordinator {
         get { overlayStore.showFeatureGuide }
         set { overlayStore.showFeatureGuide = newValue }
     }
+    public var showShortcutsSheet: Bool {
+        get { overlayStore.showShortcutsSheet }
+        set { overlayStore.showShortcutsSheet = newValue }
+    }
     public var featureGuideStep: Int {
         get { overlayStore.featureGuideStep }
         set { overlayStore.featureGuideStep = newValue }
@@ -628,7 +672,12 @@ public final class AppCoordinator {
         set { preferences.shortcutConfig = newValue }
     }
     public var radialWheelConfig: RadialWheelConfiguration = RadialWheelConfiguration.load() {
-        didSet { scheduleDebouncedRadialConfigSave() }
+        didSet {
+            scheduleDebouncedRadialConfigSave()
+            if radialWheelConfig.isEnabled != oldValue.isEnabled {
+                onRadialWheelConfigChanged?()
+            }
+        }
     }
     @ObservationIgnored var radialConfigSaveTask: Task<Void, Never>?
 
@@ -641,6 +690,41 @@ public final class AppCoordinator {
             snapshot.save()
         }
     }
+    /// One-click Presentation / Privacy Mode: pauses capture, enables screen-sharing protection, closes Air Clips, and clears ephemeral RAM secrets.
+    public var isPresentationModeActive: Bool = false
+    var wasCapturePausedBeforePresentationMode: Bool = false
+    var wasHideInScreenSharingBeforePresentationMode: Bool = false
+
+    public func togglePresentationMode() {
+        if isPresentationModeActive {
+            isPresentationModeActive = false
+            if hideInScreenSharing != wasHideInScreenSharingBeforePresentationMode {
+                hideInScreenSharing = wasHideInScreenSharingBeforePresentationMode
+            }
+            if !wasCapturePausedBeforePresentationMode {
+                resumeCapture(showToast: false)
+            }
+            showTransientFeedback("Presentation Mode Off")
+        } else {
+            wasCapturePausedBeforePresentationMode = isCapturePaused
+            wasHideInScreenSharingBeforePresentationMode = hideInScreenSharing
+            isPresentationModeActive = true
+            if !hideInScreenSharing {
+                hideInScreenSharing = true
+            }
+            pauseCapture(for: nil)
+            onCloseAllAirClipsRequested?()
+            if !ephemeralSecrets.isEmpty {
+                let secretIDs = Set(ephemeralSecrets.map(\.id))
+                ephemeralSecrets.removeAll()
+                items.removeAll { secretIDs.contains($0.id) }
+                recentUnfilteredItems.removeAll { secretIDs.contains($0.id) }
+                clearDeletedReferences(for: secretIDs)
+            }
+            showTransientFeedback("Presentation Mode On — Capture Paused & Hidden in Screen Sharing")
+        }
+    }
+
     public var isCapturePaused: Bool = false {
         didSet {
             monitor.isPaused = isCapturePaused

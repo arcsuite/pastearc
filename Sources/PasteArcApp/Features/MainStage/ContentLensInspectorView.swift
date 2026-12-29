@@ -6,6 +6,7 @@ import Translation
 import CoreModels
 import ContentIntelligence
 import DesignSystem
+import PasteDispatch
 import PlatformServices
 
 /// Progressive-disclosure local state for Content Lens so advanced image tools,
@@ -26,14 +27,36 @@ final class ContentLensLocalState {
     var draftTitle: String = ""
     var draftBody: String = ""
     var loadedItemID: UUID?
+    var lastCopiedKey: String? = nil
+    private var copyPulseTask: Task<Void, Never>?
 
     func sync(with item: ClipItem) {
         guard loadedItemID != item.id else { return }
         loadedItemID = item.id
         activeImageTool = .none
         showQRPreview = false
+        cancelCopyPulse()
         draftTitle = item.title ?? ""
         draftBody = item.plainTextPreview
+    }
+
+    func triggerCopyPulse(key: String) {
+        copyPulseTask?.cancel()
+        lastCopiedKey = key
+        copyPulseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(950))
+            guard !Task.isCancelled, let self else { return }
+            if self.lastCopiedKey == key {
+                self.lastCopiedKey = nil
+            }
+            self.copyPulseTask = nil
+        }
+    }
+
+    func cancelCopyPulse() {
+        copyPulseTask?.cancel()
+        copyPulseTask = nil
+        lastCopiedKey = nil
     }
 }
 
@@ -66,7 +89,7 @@ struct ContentLensInspectorView: View {
     var onFixSpelling: () -> Void = {}
     var onRunOCR: () -> Void = {}
     var onGhostType: () -> Void = {}
-    private let localState = ContentLensLocalState()
+    @State private var localState = ContentLensLocalState()
     var onSaveColorClip: (ColorValue) -> Void = { _ in }
     var onSaveAllPaletteClips: () -> Void = {}
     var airClipEnabled: Bool = true
@@ -165,7 +188,10 @@ struct ContentLensInspectorView: View {
             .background(ScrollViewPanBridge(axis: .vertical, showScrollbar: showScrollbars))
         }
         .onAppear { localState.sync(with: item) }
-        .onDisappear { isEditingInline = false }
+        .onDisappear {
+            isEditingInline = false
+            localState.cancelCopyPulse()
+        }
         .onChange(of: item.id) { _, _ in
             isEditingInline = false
             localState.sync(with: item)
@@ -179,6 +205,7 @@ struct ContentLensInspectorView: View {
         .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: localState.activeImageTool)
         .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: isEditingInline)
         .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: localState.showQRPreview)
+        .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: localState.lastCopiedKey)
         .nativeTranslationSheet(
             isPresented: Binding(
                 get: { localState.showTranslationSheet },
@@ -186,6 +213,12 @@ struct ContentLensInspectorView: View {
             ),
             text: item.plainTextPreview
         )
+    }
+
+    private func copyWithPulse(key: String, value: String, feedback: String) {
+        HapticDetentEngine.stampConfirm()
+        localState.triggerCopyPulse(key: key)
+        onCopyCustom(value, feedback)
     }
 
     // MARK: - Responsive Clean Header
@@ -648,11 +681,18 @@ struct ContentLensInspectorView: View {
                         .disabled(!firstExists)
                     }
 
+                    let pathCopied = localState.lastCopiedKey == "file.path"
                     Button {
-                        onCopyCustom(urls.map(\.path).joined(separator: "\n"), "Copied File Path")
+                        copyWithPulse(key: "file.path", value: urls.map(\.path).joined(separator: "\n"), feedback: "Copied File Path")
                     } label: {
-                        Label("Copy Path", systemImage: "doc.on.doc")
-                            .font(.system(size: 11.5 * fontScale, weight: .medium))
+                        HStack(spacing: 4) {
+                            Image(systemName: pathCopied ? "checkmark" : "doc.on.doc")
+                                .contentTransition(.symbolEffect(.replace))
+                            Text(pathCopied ? "Copied" : "Copy Path")
+                                .contentTransition(.interpolate)
+                        }
+                        .font(.system(size: 11.5 * fontScale, weight: .medium))
+                        .foregroundStyle(pathCopied ? Color(nsColor: .systemGreen) : ColorTokens.primaryText)
                     }
                     .nativeGlassCapsuleButton()
                     .controlSize(.small)
@@ -761,23 +801,33 @@ struct ContentLensInspectorView: View {
                 ForEach(colorDNA.swatches) { swatch in
                     let swiftColor = Color(red: swatch.color.red, green: swatch.color.green, blue: swatch.color.blue)
                     let fg: Color = swatch.color.prefersDarkForeground ? .black : .white
+                    let swatchKey = "dna.swatch.\(swatch.color.hexString)"
+                    let isCopied = localState.lastCopiedKey == swatchKey
                     HStack(spacing: 6) {
                         Button {
-                            onCopyCustom(swatch.color.hexString, "Copied \(swatch.color.hexString)")
+                            copyWithPulse(key: swatchKey, value: swatch.color.hexString, feedback: "Copied \(swatch.color.hexString)")
                         } label: {
                             HStack(spacing: 6) {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .fill(swiftColor)
                                     .frame(width: 24, height: 24)
-                                    .overlay(
-                                        Text(swatch.percentageString)
-                                            .font(.system(size: 7.5, weight: .bold, design: .rounded))
-                                            .foregroundStyle(fg)
-                                    )
+                                    .overlay {
+                                        if isCopied {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(fg)
+                                                .contentTransition(.symbolEffect(.replace))
+                                        } else {
+                                            Text(swatch.percentageString)
+                                                .font(.system(size: 7.5, weight: .bold, design: .rounded))
+                                                .foregroundStyle(fg)
+                                        }
+                                    }
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(swatch.color.hexString)
+                                    Text(isCopied ? "Copied" : swatch.color.hexString)
                                         .font(.system(size: 10.5 * fontScale, weight: .semibold, design: .monospaced))
-                                        .foregroundStyle(ColorTokens.primaryText)
+                                        .foregroundStyle(isCopied ? Color(nsColor: .systemGreen) : ColorTokens.primaryText)
+                                        .contentTransition(.interpolate)
                                     Text(swatch.roleName)
                                         .font(.system(size: 9 * fontScale))
                                         .foregroundStyle(ColorTokens.secondaryText)
@@ -785,7 +835,7 @@ struct ContentLensInspectorView: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TactilePressButtonStyle())
                         .help("Copy \(swatch.color.hexString) · \(swatch.color.oklchString)")
 
                         Spacer(minLength: 2)
@@ -797,7 +847,7 @@ struct ContentLensInspectorView: View {
                                 .font(.system(size: 13))
                                 .foregroundStyle(ColorTokens.accent)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TactilePressButtonStyle())
                         .accessibilityLabel("Save \(swatch.color.hexString) as an independent clip")
                         .help("Save \(swatch.color.hexString) as an independent clip")
                     }
@@ -807,7 +857,7 @@ struct ContentLensInspectorView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(ColorTokens.hairlineBorder, lineWidth: 0.7)
+                            .strokeBorder(isCopied ? Color(nsColor: .systemGreen).opacity(0.65) : ColorTokens.hairlineBorder, lineWidth: isCopied ? 1.0 : 0.7)
                     )
                 }
             }
@@ -816,23 +866,33 @@ struct ContentLensInspectorView: View {
                 HStack(spacing: 8) {
                     ForEach(colorDNA.gradients) { grad in
                         let gradColors = grad.colors.map { Color(red: $0.red, green: $0.green, blue: $0.blue) }
+                        let gradKey = "dna.grad.\(grad.name)"
+                        let gradCopied = localState.lastCopiedKey == gradKey
                         Button {
-                            onCopyCustom(grad.cssValue, "Copied \(grad.name) CSS Gradient")
+                            copyWithPulse(key: gradKey, value: grad.cssValue, feedback: "Copied \(grad.name) CSS Gradient")
                         } label: {
                             ZStack(alignment: .bottomLeading) {
                                 LinearGradient(colors: gradColors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                                Text(grad.name)
-                                    .font(.system(size: 9.5 * fontScale, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 4)
+                                HStack(spacing: 4) {
+                                    if gradCopied {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .contentTransition(.symbolEffect(.replace))
+                                    }
+                                    Text(gradCopied ? "Copied CSS" : grad.name)
+                                        .font(.system(size: 9.5 * fontScale, weight: .semibold))
+                                        .contentTransition(.interpolate)
+                                }
+                                .foregroundStyle(.white)
+                                .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
                             }
                             .frame(height: 36)
                             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.7)
+                                    .strokeBorder(Color.white.opacity(gradCopied ? 0.65 : 0.22), lineWidth: gradCopied ? 1.1 : 0.7)
                             )
                         }
                         .buttonStyle(TactilePressButtonStyle())
@@ -844,14 +904,16 @@ struct ContentLensInspectorView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(ColorDNAExportFormat.allCases) { format in
+                        let fmtKey = "dna.export.\(format.rawValue)"
+                        let isCopied = localState.lastCopiedKey == fmtKey
                         FilterChipView(
-                            title: format.shortLabel,
-                            symbolName: "square.and.arrow.up",
-                            isSelected: false,
+                            title: isCopied ? "Copied" : format.shortLabel,
+                            symbolName: isCopied ? "checkmark" : "square.and.arrow.up",
+                            isSelected: isCopied,
                             fontScale: fontScale
                         ) {
                             let code = colorDNA.export(as: format)
-                            onCopyCustom(code, "Copied Color DNA (\(format.shortLabel))")
+                            copyWithPulse(key: fmtKey, value: code, feedback: "Copied Color DNA (\(format.shortLabel))")
                         }
                     }
                 }
@@ -869,6 +931,9 @@ struct ContentLensInspectorView: View {
     private func detectedTimestampSection(_ ts: DetectedTimestamp) -> some View {
         let formatLabel = ts.rawValue.contains("-") ? "ISO-8601" : (ts.isMilliseconds ? "Unix Epoch (ms)" : "Unix Epoch (s)")
         let highContrast = colorSchemeContrast == .increased
+        let localCopied = localState.lastCopiedKey == "ts.local"
+        let utcCopied = localState.lastCopiedKey == "ts.utc"
+        let relCopied = localState.lastCopiedKey == "ts.rel"
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Label("Timestamp Preview", systemImage: "clock.badge.checkmark")
@@ -900,32 +965,32 @@ struct ContentLensInspectorView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: DesignTokens.Spacing.xs) {
                     FilterChipView(
-                        title: "Copy Local",
-                        symbolName: "calendar.badge.clock",
-                        isSelected: false,
+                        title: localCopied ? "Copied" : "Copy Local",
+                        symbolName: localCopied ? "checkmark" : "calendar.badge.clock",
+                        isSelected: localCopied,
                         fontScale: fontScale
                     ) {
-                        onCopyCustom(ts.localFormatted, "Copied Local Date")
+                        copyWithPulse(key: "ts.local", value: ts.localFormatted, feedback: "Copied Local Date")
                     }
                     .accessibilityLabel("Copy local timestamp \(ts.localFormatted)")
 
                     FilterChipView(
-                        title: "UTC ISO-8601",
-                        symbolName: "globe",
-                        isSelected: false,
+                        title: utcCopied ? "Copied" : "UTC ISO-8601",
+                        symbolName: utcCopied ? "checkmark" : "globe",
+                        isSelected: utcCopied,
                         fontScale: fontScale
                     ) {
-                        onCopyCustom(ts.iso8601UTC, "Copied UTC ISO-8601")
+                        copyWithPulse(key: "ts.utc", value: ts.iso8601UTC, feedback: "Copied UTC ISO-8601")
                     }
                     .accessibilityLabel("Copy UTC ISO-8601 timestamp \(ts.iso8601UTC)")
 
                     FilterChipView(
-                        title: "Relative",
-                        symbolName: "clock.arrow.circlepath",
-                        isSelected: false,
+                        title: relCopied ? "Copied" : "Relative",
+                        symbolName: relCopied ? "checkmark" : "clock.arrow.circlepath",
+                        isSelected: relCopied,
                         fontScale: fontScale
                     ) {
-                        onCopyCustom(ts.relativeFormatted, "Copied Relative Time")
+                        copyWithPulse(key: "ts.rel", value: ts.relativeFormatted, feedback: "Copied Relative Time")
                     }
                     .accessibilityLabel("Copy relative time \(ts.relativeFormatted)")
                 }
@@ -951,14 +1016,16 @@ struct ContentLensInspectorView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: DesignTokens.Spacing.xs) {
                     ForEach(report.detectedEntities) { entity in
+                        let entKey = "entity.\(entity.id)"
+                        let entCopied = localState.lastCopiedKey == entKey
                         HStack(spacing: 4) {
                             FilterChipView(
-                                title: "\(entity.kind.displayName): \(entity.value.prefix(28))",
-                                symbolName: entity.kind.symbolName,
-                                isSelected: false,
+                                title: entCopied ? "Copied \(entity.kind.displayName)" : "\(entity.kind.displayName): \(entity.value.prefix(28))",
+                                symbolName: entCopied ? "checkmark" : entity.kind.symbolName,
+                                isSelected: entCopied,
                                 fontScale: fontScale
                             ) {
-                                onCopyCustom(entity.value, "Copied \(entity.kind.displayName)")
+                                copyWithPulse(key: entKey, value: entity.value, feedback: "Copied \(entity.kind.displayName)")
                             }
                             if entity.kind == .date, let detectedDate = entity.detectedDate {
                                 Button {
@@ -1028,28 +1095,42 @@ struct ContentLensInspectorView: View {
     }
 
     private func colorConversionsSection(_ color: ColorValue) -> some View {
-        HStack(spacing: DesignTokens.Spacing.xs) {
-            FilterChipView(title: color.hexString, isSelected: false, fontScale: fontScale) {
-                onCopyCustom(color.hexString, "Copied Hex")
+        let hexCopied = localState.lastCopiedKey == "color.hex"
+        let rgbCopied = localState.lastCopiedKey == "color.rgb"
+        let oklchCopied = localState.lastCopiedKey == "color.oklch"
+        return HStack(spacing: DesignTokens.Spacing.xs) {
+            FilterChipView(title: hexCopied ? "Copied" : color.hexString, symbolName: hexCopied ? "checkmark" : nil, isSelected: hexCopied, fontScale: fontScale) {
+                copyWithPulse(key: "color.hex", value: color.hexString, feedback: "Copied Hex")
             }
-            FilterChipView(title: color.rgbString, isSelected: false, fontScale: fontScale) {
-                onCopyCustom(color.rgbString, "Copied RGB")
+            FilterChipView(title: rgbCopied ? "Copied" : color.rgbString, symbolName: rgbCopied ? "checkmark" : nil, isSelected: rgbCopied, fontScale: fontScale) {
+                copyWithPulse(key: "color.rgb", value: color.rgbString, feedback: "Copied RGB")
             }
-            FilterChipView(title: color.oklchString, isSelected: false, fontScale: fontScale) {
-                onCopyCustom(color.oklchString, "Copied OKLCH")
+            FilterChipView(title: oklchCopied ? "Copied" : color.oklchString, symbolName: oklchCopied ? "checkmark" : nil, isSelected: oklchCopied, fontScale: fontScale) {
+                copyWithPulse(key: "color.oklch", value: color.oklchString, feedback: "Copied OKLCH")
             }
         }
     }
 
     private func ocrSection(_ ocrText: String) -> some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+        let ocrCopied = localState.lastCopiedKey == "ocr.all"
+        return VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
             HStack {
                 Label("Selectable Vision OCR Text", systemImage: "text.viewfinder")
                     .font(TypographyTokens.metadata(scale: fontScale))
                     .foregroundStyle(ColorTokens.secondaryText)
                 Spacer()
-                Button("Copy All OCR") {
-                    onCopyCustom(ocrText, "Copied OCR Text")
+                Button {
+                    copyWithPulse(key: "ocr.all", value: ocrText, feedback: "Copied OCR Text")
+                } label: {
+                    HStack(spacing: 4) {
+                        if ocrCopied {
+                            Image(systemName: "checkmark")
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                        Text(ocrCopied ? "Copied OCR" : "Copy All OCR")
+                            .contentTransition(.interpolate)
+                    }
+                    .foregroundStyle(ocrCopied ? Color(nsColor: .systemGreen) : ColorTokens.primaryText)
                 }
                 .nativeGlassCapsuleButton()
                 .controlSize(.mini)

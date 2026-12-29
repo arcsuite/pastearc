@@ -120,6 +120,11 @@ extension PasteArcApp {
                 failed.append(.toggleAirGhostMode)
             }
         }
+        if coordinator.burnCopyEnabled, let burnCombo = bindings[.burnCopy] {
+            if !coordinator.shortcutManager.register(action: .burnCopy, combo: burnCombo, handler: { coordinator.onTriggerBurnCopyRequested?() }) {
+                failed.append(.burnCopy)
+            }
+        }
         return failed
     }
 
@@ -206,6 +211,7 @@ extension PasteArcApp {
             onPinToAir: { item, dropPoint in
                 coordinator.pinToAir(item, at: dropPoint)
             },
+            onTogglePin: { coordinator.togglePin($0) },
             onDeleteItem: { coordinator.commitDeleteFromRevolver($0) },
             onUndoDeleteItem: { coordinator.commitRestoreFromRevolver($0) },
             onAutoCommit: handleRevolverCommit

@@ -105,8 +105,33 @@ else
     echo "      To enable notarization once enrolled in Apple Developer Program:"
     echo "        1. xcrun notarytool store-credentials \"PasteArcNotary\" --apple-id <id> --team-id <team> --password <app-specific-pw>"
     echo "        2. NOTARY_PROFILE=\"PasteArcNotary\" bash Scripts/release_notarize.sh"
-    echo "[6/6] Verifying Local Code Signature Integrity..."
+    echo "[6/7] Verifying Local Code Signature Integrity..."
     codesign --verify --deep --strict "${DEPLOY_BUNDLE}"
+fi
+
+echo "[7/7] Checking Sparkle 2 Appcast & EdDSA Configuration..."
+FEED_URL="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "${DEPLOY_BUNDLE}/Contents/Info.plist" 2>/dev/null || echo '')"
+ED_KEY="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "${DEPLOY_BUNDLE}/Contents/Info.plist" 2>/dev/null || echo '')"
+if [ -n "${FEED_URL}" ] && [ -n "${ED_KEY}" ]; then
+    echo "  Sparkle Feed URL: ${FEED_URL}"
+    if [[ "${FEED_URL}" != https://* ]]; then
+        echo "  WARNING: SUFeedURL must use https:// for Sparkle 2 automatic updates."
+    fi
+    GENERATE_APPCAST_BIN="${SPARKLE_BIN_DIR:-}/generate_appcast"
+    if [ ! -x "${GENERATE_APPCAST_BIN}" ]; then
+        GENERATE_APPCAST_BIN="$(command -v generate_appcast 2>/dev/null || true)"
+    fi
+    if [ -n "${GENERATE_APPCAST_BIN}" ] && [ -x "${GENERATE_APPCAST_BIN}" ]; then
+        echo "  Generating EdDSA-signed appcast.xml in ${RELEASE_DIR}..."
+        "${GENERATE_APPCAST_BIN}" "${RELEASE_DIR}"
+        echo "  Appcast ready: ${RELEASE_DIR}/appcast.xml"
+    else
+        echo "  Note: 'generate_appcast' not found in PATH or SPARKLE_BIN_DIR."
+        echo "        Download Sparkle 2 CLI tools and run: SPARKLE_BIN_DIR=/path/to/Sparkle/bin bash Scripts/release_notarize.sh"
+    fi
+else
+    echo "  Note: Sparkle SUFeedURL / SUPublicEDKey not set in Config/Info.plist yet (local/offline build)."
+    echo "        Before publishing auto-updates: run 'generate_keys', set SUFeedURL (https://...) & SUPublicEDKey in Config/Info.plist."
 fi
 
 echo "================================================================"

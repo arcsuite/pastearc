@@ -155,5 +155,64 @@ func runShakeWheelEndToEndMatrixSuite(check: (Bool, String) -> Void) throws {
     }
     check(mismatchLeaks.isEmpty, "Matrix Contract D (Custom Studio Guard): zero ineligible slices leaked across all \(fixtures.count) profiles (leaks: \(mismatchLeaks))")
 
+    // Contract E: Zero self-conversion loops + automatic Level-1/Level-2 submenu sibling promotion
+    let pngClip = fixtures.first(where: { $0.label == "singlePng" })!.item
+    let pngL1 = config.resolvedSlices(for: pngClip)
+    let pngSubs = config.resolvedSubSlices(for: .imageCompressJPEG, item: pngClip)
+    check(!pngL1.contains(.imageConvertPNG), "Matrix Contract E: .png L1 excludes self-conversion imageConvertPNG")
+    check(pngL1.contains(.imageCompressJPEG), "Matrix Contract E: .png L1 promotes sibling imageCompressJPEG into conversion slot")
+    check(pngSubs == [.imageCompressJPEG, .imageConvertAVIF, .imageConvertHEIC, .imageConvertTIFF], "Matrix Contract E: .png promoted sibling inherits eligible L2 image format submenu")
+
+    let jpgClip = ClipItem(contentHash: "m-jpg1", kind: .file, plainTextPreview: "photo2.jpg", fileURLStrings: [jpg2.absoluteString])
+    check(RadialActionCapabilityResolver.isEligible(.imageCompressJPEG, for: jpgClip), "Matrix Contract E: .jpg keeps lossy JPEG 70% compression eligible")
+    check(RadialActionCapabilityResolver.isEligible(.imageConvertPNG, for: rawImageItem), "Matrix Contract E: raw clipboard image keeps Convert to PNG eligible")
+
+    let avifFile = try makeSampleFile("hero.avif")
+    let heicFile = try makeSampleFile("snap.heic")
+    let tiffFile = try makeSampleFile("scan.tiff")
+    let docxFile = try makeSampleFile("draft.docx")
+    let htmlFile = try makeSampleFile("index.html", content: "<html><body>hi</body></html>")
+    let m4aFile = try makeSampleFile("voice.m4a")
+    let wavFile = try makeSampleFile("master.wav")
+    let enwFile = try makeSampleFile("ref.enw", content: "%0 Journal Article\n%T Test\n")
+    let cslFile = try makeSampleFile("ref.csljson", content: "[{\"title\":\"Test\"}]")
+
+    let selfConversionCases: [(String, ClipItem, RadialMorphAction)] = [
+        (".avif", ClipItem(contentHash: "sc-avif", kind: .file, plainTextPreview: "hero.avif", fileURLStrings: [avifFile.absoluteString]), .imageConvertAVIF),
+        (".heic", ClipItem(contentHash: "sc-heic", kind: .file, plainTextPreview: "snap.heic", fileURLStrings: [heicFile.absoluteString]), .imageConvertHEIC),
+        (".tiff", ClipItem(contentHash: "sc-tiff", kind: .file, plainTextPreview: "scan.tiff", fileURLStrings: [tiffFile.absoluteString]), .imageConvertTIFF),
+        (".md", mdChainedFile, .fileConvertToMarkdown),
+        (".docx", ClipItem(contentHash: "sc-docx", kind: .file, plainTextPreview: "draft.docx", fileURLStrings: [docxFile.absoluteString]), .fileConvertToDOCX),
+        (".html", ClipItem(contentHash: "sc-html", kind: .file, plainTextPreview: "index.html", fileURLStrings: [htmlFile.absoluteString]), .fileConvertToHTML),
+        (".m4a", ClipItem(contentHash: "sc-m4a", kind: .file, plainTextPreview: "voice.m4a", fileURLStrings: [m4aFile.absoluteString]), .fileAudioConvertM4A),
+        (".wav", ClipItem(contentHash: "sc-wav", kind: .file, plainTextPreview: "master.wav", fileURLStrings: [wavFile.absoluteString]), .fileAudioConvertWAV),
+        (".ris", fixtures.first(where: { $0.label == "citationSingle" })!.item, .citationToRIS),
+        (".bib", ClipItem(contentHash: "sc-bib", kind: .file, plainTextPreview: "scholar.bib", fileURLStrings: [bibFile.absoluteString]), .citationToBibTeX),
+        (".csljson", ClipItem(contentHash: "sc-csl", kind: .file, plainTextPreview: "ref.csljson", fileURLStrings: [cslFile.absoluteString]), .citationToCSLJSON),
+        (".enw", ClipItem(contentHash: "sc-enw", kind: .file, plainTextPreview: "ref.enw", fileURLStrings: [enwFile.absoluteString]), .citationToENW)
+    ]
+    var selfConvViolations: [String] = []
+    for (extLabel, clip, redundantAction) in selfConversionCases {
+        if RadialActionCapabilityResolver.isEligible(redundantAction, for: clip) {
+            selfConvViolations.append("\(extLabel):\(redundantAction.rawValue)")
+        }
+    }
+    check(selfConvViolations.isEmpty, "Matrix Contract E: zero self-conversion actions eligible across 12 file formats (violations: \(selfConvViolations))")
+
+    let mdL1 = config.resolvedSlices(for: mdChainedFile)
+    let mdSubs = config.resolvedSubSlices(for: .fileConvertToDOCX, item: mdChainedFile)
+    check(!mdL1.contains(.fileConvertToMarkdown) && mdL1.contains(.fileConvertToDOCX), "Matrix Contract E: .md L1 excludes To .md and promotes To .docx")
+    check(mdSubs == [.fileConvertToDOCX, .fileConvertToHTML], "Matrix Contract E: .md promoted To .docx inherits L2 [To .docx, To .html]")
+
+    let risClip = fixtures.first(where: { $0.label == "citationSingle" })!.item
+    let risL1 = config.resolvedSlices(for: risClip)
+    let risSubs = config.resolvedSubSlices(for: .citationToBibTeX, item: risClip)
+    check(!risL1.contains(.citationToRIS) && risL1.contains(.citationToBibTeX), "Matrix Contract E: .ris L1 excludes To .ris and promotes To .bib")
+    check(risSubs == [.citationToBibTeX, .citationToEndNoteXML, .citationToCSLJSON, .citationReadingNoteMD], "Matrix Contract E: .ris promoted To .bib inherits eligible L2 citation formats")
+
+    let richTextItem = fixtures.first(where: { $0.label == "richText" })!.item
+    check(!config.resolvedSlices(for: proseItem).contains(.textPlain), "Matrix Contract E: plain text excludes redundant Strip Formatting (textPlain)")
+    check(config.resolvedSlices(for: richTextItem).contains(.textPlain), "Matrix Contract E: rich text retains Strip Formatting (textPlain)")
+
     print("✅ Suite 10 (Shake Wheel End-to-End Input × Action Matrix — \(fixtures.count) profiles, \(totalL1Checked) L1 / \(totalL2Checked) L2 slots, \(deterministicExecuted) transforms): PASS")
 }

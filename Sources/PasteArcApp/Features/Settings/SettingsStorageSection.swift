@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import AppCore
 import CoreModels
 import DesignSystem
 import PasteDispatch
@@ -47,15 +48,15 @@ struct SettingsStorageSection: View {
         return ColorTokens.accent
     }
 
-    private var unpinnedActiveCount: Int {
-        max(0, coordinator.storageSummary.totalClips - coordinator.storageSummary.pinnedClips)
+    private var clearableHistoryCount: Int {
+        coordinator.totalClearableHistoryCount
     }
 
     var body: some View {
         let summary = coordinator.storageSummary
         let onDiskStr = ByteCountFormatter.string(fromByteCount: resolvedDiskBytes, countStyle: .file)
         let budgetStr = ByteCountFormatter.string(fromByteCount: coordinator.storageQuota.maxBytes, countStyle: .file)
-        let trashCount = coordinator.trashItems.count
+        let trashCount = max(summary.trashClips, coordinator.trashItems.count)
 
         VStack(alignment: .leading, spacing: 20) {
             SettingsGroupCard(
@@ -105,7 +106,7 @@ struct SettingsStorageSection: View {
 
             SettingsGroupCard(
                 title: "Retention & Disk Limits",
-                footer: "Pinned clips and Pinboards are always exempt from expiration and quotas. Large payloads are deduplicated via SHA-256.",
+                footer: "Pinned clips and Pinboards are always exempt from expiration and quotas. Duplicate images and large clips are stored only once to save disk space.",
                 isSolid: isSolid,
                 fontScale: scale
             ) {
@@ -178,28 +179,130 @@ struct SettingsStorageSection: View {
             }
 
             SettingsGroupCard(
-                title: "Maintenance & Cleanup",
-                footer: "All clipboard data lives locally in Application Support/PasteArc — zero cloud sync, zero telemetry.",
+                title: "Storage Location & Data Ownership",
+                footer: "100% local to this Mac user account — never bundled inside PasteArc.app, never cloud-synced. Secrets live in RAM only; disk files use 0600 permissions + macOS FileVault.",
                 isSolid: isSolid,
                 fontScale: scale
             ) {
-                SettingsControlRow(
-                    "Local Storage Folder",
-                    subtitle: "Inspect your SQLite database and deduplicated media blobs in Finder.",
-                    fontScale: scale
-                ) {
-                    Button("Reveal in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([coordinator.storageDirectoryURL])
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: coordinator.isUsingCustomStorageLocation ? "folder.fill.badge.gearshape" : "internaldrive.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(ColorTokens.accent)
+
+                        Text(coordinator.storageDisplayPath)
+                            .font(.system(size: 11 * scale, weight: .medium, design: .monospaced))
+                            .foregroundStyle(ColorTokens.primaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+
+                        Spacer(minLength: 6)
+
+                        Text(coordinator.isUsingCustomStorageLocation ? "Custom" : "Default")
+                            .font(.system(size: 10 * scale, weight: .semibold))
+                            .foregroundStyle(coordinator.isUsingCustomStorageLocation ? ColorTokens.accent : ColorTokens.secondaryText)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(
+                                Capsule().fill(
+                                    coordinator.isUsingCustomStorageLocation
+                                        ? ColorTokens.accent.opacity(0.14)
+                                        : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06)
+                                )
+                            )
+
+                        Button {
+                            let path = coordinator.storageDirectoryURL.path
+                            PasteboardCoordinator.shared.writeData(Data(path.utf8), forType: .string)
+                            state.showStatus("Storage folder path copied.")
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(ColorTokens.secondaryText)
+                        .help("Copy storage folder path")
+
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([coordinator.storageDirectoryURL])
+                        } label: {
+                            Image(systemName: "folder")
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(ColorTokens.secondaryText)
+                        .help("Reveal in Finder")
                     }
-                    .nativeGlassCapsuleButton()
-                    .controlSize(.small)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.035))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.7)
+                    )
+
+                    if coordinator.isCustomStorageUnavailable, let missingPath = coordinator.configuredCustomStorageDisplayPath {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(ColorTokens.sensitiveWarning)
+                                .padding(.top, 1)
+
+                            Text("Configured custom folder (\(missingPath)) is currently unavailable — temporarily using the default location. Reconnect your drive and restart PasteArc to resume using it.")
+                                .font(.system(size: 10.5 * scale))
+                                .foregroundStyle(ColorTokens.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(ColorTokens.sensitiveWarning.opacity(colorScheme == .dark ? 0.14 : 0.10))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
                 }
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 6)
 
                 SettingsRowDivider()
 
                 SettingsControlRow(
+                    "Data Folder",
+                    subtitle: "Move your SQLite database, media blobs, and Paste Sequences to any local folder or SSD.",
+                    fontScale: scale
+                ) {
+                    HStack(spacing: 6) {
+                        Button(state.isMigratingStorage ? "Moving…" : "Move Folder…") {
+                            state.chooseStorageLocation(coordinator: coordinator)
+                        }
+                        .nativeGlassCapsuleButton()
+                        .controlSize(.small)
+                        .disabled(state.isMigratingStorage || state.isErasingAllData)
+
+                        if coordinator.isUsingCustomStorageLocation {
+                            Button("Reset to Default") {
+                                state.resetStorageLocationToDefault(coordinator: coordinator)
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
+                            .disabled(state.isMigratingStorage || state.isErasingAllData)
+                            .help("Move data back to Application Support/PasteArc")
+                        }
+                    }
+                    .fixedSize()
+                }
+            }
+
+            SettingsGroupCard(
+                title: "Maintenance & Cleanup",
+                footer: "Unpinned history moves safely to Trash first (undoable via ⌘Z). Pinned items and Pinboards stay untouched.",
+                isSolid: isSolid,
+                fontScale: scale
+            ) {
+                SettingsControlRow(
                     "Database Maintenance",
-                    subtitle: "Compact SQLite storage and sweep orphaned payload files.",
+                    subtitle: "Optimize the database and clean up unused leftover files on disk.",
                     fontScale: scale
                 ) {
                     Button(state.isRunningMaintenance ? "Running…" : "Run Maintenance") {
@@ -210,7 +313,26 @@ struct SettingsStorageSection: View {
                             await coordinator.reloadItems()
                             await refreshLiveDiskStats()
                             state.isRunningMaintenance = false
-                            state.showStatus("Storage maintenance & Orphan GC completed.")
+                            state.showStatus("Database optimized and unused files cleaned up.")
+                        }
+                    }
+                    .nativeGlassCapsuleButton()
+                    .controlSize(.small)
+                    .disabled(state.isRunningMaintenance)
+                }
+
+                SettingsRowDivider()
+
+                SettingsControlRow(
+                    "Broken File Links",
+                    subtitle: "Move file clips whose paths no longer exist on disk to Trash (undoable via ⌘Z).",
+                    fontScale: scale
+                ) {
+                    Button("Prune Missing Files") {
+                        Task {
+                            let pruned = await coordinator.pruneMissingFileLinksAndWait()
+                            await refreshLiveDiskStats()
+                            state.showStatus(pruned > 0 ? "Moved \(pruned) broken file \(pruned == 1 ? "link" : "links") to Trash." : "All file clips are valid.")
                         }
                     }
                     .nativeGlassCapsuleButton()
@@ -237,11 +359,10 @@ struct SettingsStorageSection: View {
 
                             Button("Confirm Empty", role: .destructive) {
                                 state.confirmingEmptyTrash = false
-                                coordinator.emptyTrash()
-                                state.showStatus("Emptied Trash permanently.")
                                 Task {
-                                    try? await Task.sleep(for: .milliseconds(300))
+                                    await coordinator.emptyTrashAndWait()
                                     await refreshLiveDiskStats()
+                                    state.showStatus("Emptied Trash permanently.")
                                 }
                             }
                             .nativeProminentCapsuleButton()
@@ -263,24 +384,23 @@ struct SettingsStorageSection: View {
 
                 SettingsControlRow(
                     "Clear Unpinned History",
-                    subtitle: "Moves unpinned clips to Trash (undoable via ⌘Z). Pinned & Pinboards stay safe.",
+                    subtitle: "Moves unpinned clips to Trash (undoable via ⌘Z) and clears RAM secrets. Pinned & Pinboards stay safe.",
                     fontScale: scale
                 ) {
                     HStack(spacing: 6) {
-                        if state.confirmingClearUnpinned && unpinnedActiveCount > 0 {
+                        if state.confirmingClearUnpinned && clearableHistoryCount > 0 {
                             Button("Cancel") {
                                 state.confirmingClearUnpinned = false
                             }
                             .nativeGlassCapsuleButton()
                             .controlSize(.small)
 
-                            Button("Move to Trash", role: .destructive) {
+                            Button(coordinator.clearableUnpinnedCount > 0 ? "Move to Trash" : "Clear Secrets", role: .destructive) {
                                 state.confirmingClearUnpinned = false
-                                coordinator.clearUnpinnedHistory()
-                                state.showStatus("Moved unpinned history to Trash.")
                                 Task {
-                                    try? await Task.sleep(for: .milliseconds(300))
+                                    await coordinator.clearUnpinnedHistoryAndWait()
                                     await refreshLiveDiskStats()
+                                    state.showStatus("Cleared unpinned history.")
                                 }
                             }
                             .nativeProminentCapsuleButton()
@@ -292,10 +412,32 @@ struct SettingsStorageSection: View {
                             }
                             .nativeGlassCapsuleButton()
                             .controlSize(.small)
-                            .disabled(unpinnedActiveCount == 0)
+                            .disabled(clearableHistoryCount == 0)
                         }
                     }
                     .fixedSize()
+                }
+            }
+
+            SettingsGroupCard(
+                title: "Reset & Clean Uninstall",
+                footer: "Use Erase All Data before dragging PasteArc.app to Trash if you want zero history or settings left behind on this Mac.",
+                isSolid: isSolid,
+                fontScale: scale
+            ) {
+                SettingsControlRow(
+                    "Erase All Local Data & Reset",
+                    subtitle: "Permanently deletes all history, pinned clips, Pinboards, blobs, and preferences. Your license stays intact.",
+                    fontScale: scale
+                ) {
+                    Button(state.isErasingAllData ? "Erasing…" : "Erase All Data…", role: .destructive) {
+                        state.confirmingEmptyTrash = false
+                        state.confirmingClearUnpinned = false
+                        state.confirmAndEraseAllData(coordinator: coordinator)
+                    }
+                    .nativeGlassCapsuleButton()
+                    .controlSize(.small)
+                    .disabled(state.isMigratingStorage || state.isErasingAllData)
                 }
             }
         }

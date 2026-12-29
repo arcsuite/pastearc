@@ -269,11 +269,13 @@ public extension ImageColorExtractor {
                 ))
                 if allColors.count >= 3 {
                     let orderedByL = allColors.sorted { $0.oklch.lightness < $1.oklch.lightness }
-                    gradients.append(ColorDNAGradient(
-                        name: "Atmosphere",
-                        angle: 180,
-                        colors: [orderedByL.first!, orderedByL[orderedByL.count / 2], orderedByL.last!]
-                    ))
+                    if let first = orderedByL.first, let last = orderedByL.last {
+                        gradients.append(ColorDNAGradient(
+                            name: "Atmosphere",
+                            angle: 180,
+                            colors: [first, orderedByL[orderedByL.count / 2], last]
+                        ))
+                    }
                 }
             }
 

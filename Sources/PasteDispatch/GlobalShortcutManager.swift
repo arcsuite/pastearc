@@ -70,16 +70,46 @@ public final class GlobalShortcutManager {
 
     private let carbonStorage = CarbonHotKeyStorage()
     private var actionHandlers: [UInt32: @MainActor () -> Void] = [:]
+    private var registeredCombos: [ShortcutAction: KeyCombo] = [:]
     private var isSuspended: Bool = false
 
     public init() {
         installHandler()
     }
 
-    /// Temporarily pauses all registered global hotkeys (e.g. while recording a new shortcut in Settings)
-    /// so pressing an existing hotkey re-binds it instead of firing its action.
+    /// Temporarily unregisters all Carbon hotkeys (e.g. while recording a new shortcut in Settings)
+    /// so pressing an existing PasteArc shortcut reaches the recorder instead of being swallowed by Carbon.
     public func setSuspended(_ suspended: Bool) {
+        guard isSuspended != suspended else { return }
         isSuspended = suspended
+        if suspended {
+            for action in carbonStorage.allActions() {
+                carbonStorage.removeHotKey(for: action)
+            }
+        } else {
+            for (action, combo) in registeredCombos {
+                _ = registerCarbonHotKey(action: action, combo: combo)
+            }
+        }
+    }
+
+    @discardableResult
+    private func registerCarbonHotKey(action: ShortcutAction, combo: KeyCombo) -> Bool {
+        let hotKeyID = EventHotKeyID(signature: Self.signature, id: action.carbonSignatureID)
+        var ref: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            combo.keyCode,
+            combo.modifiers,
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &ref
+        )
+        guard status == noErr, let registeredRef = ref else {
+            return false
+        }
+        carbonStorage.setHotKey(registeredRef, for: action)
+        return true
     }
 
     @discardableResult
@@ -93,33 +123,30 @@ public final class GlobalShortcutManager {
             return false
         }
 
-        let hotKeyID = EventHotKeyID(signature: Self.signature, id: action.carbonSignatureID)
-        var ref: EventHotKeyRef?
-        let status = RegisterEventHotKey(
-            combo.keyCode,
-            combo.modifiers,
-            hotKeyID,
-            GetApplicationEventTarget(),
-            0,
-            &ref
-        )
+        registeredCombos[action] = combo
+        actionHandlers[action.carbonSignatureID] = handler
 
-        guard status == noErr, let registeredRef = ref else {
-            return false
+        if isSuspended {
+            return true
         }
 
-        carbonStorage.setHotKey(registeredRef, for: action)
-        actionHandlers[action.carbonSignatureID] = handler
+        guard registerCarbonHotKey(action: action, combo: combo) else {
+            registeredCombos.removeValue(forKey: action)
+            actionHandlers.removeValue(forKey: action.carbonSignatureID)
+            return false
+        }
         return true
     }
 
     public func unregister(action: ShortcutAction) {
         carbonStorage.removeHotKey(for: action)
+        registeredCombos.removeValue(forKey: action)
         actionHandlers.removeValue(forKey: action.carbonSignatureID)
     }
 
     public func unregisterAll() {
-        for action in carbonStorage.allActions() {
+        let actions = Set(carbonStorage.allActions()).union(registeredCombos.keys)
+        for action in actions {
             unregister(action: action)
         }
     }

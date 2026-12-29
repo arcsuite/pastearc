@@ -117,6 +117,19 @@ public final class UserPreferencesStore {
     public var requireTouchIDForSecrets: Bool {
         didSet { SettingsStore.set(requireTouchIDForSecrets, for: .requireTouchIDForSecrets) }
     }
+    public var burnCopyEnabled: Bool {
+        didSet { SettingsStore.set(burnCopyEnabled, for: .burnCopyEnabled) }
+    }
+    public var burnCopyTimeoutSeconds: Int {
+        didSet {
+            let clamped = BurnCopyPolicy.clampTimeoutSeconds(burnCopyTimeoutSeconds)
+            if burnCopyTimeoutSeconds != clamped {
+                burnCopyTimeoutSeconds = clamped
+                return
+            }
+            SettingsStore.set(clamped, for: .burnCopyTimeoutSeconds)
+        }
+    }
 
     // MARK: - Appearance & Workspace
 
@@ -325,6 +338,10 @@ public final class UserPreferencesStore {
         self.safeModeForCreativeApps = SettingsStore.bool(for: .safeModeForCreativeApps, default: true)
         self.ignoreUniversalClipboard = SettingsStore.bool(for: .ignoreUniversalClipboard, default: false)
         self.requireTouchIDForSecrets = SettingsStore.bool(for: .requireTouchIDForSecrets, default: false)
+        self.burnCopyEnabled = SettingsStore.bool(for: .burnCopyEnabled, default: true)
+        self.burnCopyTimeoutSeconds = BurnCopyPolicy.clampTimeoutSeconds(
+            SettingsStore.int(for: .burnCopyTimeoutSeconds, default: BurnCopyPolicy.defaultTimeoutSeconds)
+        )
 
         let resolvedViewMode: ClipboardViewMode = {
             if let savedView = SettingsStore.string(for: .viewMode),
@@ -371,9 +388,26 @@ public final class UserPreferencesStore {
         self.lastBackupDate = savedBackupTS > 0 ? Date(timeIntervalSince1970: savedBackupTS) : nil
 
         if let shortcutData = SettingsStore.data(for: .shortcutConfig),
-           let parsedShortcuts = try? JSONDecoder().decode(ShortcutConfiguration.self, from: shortcutData) {
+           var parsedShortcuts = try? JSONDecoder().decode(ShortcutConfiguration.self, from: shortcutData) {
+            var didMigrateShortcuts = false
+            if !SettingsStore.bool(for: .revolverShortcutMigratedFromOptCmdV) {
+                SettingsStore.set(true, for: .revolverShortcutMigratedFromOptCmdV)
+                let legacyOptCmdV = KeyCombo(keyCode: 9, modifiers: KeyCombo.optionFlag | KeyCombo.cmdFlag, keyLabel: "V")
+                if parsedShortcuts.bindings[.inlineGhostPaste] == legacyOptCmdV {
+                    parsedShortcuts.bindings[.inlineGhostPaste] = KeyCombo.defaultCombo(for: .inlineGhostPaste)
+                    didMigrateShortcuts = true
+                }
+            }
+            for action in ShortcutAction.allCases where parsedShortcuts.bindings[action] == nil {
+                parsedShortcuts.bindings[action] = KeyCombo.defaultCombo(for: action)
+                didMigrateShortcuts = true
+            }
+            if didMigrateShortcuts, let updatedData = try? JSONEncoder().encode(parsedShortcuts) {
+                SettingsStore.set(updatedData, for: .shortcutConfig)
+            }
             self.shortcutConfig = parsedShortcuts
         } else {
+            SettingsStore.set(true, for: .revolverShortcutMigratedFromOptCmdV)
             self.shortcutConfig = ShortcutConfiguration()
         }
 

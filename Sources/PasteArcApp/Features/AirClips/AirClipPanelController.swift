@@ -7,6 +7,7 @@ import ContentIntelligence
 import DesignSystem
 import PasteDispatch
 import PlatformServices
+import StorageEngine
 
 /// Native AppKit window controller for PasteArc's **Pin to Air** (Tear-Off Floating Clips).
 /// - Manages borderless, non-activating, always-on-top `NSPanel` windows (`level = .floating`).
@@ -34,13 +35,26 @@ final class AirClipPanelController {
     private var fontScaleProvider: () -> CGFloat = { 1.0 }
     private var onCopyClip: (ClipItem) -> Void = { _ in }
     private var onPasteClip: (ClipItem) -> Void = { _ in }
+    private var onRevealInMainStage: (ClipItem) -> Void = { _ in }
     private var onFeedback: (String) -> Void = { _ in }
+
+    struct PersistedAirClipRecord: Codable, Sendable {
+        let clipID: UUID
+        let x: Double
+        let y: Double
+        let width: Double
+        let height: Double
+        let isCollapsed: Bool
+        let isGhostMode: Bool
+        let opacity: Double
+    }
     private var detectColor: (String) -> ColorValue? = { _ in nil }
     var onStateChanged: ((Int, Bool) -> Void)?
 
     private var globalFlagsMonitor: ScopedEventMonitor?
     private var localFlagsMonitor: ScopedEventMonitor?
     private var cascadeStep: Int = 0
+    private var persistDebounceTask: Task<Void, Never>?
 
     func configure(
         configProvider: @escaping () -> AirClipConfiguration,
@@ -50,6 +64,7 @@ final class AirClipPanelController {
         detectColor: @escaping (String) -> ColorValue?,
         onCopyClip: @escaping (ClipItem) -> Void,
         onPasteClip: @escaping (ClipItem) -> Void,
+        onRevealInMainStage: @escaping (ClipItem) -> Void = { _ in },
         onFeedback: @escaping (String) -> Void,
         onStateChanged: ((Int, Bool) -> Void)? = nil
     ) {
@@ -60,6 +75,7 @@ final class AirClipPanelController {
         self.detectColor = detectColor
         self.onCopyClip = onCopyClip
         self.onPasteClip = onPasteClip
+        self.onRevealInMainStage = onRevealInMainStage
         self.onFeedback = onFeedback
         self.onStateChanged = onStateChanged
         syncDisplayEnvironment()
@@ -130,6 +146,7 @@ final class AirClipPanelController {
                 HapticDetentEngine.boundaryStop()
             }
             self.syncPanelVisualState(id: instance.id, animated: false)
+            self.scheduleDebouncedPersist()
         }
 
         panel.onEscapeOrCloseKey = { [weak self] in
@@ -150,6 +167,7 @@ final class AirClipPanelController {
             guard let self else { return }
             self.core.setOpacity(id: instance.id, value: 1.0)
             self.syncPanelVisualState(id: instance.id, animated: true)
+            self.persistActiveAirClips()
             HapticDetentEngine.scrubTick()
         }
 
@@ -229,6 +247,10 @@ final class AirClipPanelController {
             guard let self, var entry = self.entries[instance.id], !instance.isCollapsed else { return }
             entry.expandedSize = newSize
             self.entries[instance.id] = entry
+            self.persistActiveAirClips()
+        }
+        hostView.onDidMove = { [weak self] in
+            self?.persistActiveAirClips()
         }
         hostView.activeAirClipCountProvider = { [weak self] in self?.activeCount ?? 0 }
         hostView.onMenuPaste = { [weak self] in
@@ -237,6 +259,9 @@ final class AirClipPanelController {
             instance.flashCopiedPulse()
         }
         hostView.onMenuCopy = copyAction
+        hostView.onMenuRevealInMainStage = { [weak self] in
+            self?.onRevealInMainStage(instance.item)
+        }
         hostView.onMenuOpenURL = openURLAction
         hostView.onMenuToggleGhost = { [weak self] in
             self?.toggleGhost(id: instance.id)
@@ -248,6 +273,7 @@ final class AirClipPanelController {
             guard let self else { return }
             self.core.setOpacity(id: instance.id, value: 1.0)
             self.syncPanelVisualState(id: instance.id, animated: true)
+            self.persistActiveAirClips()
             HapticDetentEngine.scrubTick()
         }
         hostView.onMenuClose = { [weak self] in
@@ -294,13 +320,13 @@ final class AirClipPanelController {
         }
     }
 
-    func dismissAll() {
+    func dismissAll(persistClear: Bool = true) {
         let ids = core.unpinAll()
         for id in ids {
             closePanel(id: id, reason: .closeAll, velocity: nil)
         }
         syncGhostFlagsMonitor()
-        notifyStateChanged()
+        notifyStateChanged(persist: persistClear)
     }
 
     func toggleGhost(id: UUID) {
@@ -331,13 +357,110 @@ final class AirClipPanelController {
         onFeedback(isNowGhost ? "All Air Clips in Ghost Mode (Hold ⌥ to interact)" : "All Air Clips Interactive")
     }
 
-    private func notifyStateChanged() {
+    private static var persistedAirClipsURL: URL {
+        let paths = StorageLocationResolver.activePaths()
+        try? FileManager.default.createDirectory(at: paths.rootDirectory, withIntermediateDirectories: true)
+        return paths.savedAirClipsURL
+    }
+
+    private func scheduleDebouncedPersist() {
+        persistDebounceTask?.cancel()
+        persistDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            self?.persistActiveAirClips()
+        }
+    }
+
+    private func persistActiveAirClips() {
+        persistDebounceTask?.cancel()
+        persistDebounceTask = nil
+        let records: [PersistedAirClipRecord] = core.clips.compactMap { clip in
+            guard clip.item.sensitivity != .sensitiveSecret,
+                  let entry = entries[clip.id] else { return nil }
+            let f = entry.panel.frame
+            return PersistedAirClipRecord(
+                clipID: clip.item.id,
+                x: Double(f.origin.x),
+                y: Double(f.origin.y),
+                width: Double(entry.expandedSize.width),
+                height: Double(entry.expandedSize.height),
+                isCollapsed: clip.isCollapsed,
+                isGhostMode: clip.isGhostMode,
+                opacity: clip.opacity
+            )
+        }
+        let dest = Self.persistedAirClipsURL
+        if records.isEmpty {
+            try? FileManager.default.removeItem(at: dest)
+        } else if let data = try? JSONEncoder().encode(records) {
+            try? data.write(to: dest, options: [.atomic])
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: dest.path)
+        }
+    }
+
+    func persistedAirClipRecords() -> [PersistedAirClipRecord] {
+        guard let data = try? Data(contentsOf: Self.persistedAirClipsURL),
+              let records = try? JSONDecoder().decode([PersistedAirClipRecord].self, from: data) else {
+            return []
+        }
+        return records
+    }
+
+    /// Restores a previously floating non-secret Air Clip at its saved position, size, opacity, collapse, and ghost state.
+    func restorePersistedAirClip(
+        item: ClipItem,
+        fullText: String?,
+        imageData: Data?,
+        record: PersistedAirClipRecord
+    ) {
+        guard configProvider().isEnabled, item.sensitivity != .sensitiveSecret else { return }
+        pin(item: item, fullText: fullText, imageData: imageData, at: NSPoint(x: record.x, y: record.y))
+        guard let instance = core.clips.first(where: { $0.item.id == item.id }),
+              var entry = entries[instance.id] else { return }
+
+        let padW = Self.shadowInsets.left + Self.shadowInsets.right
+        let padH = Self.shadowInsets.top + Self.shadowInsets.bottom
+        let restoredSize = NSSize(
+            width: min(920 + padW, max(170 + padW, CGFloat(record.width))),
+            height: min(760 + padH, max(84 + padH, CGFloat(record.height)))
+        )
+        entry.expandedSize = restoredSize
+        entries[instance.id] = entry
+
+        let targetFrame = NSRect(origin: NSPoint(x: record.x, y: record.y), size: restoredSize)
+        let center = NSPoint(x: targetFrame.midX, y: targetFrame.midY)
+        if let vis = DisplayGeometry.screen(containingOrNearestTo: center)?.visibleFrame ?? NSScreen.main?.visibleFrame {
+            let clamped = DisplayGeometry.clampedRect(targetFrame, within: vis, margin: 12)
+            entry.panel.setFrame(clamped, display: true)
+        } else {
+            entry.panel.setFrame(targetFrame, display: true)
+        }
+
+        core.setOpacity(id: instance.id, value: record.opacity)
+        if record.isGhostMode && !instance.isGhostMode {
+            _ = core.toggleGhost(id: instance.id)
+        }
+        if record.isCollapsed && !instance.isCollapsed {
+            _ = core.toggleCollapse(id: instance.id)
+            applyCollapseGeometry(id: instance.id, collapsed: true)
+        }
+        syncPanelVisualState(id: instance.id, animated: false)
+        syncGhostFlagsMonitor()
+        notifyStateChanged(persist: true)
+    }
+
+    private func notifyStateChanged(persist: Bool = true) {
+        if persist {
+            persistActiveAirClips()
+        }
         onStateChanged?(core.activeCount, core.hasGhostClips)
     }
 
     func toggleCollapse(id: UUID) {
         let collapsed = core.toggleCollapse(id: id)
         applyCollapseGeometry(id: id, collapsed: collapsed)
+        persistActiveAirClips()
         HapticDetentEngine.scrubTick()
     }
 
@@ -392,7 +515,8 @@ final class AirClipPanelController {
     }
 
     func stop() {
-        dismissAll()
+        persistActiveAirClips()
+        dismissAll(persistClear: false)
         removeGhostFlagsMonitor()
     }
 
@@ -650,23 +774,24 @@ private final class AirClipPanel: NSPanel {
             return
         }
         if flags.contains(.command) {
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "c":
+            // Use hardware virtual key codes so Air Clip shortcuts work reliably across Persian/non-Latin layouts.
+            switch event.keyCode {
+            case 8: // ⌘C
                 onCopyKey?()
                 return
-            case "g":
+            case 5: // ⌘G
                 onToggleGhostKey?()
                 return
-            case "m":
+            case 46: // ⌘M
                 onToggleCollapseKey?()
                 return
-            case "+", "=":
+            case 24, 69: // ⌘= / ⌘+ (ANSI Equal or Keypad Plus)
                 onAdjustOpacityKey?(0.10)
                 return
-            case "-", "_":
+            case 27, 78: // ⌘- (ANSI Minus or Keypad Minus)
                 onAdjustOpacityKey?(-0.10)
                 return
-            case "0":
+            case 29, 82: // ⌘0 (ANSI Zero or Keypad Zero)
                 onResetOpacityKey?()
                 return
             default:
@@ -695,8 +820,10 @@ private final class AirClipInteractiveHostView: NSView {
     var onTossDismiss: (CGPoint) -> Void = { _ in }
     var onNearDismissEdgeChanged: (Bool) -> Void = { _ in }
     var onDidResize: (NSSize) -> Void = { _ in }
+    var onDidMove: () -> Void = {}
     var onMenuPaste: () -> Void = {}
     var onMenuCopy: () -> Void = {}
+    var onMenuRevealInMainStage: () -> Void = {}
     var onMenuOpenURL: (() -> Void)? = nil
     var onMenuToggleGhost: () -> Void = {}
     var onMenuToggleCollapse: () -> Void = {}
@@ -767,6 +894,11 @@ private final class AirClipInteractiveHostView: NSView {
         copyItem.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
         menu.addItem(copyItem)
 
+        let revealItem = NSMenuItem(title: "Reveal in Main Stage", action: #selector(handleMenuRevealInMainStage), keyEquivalent: "")
+        revealItem.target = self
+        revealItem.image = NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: nil)
+        menu.addItem(revealItem)
+
         if onMenuOpenURL != nil {
             let openURLItem = NSMenuItem(title: "Open Link in Browser", action: #selector(handleMenuOpenURL), keyEquivalent: "")
             openURLItem.target = self
@@ -816,6 +948,7 @@ private final class AirClipInteractiveHostView: NSView {
 
     @objc private func handleMenuPaste() { onMenuPaste() }
     @objc private func handleMenuCopy() { onMenuCopy() }
+    @objc private func handleMenuRevealInMainStage() { onMenuRevealInMainStage() }
     @objc private func handleMenuOpenURL() { onMenuOpenURL?() }
     @objc private func handleMenuToggleGhost() { onMenuToggleGhost() }
     @objc private func handleMenuToggleCollapse() { onMenuToggleCollapse() }
@@ -1003,17 +1136,20 @@ private final class AirClipInteractiveHostView: NSView {
             return
         }
 
-        if dragMode == .move, tossDismissEnabledProvider() {
-            let velocity = computeReleaseVelocity()
-            let speed = hypot(velocity.x, velocity.y)
+        if dragMode == .move {
+            if tossDismissEnabledProvider() {
+                let velocity = computeReleaseVelocity()
+                let speed = hypot(velocity.x, velocity.y)
 
-            let center = NSPoint(x: win.frame.midX, y: win.frame.midY)
-            let pastEdge = DisplayGeometry.isPointNearOuterDesktopEdge(center, inset: 24)
+                let center = NSPoint(x: win.frame.midX, y: win.frame.midY)
+                let pastEdge = DisplayGeometry.isPointNearOuterDesktopEdge(center, inset: 24)
 
-            if speed >= Self.tossVelocityThreshold || (pastEdge && speed >= 260) {
-                onTossDismiss(velocity)
-                return
+                if speed >= Self.tossVelocityThreshold || (pastEdge && speed >= 260) {
+                    onTossDismiss(velocity)
+                    return
+                }
             }
+            onDidMove()
         }
     }
 

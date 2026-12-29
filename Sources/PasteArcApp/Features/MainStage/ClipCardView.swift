@@ -89,6 +89,7 @@ struct ClipCardView: View {
     let onEnqueue: () -> Void
     let onAssignPinboard: (UUID?) -> Void
     let onCreateQuickPinboard: () -> Void
+    var onMarkAsSecret: () -> Void = {}
     let onDelete: () -> Void
     let onRestore: () -> Void
     let onDragStart: () -> Void

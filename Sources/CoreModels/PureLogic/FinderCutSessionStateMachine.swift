@@ -118,11 +118,11 @@ public enum FinderCutPolicy: Sendable {
     ]
 
     /// Finder container roles that support deterministic empty-selection pre-checks.
+    /// Excludes `AXBrowser` (Column View) where top-level AXSelectedRows can report empty even with an active selection.
     public static let selectableContainerRoles: Set<String> = [
         "AXOutline",
         "AXList",
         "AXTable",
-        "AXBrowser",
         "AXIconView"
     ]
 
@@ -232,12 +232,14 @@ public enum FinderCutPolicy: Sendable {
         cancelOnEscapeEnabled: Bool,
         isFinderFrontmost: Bool,
         isEditingText: Bool,
+        isAnyPasteArcSurfaceVisible: Bool = false,
         hasActiveCut: Bool
     ) -> Bool {
         isEnabled
             && cancelOnEscapeEnabled
             && isFinderFrontmost
             && !isEditingText
+            && !isAnyPasteArcSurfaceVisible
             && hasActiveCut
     }
 
@@ -246,11 +248,13 @@ public enum FinderCutPolicy: Sendable {
         isEnabled: Bool,
         isFinderFrontmost: Bool,
         isEditingText: Bool,
+        isAnyPasteArcSurfaceVisible: Bool = false,
         hasActiveCut: Bool
     ) -> Bool {
         isEnabled
             && isFinderFrontmost
             && !isEditingText
+            && !isAnyPasteArcSurfaceVisible
             && hasActiveCut
     }
 

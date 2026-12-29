@@ -26,7 +26,7 @@ struct SettingsShakeWheelSection: View {
         VStack(alignment: .leading, spacing: 20) {
             SettingsGroupCard(
                 title: "Gesture & Trigger",
-                footer: "Shake your cursor while dragging any clip — or tap ⌥ Option — to bloom the radial wheel with content-aware transforms and Center-Hub Undo.",
+                footer: "Shake your cursor while dragging any clip — or tap Option (⌥) — to open the radial menu of quick actions, with one-click Undo in the center.",
                 isSolid: isSolid,
                 fontScale: scale
             ) {
@@ -100,7 +100,7 @@ struct SettingsShakeWheelSection: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.85)
 
-                            Text("Customize Level-1 and Level-2 slices on a full-screen spatial canvas with magnetic drag-and-drop and Live Test Mode.")
+                            Text("Customize main actions and sub-actions visually with drag-and-drop and an interactive Live Test Mode.")
                                 .font(.system(size: 11.5 * scale))
                                 .foregroundStyle(ColorTokens.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)

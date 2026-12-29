@@ -356,6 +356,12 @@ extension ClipCardView {
             }
         }
 
+        if item.sensitivity != .sensitiveSecret {
+            Button(action: onMarkAsSecret) {
+                Label("Move to Secret Vault (RAM-Only)", systemImage: "lock.shield")
+            }
+        }
+
         Divider()
 
         Button(role: .destructive, action: onDelete) {

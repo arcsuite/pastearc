@@ -47,7 +47,7 @@ struct SettingsGeneralSection: View {
                 SettingsRowDivider()
                 SettingsToggleRow(
                     "Paste Sequence",
-                    subtitle: "Multi-step FIFO paste queue, reusable Form-Fill templates, burst recording, and floating mini-HUD pill.",
+                    subtitle: "Queue multiple clips to paste one by one, reuse Form-Fill templates, and control steps from a compact floating bar.",
                     isOn: $coordinator.pasteSequenceEnabled,
                     fontScale: scale
                 )
@@ -101,15 +101,22 @@ struct SettingsGeneralSection: View {
                     "Launch at Login",
                     isOn: Binding(
                         get: { coordinator.launchAtLogin },
-                        set: { coordinator.setLaunchAtLogin($0) }
+                        set: { newValue in
+                            coordinator.setLaunchAtLogin(newValue)
+                            if coordinator.launchAtLogin == newValue {
+                                state.showStatus(newValue ? "PasteArc will launch at login." : "Launch at login disabled.")
+                            } else {
+                                state.showStatus("Allow PasteArc in System Settings → Login Items.")
+                            }
+                        }
                     ),
                     fontScale: scale
                 )
             }
 
             SettingsGroupCard(
-                title: "Context-Aware Auto-Rules",
-                footer: "100% offline rules that adapt copied content to the destination app (e.g. Shell-Escaped Paths in Terminal, HEX in Figma, Clean URLs in Slack).",
+                title: "Smart App Rules",
+                footer: "Automatically formats copied items for the app you paste into (e.g. safe file paths in Terminal, HEX colors in Figma, clean links in Slack) — 100% offline.",
                 isSolid: isSolid,
                 fontScale: scale
             ) {
@@ -163,8 +170,8 @@ struct SettingsGeneralSection: View {
                 SettingsControlRow(
                     "Sound Effects Volume",
                     subtitle: coordinator.soundVolumePercent == 0
-                        ? "Acoustic feedback is muted."
-                        : "Subtle acoustic cues for clipboard and dial actions.",
+                        ? "Muted."
+                        : "Subtle sound effects for clipboard and dial actions.",
                     fontScale: scale
                 ) {
                     Picker("", selection: Binding(
@@ -284,8 +291,8 @@ struct SettingsGeneralSection: View {
         return SettingsGroupCard(
             title: "Software Updates",
             footer: updater.isFeedConfigured
-                ? "Powered by Sparkle 2 (MIT) with EdDSA-signed delta updates."
-                : "Sparkle 2 (MIT) is embedded and ready. Set SUFeedURL & SUPublicEDKey in Info.plist before publishing a release.",
+                ? "Signed Direct Edition updates delivered over HTTPS via Sparkle 2."
+                : updater.unconfiguredUserMessage,
             isSolid: isSolid,
             fontScale: scale
         ) {
@@ -296,7 +303,7 @@ struct SettingsGeneralSection: View {
             ) {
                 Button("Check for Updates…") {
                     updater.checkForUpdates {
-                        state.showStatus("Configure SUFeedURL in Info.plist to enable Sparkle appcast checks.")
+                        state.showStatus(updater.unconfiguredUserMessage)
                     }
                 }
                 .nativeGlassCapsuleButton()
@@ -335,11 +342,11 @@ struct SettingsGeneralSection: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(granted ? "Direct Auto-Paste & Caret Anchoring Active" : "Grant Accessibility for Direct Auto-Paste")
+                    Text(granted ? "Direct Auto-Paste & Cursor Anchoring Active" : "Grant Accessibility for Direct Auto-Paste")
                         .font(.system(size: 12.5 * scale, weight: .semibold))
                         .foregroundStyle(ColorTokens.primaryText)
                     Text(granted
-                        ? "PasteArc can stamp clips directly into your active app and anchor Revolver at your cursor."
+                        ? "PasteArc can paste clips directly into your active app and position Revolver right at your text cursor."
                         : "Enable PasteArc in System Settings → Privacy & Security → Accessibility.")
                         .font(.system(size: 11 * scale))
                         .foregroundStyle(ColorTokens.secondaryText)

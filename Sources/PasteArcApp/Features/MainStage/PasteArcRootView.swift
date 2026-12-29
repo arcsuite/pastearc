@@ -34,7 +34,7 @@ struct PasteArcRootView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Namespace private var selectionNamespace
     @Namespace var viewSwitcherNamespace
-    let entrance = StageEntranceState()
+    @State var entrance = StageEntranceState()
     var onDismiss: () -> Void
     var onCommitPaste: () -> Void = {}
     var onPasteNextSequence: () -> Void = {}
@@ -118,7 +118,7 @@ struct PasteArcRootView: View {
                         ZStack(alignment: .bottom) {
                             LiquidStageContainer(cornerRadius: 20, isSolid: isSolid) {
                                 VStack(spacing: 0) {
-                                    let isModalOverlay = coordinator.showFeatureGuide || coordinator.showNewSnippetSheet
+                                    let isModalOverlay = coordinator.showFeatureGuide || coordinator.showNewSnippetSheet || coordinator.showShortcutsSheet
                                     if !isModalOverlay {
                                         unifiedFilterStrip
 
@@ -189,12 +189,17 @@ struct PasteArcRootView: View {
                                         if coordinator.isMultiSelectMode || !coordinator.selectedClipIDs.isEmpty {
                                             MultiSelectActionBar(
                                                 selectedCount: coordinator.selectedClipIDs.count,
+                                                totalVisibleCount: coordinator.visualDisplayedItems.count,
                                                 fontScale: coordinator.userFontScale,
                                                 isInTrash: coordinator.showRecentlyDeleted,
                                                 isAutoPasteReady: isDirectAutoPasteActive,
                                                 canMergeText: coordinator.selectedClipsAllTextCompatible,
+                                                pinboards: coordinator.pinboards,
                                                 dragItemsProvider: { coordinator.orderedSelectedClips() },
                                                 materializedDragURLsProvider: { coordinator.materializedURLsForMultiDrag(clips: coordinator.orderedSelectedClips()) },
+                                                onToggleSelectAll: { coordinator.toggleSelectAllDisplayedClips() },
+                                                onPinSelected: { coordinator.pinSelectedClips() },
+                                                onAssignSelectedPinboard: { boardID in coordinator.assignSelectedClips(to: boardID) },
                                                 onCommitSelected: {
                                                     let shouldSinglePaste = coordinator.commitSelectedClips(
                                                         triggerAutoPaste: true,
@@ -218,7 +223,7 @@ struct PasteArcRootView: View {
                                                     onSyncQueuePill()
                                                 },
                                                 onRestoreSelected: { coordinator.restoreSelectedClips() },
-                                                onDeleteSelected: { coordinator.deleteSelectedClips() },
+                                                onDeleteSelected: { coordinator.confirmAndDeleteSelectedClips() },
                                                 onClearSelection: { coordinator.clearMultiSelection() }
                                             )
                                             .transition(.asymmetric(
@@ -257,8 +262,8 @@ struct PasteArcRootView: View {
                                 feedbackStore: coordinator.feedbackStore,
                                 fontScale: coordinator.userFontScale,
                                 showShortcutHints: coordinator.showShortcutHints,
-                                hasUndo: coordinator.lastDeletedClipID != nil,
-                                onUndo: { coordinator.undoLastDelete() }
+                                hasUndo: coordinator.canUndoAction,
+                                onUndo: { coordinator.undoLastAction() }
                             )
                             .zIndex(15)
                         }
@@ -376,7 +381,14 @@ struct PasteArcRootView: View {
 
     @ViewBuilder
     private var mainContentArea: some View {
-        if coordinator.showNewSnippetSheet {
+        if coordinator.showShortcutsSheet {
+            ShortcutsCheatSheetOverlay(
+                fontScale: coordinator.userFontScale,
+                isSolid: isSolid,
+                onClose: { coordinator.showShortcutsSheet = false }
+            )
+            .transition(.opacity.combined(with: .scale(scale: 0.985)))
+        } else if coordinator.showNewSnippetSheet {
             newSnippetEditorView
                 .transition(.opacity.combined(with: .scale(scale: 0.985)))
         } else if coordinator.showFeatureGuide {
@@ -524,13 +536,14 @@ struct PasteArcRootView: View {
                                 showScrollbars: coordinator.showScrollbars,
                                 isEditing: coordinator.editingClipID == active.id,
                                 isOCRInProgress: coordinator.ocrInProgressIDs.contains(active.id),
+                                isTransformInProgress: coordinator.transformInProgressIDs.contains(active.id),
                                 isDirectAutoPasteActive: isDirectAutoPasteActive,
                                 isDefaultPlainText: coordinator.defaultPlainTextPaste,
                                 showShortcutHints: coordinator.showShortcutHints,
                                 isInTrash: coordinator.showRecentlyDeleted,
                                 requireTouchIDForSecrets: coordinator.requireTouchIDForSecrets,
                                 onRestore: { coordinator.restore(active) },
-                                onDelete: { coordinator.delete(active) },
+                                onDelete: { coordinator.confirmAndDelete(active) },
                                 onToggleEdit: {
                                     if coordinator.editingClipID == active.id {
                                         coordinator.endQuickEdit()
@@ -607,7 +620,6 @@ struct PasteArcRootView: View {
                                 },
                                 onCopyCustom: { text, label in
                                     coordinator.copyCustomText(text, label: label)
-                                    onCommitPaste()
                                 },
                                 onEstimateSquish: { quality, crop, format, scale in
                                     await coordinator.estimateSquishedSizeAsync(for: active, quality: quality, crop: crop, format: format, scaleFactor: scale)
@@ -999,7 +1011,7 @@ struct PasteArcRootView: View {
                 onSyncQueuePill()
             },
             onDeleteSelected: {
-                coordinator.deleteSelectedClips()
+                coordinator.confirmAndDeleteSelectedClips()
             },
             onRestoreSelected: {
                 coordinator.restoreSelectedClips()
@@ -1043,7 +1055,8 @@ struct PasteArcRootView: View {
             onCreateQuickPinboard: {
                 coordinator.createQuickPinboardAndAssign(item)
             },
-            onDelete: { coordinator.delete(item) },
+            onMarkAsSecret: { coordinator.markClipAsSecret(item) },
+            onDelete: { coordinator.confirmAndDelete(item) },
             onRestore: { coordinator.restore(item) },
             onDragStart: { onBeginDrag(item) },
             dragProvider: { coordinator.makeDragItemProvider(for: item) },

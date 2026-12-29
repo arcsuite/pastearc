@@ -64,9 +64,26 @@ extension PasteSequenceDrawerView {
                                 coordinator.notifyTransientFeedback("Loaded \"\(preset.name)\" (\(preset.steps.count) steps)")
                             } label: { Label("Load & Run", systemImage: "play.fill") }
                             Button(role: .destructive) {
+                                let ok = coordinator.confirmDestructiveAlert(
+                                    title: "Delete Preset \"\(preset.name)\"?",
+                                    message: "This preset has \(preset.steps.count) \(preset.steps.count == 1 ? "step" : "steps"). You can restore it immediately via Undo Delete Preset.",
+                                    confirmTitle: "Delete Preset"
+                                )
+                                guard ok else { return }
                                 sequence.deletePreset(id: preset.id)
-                            } label: { Label("Delete Preset", systemImage: "trash") }
+                                coordinator.notifyTransientFeedback("Deleted Preset \"\(preset.name)\"")
+                            } label: { Label("Delete Preset…", systemImage: "trash") }
                         } label: { Label("\(preset.name) (\(preset.steps.count))", systemImage: preset.symbolName) }
+                    }
+                    Divider()
+                }
+                if sequence.canUndoPresetDelete, let deleted = sequence.lastDeletedPreset {
+                    Button {
+                        if let restored = sequence.undoLastPresetDelete() {
+                            coordinator.notifyTransientFeedback("Restored Preset \"\(restored.name)\"")
+                        }
+                    } label: {
+                        Label("Undo Delete \"\(deleted.name)\"", systemImage: "arrow.uturn.backward")
                     }
                     Divider()
                 }

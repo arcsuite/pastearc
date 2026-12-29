@@ -11,6 +11,7 @@ public enum ShortcutAction: String, Codable, Sendable, CaseIterable, Identifiabl
     case toggleSequenceRecord
     case skipSequenceStep
     case toggleCapturePause
+    case burnCopy
 
     public var id: String { rawValue }
 
@@ -25,6 +26,7 @@ public enum ShortcutAction: String, Codable, Sendable, CaseIterable, Identifiabl
         case .toggleSequenceRecord: "Record Paste Sequence (Auto-Add ⌘C)"
         case .skipSequenceStep: "Skip Next Step in Paste Sequence"
         case .toggleCapturePause: "Pause / Resume Capture"
+        case .burnCopy: "Burn Copy (One-Time Paste)"
         }
     }
 
@@ -39,6 +41,7 @@ public enum ShortcutAction: String, Codable, Sendable, CaseIterable, Identifiabl
         case .skipSequenceStep: 7
         case .pinLatestToAir: 8
         case .toggleAirGhostMode: 9
+        case .burnCopy: 10
         }
     }
 }
@@ -104,8 +107,8 @@ public struct KeyCombo: Equatable, Hashable, Codable, Sendable {
             // ⇧⌘V (kVK_ANSI_V = 9)
             KeyCombo(keyCode: 9, modifiers: cmdFlag | shiftFlag, keyLabel: "V")
         case .inlineGhostPaste:
-            // ⌥⌘V (kVK_ANSI_V = 9) — zero-latency cursor-anchored Revolver HUD
-            KeyCombo(keyCode: 9, modifiers: optionFlag | cmdFlag, keyLabel: "V")
+            // ⌃⌥V (kVK_ANSI_V = 9) — conflict-free with Finder Move (⌥⌘V) and Paste & Match Style (⌥⇧⌘V)
+            KeyCombo(keyCode: 9, modifiers: controlFlag | optionFlag, keyLabel: "V")
         case .pinLatestToAir:
             // ⌥⌘A (kVK_ANSI_A = 0) — tear off latest clipboard clip into Air
             KeyCombo(keyCode: 0, modifiers: optionFlag | cmdFlag, keyLabel: "A")
@@ -127,6 +130,9 @@ public struct KeyCombo: Equatable, Hashable, Codable, Sendable {
         case .toggleCapturePause:
             // ⌃⌥⌘P (kVK_ANSI_P = 35)
             KeyCombo(keyCode: 35, modifiers: controlFlag | optionFlag | cmdFlag, keyLabel: "P")
+        case .burnCopy:
+            // ⌃⌥⌘C (kVK_ANSI_C = 8) — One-time zero-trace copy & paste
+            KeyCombo(keyCode: 8, modifiers: controlFlag | optionFlag | cmdFlag, keyLabel: "C")
         }
     }
 }

@@ -34,7 +34,7 @@ struct TemplateFillView: View {
     let onCopyFilled: (String) -> Void
     let onCancel: () -> Void
 
-    private let state = TemplateFillState()
+    @State private var state = TemplateFillState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var specs: [(name: String, defaultValue: String)] {

@@ -18,7 +18,7 @@ struct SettingsRevolverSection: View {
     private var scale: CGFloat { coordinator.userFontScale }
 
     private var revolverShortcutDisplay: String {
-        coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌥⌘V"
+        coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌃⌥V"
     }
 
     var body: some View {
@@ -69,14 +69,14 @@ struct SettingsRevolverSection: View {
             if AccessibilityPermissionHelper.isDirectBuild {
                 SettingsGroupCard(
                     title: "Sticky Text-Box Hook",
-                    footer: "Attaches a whisper-quiet outer-lip notch to active text fields so you can launch Revolver with one click. Automatically skips password fields, terminals, and Privacy Shield apps.",
+                    footer: "Shows a small quick-launch button on the outside edge of active text fields so you can open Revolver with one click. Automatically hidden in password fields, terminals, and Ignored Apps.",
                     isSolid: isSolid,
                     fontScale: scale
                 ) {
                     SettingsToggleRow(
-                        "Enable Sticky Text-Box Hook",
+                        "Enable Text-Box Quick Button",
                         subtitle: coordinator.revolverEnabled
-                            ? "Show a subtle micro-notch on the outer edge of focused text inputs."
+                            ? "Show a subtle quick-launch button on the outside edge of focused text boxes."
                             : "Requires Revolver to be enabled above.",
                         isOn: Binding(
                             get: { coordinator.revolverEnabled && coordinator.inlineTextHookEnabled },
@@ -90,8 +90,10 @@ struct SettingsRevolverSection: View {
                     if coordinator.revolverEnabled && coordinator.inlineTextHookEnabled {
                         SettingsRowDivider()
                         SettingsControlRow(
-                            "Hook Appearance Mode",
-                            subtitle: coordinator.inlineTextHookMode.subtitle,
+                            "When to Show Button",
+                            subtitle: coordinator.inlineTextHookMode == .smart
+                                ? "Appears on active text boxes and automatically fades out while you type or scroll."
+                                : "Appears only when the focused text box is empty.",
                             fontScale: scale
                         ) {
                             Picker("", selection: $coordinator.inlineTextHookMode) {

@@ -51,6 +51,7 @@ public final class InlineGhostSessionState {
     public var scrollFraction: CGFloat = 0
     public var isAppeared: Bool = false
     public var isStamping: Bool = false
+    public var isPinnedFilterActive: Bool = false
     /// Edge facing the active text box (drives entrance animation anchor).
     public var dockEdge: DockEdge = .top
 
@@ -128,11 +129,18 @@ public final class InlineGhostPanelController: NSObject {
     var lastScrollWasPrecise: Bool? = nil
     var lastHandledScrollTimestamp: TimeInterval = -1
     var lastScrollFractionCommitTime: TimeInterval = 0
+    var scrollSettleTask: Task<Void, Never>?
     var commitHandler: ((Bool) -> Void)?
     var openFullStageHandler: (() -> Void)?
     var pinToAirHandler: ((ClipItem, NSPoint?) -> Void)?
+    var togglePinHandler: ((ClipItem) -> Void)?
     var deleteItemHandler: ((ClipItem) -> Void)?
     var undoDeleteItemHandler: ((ClipItem) -> Void)?
+    var allUnfilteredItems: [ClipItem] = []
+    var isPinnedFilterActive: Bool {
+        get { session.isPinnedFilterActive }
+        set { session.isPinnedFilterActive = newValue }
+    }
 
     // Strictly scoped CGEventTap active ONLY while Revolver is visible (0% idle overhead),
     // with an automatic local key-monitor fallback when Accessibility permission is unavailable.
@@ -165,6 +173,7 @@ public final class InlineGhostPanelController: NSObject {
         hookAnchor: RevolverHookAnchor? = nil,
         onOpenFullStage: (() -> Void)? = nil,
         onPinToAir: ((ClipItem, NSPoint?) -> Void)? = nil,
+        onTogglePin: ((ClipItem) -> Void)? = nil,
         onDeleteItem: ((ClipItem) -> Void)? = nil,
         onUndoDeleteItem: ((ClipItem) -> Void)? = nil,
         onAutoCommit: @escaping (Bool) -> Void,
@@ -183,6 +192,7 @@ public final class InlineGhostPanelController: NSObject {
             hookAnchor: hookAnchor,
             onOpenFullStage: onOpenFullStage,
             onPinToAir: onPinToAir,
+            onTogglePin: onTogglePin,
             onDeleteItem: onDeleteItem,
             onUndoDeleteItem: onUndoDeleteItem,
             onAutoCommit: onAutoCommit,
@@ -199,6 +209,7 @@ public final class InlineGhostPanelController: NSObject {
         hookAnchor: RevolverHookAnchor? = nil,
         onOpenFullStage: (() -> Void)? = nil,
         onPinToAir: ((ClipItem, NSPoint?) -> Void)? = nil,
+        onTogglePin: ((ClipItem) -> Void)? = nil,
         onDeleteItem: ((ClipItem) -> Void)? = nil,
         onUndoDeleteItem: ((ClipItem) -> Void)? = nil,
         onAutoCommit: @escaping (Bool) -> Void,
@@ -209,6 +220,7 @@ public final class InlineGhostPanelController: NSObject {
 
         hideTask?.cancel()
         hideTask = nil
+        cancelScrollSettle()
         scrollAccumulator = 0
         hasFiredBoundaryThisGesture = false
         lastScrollWasPrecise = nil
@@ -217,6 +229,8 @@ public final class InlineGhostPanelController: NSObject {
 
         sessionTargetApp = TargetAppTracker.shared.resolvedTargetApp(fallback: fallbackTargetApp)
 
+        allUnfilteredItems = recent
+        isPinnedFilterActive = false
         session.items = recent
         session.activeIndex = 0
         session.scrollFraction = 0
@@ -232,6 +246,7 @@ public final class InlineGhostPanelController: NSObject {
         commitHandler = onAutoCommit
         openFullStageHandler = onOpenFullStage
         pinToAirHandler = onPinToAir
+        togglePinHandler = onTogglePin
         deleteItemHandler = onDeleteItem
         undoDeleteItemHandler = onUndoDeleteItem
 
@@ -349,6 +364,7 @@ public final class InlineGhostPanelController: NSObject {
         SurfaceArbitrator.shared.didDismiss(.revolver)
         hideTask?.cancel()
         hideTask = nil
+        cancelScrollSettle()
         scrollAccumulator = 0
         hasFiredBoundaryThisGesture = false
         lastScrollWasPrecise = nil
@@ -358,8 +374,11 @@ public final class InlineGhostPanelController: NSObject {
         stopWindowGeometryTracking()
         commitHandler = nil
         pinToAirHandler = nil
+        togglePinHandler = nil
         deleteItemHandler = nil
         undoDeleteItemHandler = nil
+        allUnfilteredItems.removeAll()
+        session.isPinnedFilterActive = false
 
         let shouldAnimate = animated && (panel?.isVisible == true) && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let hideGen = stateMachine.beginHide(animated: shouldAnimate)

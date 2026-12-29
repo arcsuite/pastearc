@@ -41,11 +41,7 @@ enum PasteArcIntentBridge {
         if let coordinator {
             return clips.map { coordinator.resolveNonSensitiveTextForSystem($0, maxBytes: 102_400) }
         }
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let blobsDir = appSupport
-            .appendingPathComponent("PasteArc", isDirectory: true)
-            .appendingPathComponent("blobs", isDirectory: true)
+        let blobsDir = StorageLocationResolver.activePaths().blobsDirectory
         let blobStore = try? ContentAddressedBlobStore(rootDirectory: blobsDir)
         return clips.map { clip in
             guard clip.sensitivity != .sensitiveSecret else { return "" }
@@ -66,16 +62,13 @@ enum PasteArcIntentBridge {
     }
 
     private static func loadFromLocalStore(query: ClipQuery) async -> [ClipItem] {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let dbURL = appSupport
-            .appendingPathComponent("PasteArc", isDirectory: true)
-            .appendingPathComponent("pastearc.sqlite", isDirectory: false)
+        let dbURL = StorageLocationResolver.activePaths().databaseURL
         guard FileManager.default.fileExists(atPath: dbURL.path),
-              let store = try? SQLiteFTS5ClipStore(databaseURL: dbURL),
-              let results = try? await store.fetch(matching: query) else {
+              let store = try? SQLiteFTS5ClipStore(databaseURL: dbURL) else {
             return []
         }
+        let results = (try? await store.fetch(matching: query)) ?? []
+        await store.close()
         return results
     }
 }

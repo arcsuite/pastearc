@@ -238,7 +238,7 @@ private struct SurfaceOptionTile: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let hover = SettingsTileHoverState()
+    @State private var hover = SettingsTileHoverState()
 
     private var isGlass: Bool { style == .liquidGlass }
 

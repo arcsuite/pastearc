@@ -11,6 +11,36 @@ import PlatformServices
 /// scoped CGEventTap navigation, local keyboard fallback, and outside-click monitors.
 @MainActor
 extension InlineGhostPanelController {
+    func cancelScrollSettle() {
+        scrollSettleTask?.cancel()
+        scrollSettleTask = nil
+    }
+
+    func settleScrollDetent(animated: Bool = true, resetBoundaryLatch: Bool = true) {
+        cancelScrollSettle()
+        scrollAccumulator = 0
+        if resetBoundaryLatch {
+            hasFiredBoundaryThisGesture = false
+        }
+        guard session.scrollFraction != 0 else { return }
+        if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            withAnimation(.spring(response: 0.18, dampingFraction: 0.86)) {
+                session.scrollFraction = 0
+            }
+        } else {
+            session.scrollFraction = 0
+        }
+    }
+
+    private func scheduleScrollSettle(delayMs: Int) {
+        cancelScrollSettle()
+        scrollSettleTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            guard !Task.isCancelled, let self, self.isVisible else { return }
+            self.settleScrollDetent(animated: true, resetBoundaryLatch: true)
+        }
+    }
+
     func handleScrollEvent(_ event: NSEvent) {
         guard isVisible, session.isAppeared, !session.isStamping, !session.items.isEmpty else { return }
 
@@ -35,24 +65,18 @@ extension InlineGhostPanelController {
         // Reset residual trackpad/mouse accumulator immediately when switching scroll devices.
         let isPrecise = event.hasPreciseScrollingDeltas
         if let prevPrecise = lastScrollWasPrecise, prevPrecise != isPrecise {
-            scrollAccumulator = 0
-            hasFiredBoundaryThisGesture = false
-            if session.scrollFraction != 0 {
-                session.scrollFraction = 0
-            }
+            settleScrollDetent(animated: false, resetBoundaryLatch: true)
         }
         lastScrollWasPrecise = isPrecise
 
         if event.phase == .began {
+            cancelScrollSettle()
             hasFiredBoundaryThisGesture = false
         }
 
         if !isPrecise {
             guard abs(event.scrollingDeltaY) > 0.01 else { return }
-            scrollAccumulator = 0
-            if session.scrollFraction != 0 {
-                session.scrollFraction = 0
-            }
+            settleScrollDetent(animated: false, resetBoundaryLatch: false)
             let rawStep = event.scrollingDeltaY > 0 ? -1 : 1
             let stepDelta = event.isDirectionInvertedFromDevice ? -rawStep : rawStep
             _ = session.step(by: stepDelta)
@@ -60,13 +84,8 @@ extension InlineGhostPanelController {
         }
 
         if event.phase == .ended || event.phase == .cancelled || event.momentumPhase == .ended || event.momentumPhase == .cancelled {
-            scrollAccumulator = 0
-            if event.momentumPhase == .ended || event.momentumPhase == .cancelled {
-                hasFiredBoundaryThisGesture = false
-            }
-            withAnimation(.spring(response: 0.18, dampingFraction: 0.86)) {
-                session.scrollFraction = 0
-            }
+            let endedMomentum = (event.momentumPhase == .ended || event.momentumPhase == .cancelled)
+            settleScrollDetent(animated: true, resetBoundaryLatch: endedMomentum)
             return
         }
 
@@ -92,6 +111,7 @@ extension InlineGhostPanelController {
                 lastScrollFractionCommitTime = now
                 session.scrollFraction = targetRubber
             }
+            scheduleScrollSettle(delayMs: isMomentumPhase ? 110 : 140)
             return
         }
 
@@ -128,6 +148,11 @@ extension InlineGhostPanelController {
             lastScrollFractionCommitTime = now
             session.scrollFraction = normalized
         }
+        if scrollAccumulator != 0 || session.scrollFraction != 0 {
+            scheduleScrollSettle(delayMs: isMomentumPhase ? 110 : 140)
+        } else {
+            cancelScrollSettle()
+        }
     }
 
     func installEventMonitors() {
@@ -135,8 +160,18 @@ extension InlineGhostPanelController {
 
         scrollMonitor = ScopedEventMonitor.local(matching: .scrollWheel) { [weak self] event in
             guard let self, self.isVisible, self.session.isAppeared, !self.session.isStamping else { return event }
-            self.handleScrollEvent(event)
-            return nil
+            if event.window === self.panel {
+                self.handleScrollEvent(event)
+                return nil
+            }
+            if self.session.scrollFraction != 0 || self.scrollAccumulator != 0 {
+                let isTerminal = event.phase == .ended || event.phase == .cancelled
+                    || event.momentumPhase == .ended || event.momentumPhase == .cancelled
+                if isTerminal {
+                    self.settleScrollDetent(animated: true, resetBoundaryLatch: true)
+                }
+            }
+            return event
         }
 
         globalScrollMonitor = ScopedEventMonitor.global(matching: .scrollWheel) { [weak self] event in
@@ -144,6 +179,12 @@ extension InlineGhostPanelController {
             let mouseLoc = NSEvent.mouseLocation
             if frame.insetBy(dx: -4, dy: -4).contains(mouseLoc) {
                 self.handleScrollEvent(event)
+            } else if self.session.scrollFraction != 0 || self.scrollAccumulator != 0 {
+                let isTerminal = event.phase == .ended || event.phase == .cancelled
+                    || event.momentumPhase == .ended || event.momentumPhase == .cancelled
+                if isTerminal {
+                    self.settleScrollDetent(animated: true, resetBoundaryLatch: true)
+                }
             }
         }
 
@@ -194,6 +235,7 @@ extension InlineGhostPanelController {
     }
 
     func removeEventMonitors() {
+        cancelScrollSettle()
         scrollMonitor?.invalidate(); scrollMonitor = nil
         globalScrollMonitor?.invalidate(); globalScrollMonitor = nil
         outsideClickMonitor?.invalidate(); outsideClickMonitor = nil

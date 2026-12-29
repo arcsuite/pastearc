@@ -244,7 +244,7 @@ struct SequenceStepDropDelegate: DropDelegate {
     func dropEntered(info: DropInfo) {
         if let draggedID = ui.draggedStepID, draggedID != targetID {
             HapticDetentEngine.scrubTick()
-            withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+            withAnimation(ProMotionPhysics.morphFluid(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) {
                 sequence.reorder(draggedID: draggedID, before: targetID)
             }
         } else if ui.draggedStepID == nil {
@@ -269,7 +269,7 @@ struct SequenceStepDropDelegate: DropDelegate {
         }
         let draggedClips = coordinator.consumeInternalDropItems()
         if !draggedClips.isEmpty {
-            let added = withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
+            let added = withAnimation(ProMotionPhysics.morphFluid(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) {
                 coordinator.enqueueClipsIntoSequence(draggedClips, insertBefore: targetID)
             }
             if added > 0 {

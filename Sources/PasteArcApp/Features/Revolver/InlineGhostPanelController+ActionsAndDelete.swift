@@ -33,10 +33,23 @@ extension InlineGhostPanelController {
 
     public func syncItems(_ latest: [ClipItem]) {
         guard isVisible, !stateMachine.isStamping, !stateMachine.isSyncMuted else { return }
-        let updated = Array(latest.prefix(12))
-        if updated.isEmpty {
+        let unfiltered = Array(latest.prefix(12))
+        if unfiltered.isEmpty {
             hide(restoreFocus: true)
             return
+        }
+        allUnfilteredItems = unfiltered
+        let updated: [ClipItem]
+        if isPinnedFilterActive {
+            let pinned = unfiltered.filter(\.isPinned)
+            if pinned.isEmpty {
+                isPinnedFilterActive = false
+                updated = unfiltered
+            } else {
+                updated = pinned
+            }
+        } else {
+            updated = unfiltered
         }
         let previousActiveID = session.activeItem?.id
         session.items = updated
@@ -56,12 +69,15 @@ extension InlineGhostPanelController {
         HapticDetentEngine.deleteSnap()
         RevolverSoundEngine.shared.playSnapDissolve()
 
-        session.deletedUndoStack.append((item: item, index: idx))
-        if session.deletedUndoStack.count > 12 {
-            session.deletedUndoStack.removeFirst()
+        if item.sensitivity != .sensitiveSecret {
+            session.deletedUndoStack.append((item: item, index: idx))
+            if session.deletedUndoStack.count > 12 {
+                session.deletedUndoStack.removeFirst()
+            }
         }
         let previousActive = session.activeIndex
         session.items.removeAll { $0.id == item.id }
+        allUnfilteredItems.removeAll { $0.id == item.id }
         session.dissolvingClipID = nil
         session.dissolveStartedAt = nil
 
@@ -87,6 +103,9 @@ extension InlineGhostPanelController {
         stateMachine.cancelDelete()
         session.pendingDeleteClipID = nil
         let insertIdx = min(entry.index, session.items.count)
+        if !allUnfilteredItems.contains(where: { $0.id == entry.item.id }) {
+            allUnfilteredItems.insert(entry.item, at: min(entry.index, allUnfilteredItems.count))
+        }
         if !session.items.contains(where: { $0.id == entry.item.id }) {
             session.items.insert(entry.item, at: insertIdx)
         }
@@ -153,6 +172,46 @@ extension InlineGhostPanelController {
             let dropPoint = panel.map { NSPoint(x: $0.frame.midX, y: $0.frame.midY) }
             hide(restoreFocus: false)
             pinHandler?(active, dropPoint)
+        case .togglePin:
+            guard let active = session.activeItem, active.sensitivity != .sensitiveSecret else { return }
+            HapticDetentEngine.scrubTick()
+            if let idx = session.items.firstIndex(where: { $0.id == active.id }) {
+                session.items[idx].isPinned.toggle()
+            }
+            if let idx = allUnfilteredItems.firstIndex(where: { $0.id == active.id }) {
+                allUnfilteredItems[idx].isPinned.toggle()
+            }
+            if isPinnedFilterActive {
+                let remainingPinned = allUnfilteredItems.filter(\.isPinned)
+                if remainingPinned.isEmpty {
+                    isPinnedFilterActive = false
+                    session.items = allUnfilteredItems
+                } else {
+                    session.items = remainingPinned
+                }
+                session.activeIndex = min(max(session.activeIndex, 0), max(0, session.items.count - 1))
+                resizePanelForCurrentItemCountIfNeeded()
+            }
+            stateMachine.beginMutationSyncGuard()
+            togglePinHandler?(active)
+            stateMachine.endMutationSyncGuard()
+        case .togglePinnedFilter:
+            let pinned = allUnfilteredItems.filter(\.isPinned)
+            if !isPinnedFilterActive {
+                guard !pinned.isEmpty else {
+                    HapticDetentEngine.boundaryStop()
+                    return
+                }
+                isPinnedFilterActive = true
+                session.items = pinned
+            } else {
+                isPinnedFilterActive = false
+                session.items = allUnfilteredItems
+            }
+            session.activeIndex = 0
+            session.scrollFraction = 0
+            HapticDetentEngine.scrubTick()
+            resizePanelForCurrentItemCountIfNeeded()
         case .armDelete:
             armDeleteConfirmation()
         case .undoDelete:

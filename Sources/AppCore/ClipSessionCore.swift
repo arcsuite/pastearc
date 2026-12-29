@@ -147,6 +147,7 @@ public final class OverlayStateStore {
     public var lightboxImageItem: ClipItem?
     public var showFeatureGuide: Bool = false
     public var featureGuideStep: Int = 0
+    public var showShortcutsSheet: Bool = false
 
     public init() {}
 }

@@ -90,5 +90,38 @@ func runLocalizationAndDesignSystemSuite(check: (Bool, String) -> Void) {
     _ = TypographyTokens.metadata(scale: 1.0)
     check(true, "DesignSystem Typography: BilingualFontEngine & TypographyTokens instantiate cleanly")
 
-    print("✅ Suite 14 (Localization Parity en/fa & DesignSystem Dark/Light/High-Contrast/RTL Matrix): PASS")
+    // 14E: SF Symbol Integrity Guard (Prevents silent missing icons on macOS)
+    let requiredSFSymbols = [
+        "flame.fill",
+        "smoke.fill",
+        "scissors",
+        "checkmark",
+        "checkmark.circle.fill",
+        "info.circle.fill",
+        "pin",
+        "pin.fill",
+        "pin.slash",
+        "trash",
+        "display",
+        "eye.slash.fill",
+        "macwindow.on.rectangle",
+        "doc.on.doc",
+        "doc.plaintext",
+        "dial.medium",
+        "rectangle.grid.1x2",
+        "list.number",
+        "lock.open.fill",
+        "lock.shield.fill",
+        "sparkles",
+        "gearshape"
+    ]
+    let missingSymbols = requiredSFSymbols.filter {
+        NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil
+    }
+    check(
+        missingSymbols.isEmpty,
+        "DesignSystem SF Symbols: all \(requiredSFSymbols.count) critical symbols resolve on macOS (missing: \(missingSymbols.joined(separator: ", ")))"
+    )
+
+    print("✅ Suite 14 (Localization Parity en/fa & DesignSystem Dark/Light/High-Contrast/RTL/Symbol Matrix): PASS")
 }

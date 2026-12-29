@@ -50,7 +50,7 @@ extension FloatingPanelController {
     func installMonitors() {
         removeMonitors()
         keyMonitor = ScopedEventMonitor.local(matching: .keyDown) { [weak self] event in
-            guard let self, self.isVisible, let handler = self.keyDownHandler else { return event }
+            guard let self, self.isVisible, event.window === self.mainPanel, NSApp.modalWindow == nil, let handler = self.keyDownHandler else { return event }
             return handler(event) ? nil : event
         }
         globalClickMonitor = ScopedEventMonitor.global(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in

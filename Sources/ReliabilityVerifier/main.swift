@@ -1170,6 +1170,9 @@ Task { @MainActor in
             try await runStorageBoundaryAndRegressionSuite(tempDir: boundaryDir, check: verifier.check)
             let crossFeatureDir = try makeTempDir("cross-feature")
             try await runCrossFeatureInteractionSuite(tempDir: crossFeatureDir, check: verifier.check)
+            let actionCommitDir = try makeTempDir("action-commit")
+            try await runActionCommitAndContractSuite(tempDir: actionCommitDir, check: verifier.check)
+            runBurnCopySuite(check: verifier.check)
         }
         if includeStress {
             let stressDir = try makeTempDir("stress")

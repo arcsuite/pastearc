@@ -373,7 +373,7 @@ struct SpotlightCommandBarView: View {
                     }
                 }
                 if coordinator.revolverEnabled {
-                    let revolverKey = coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌥⌘V"
+                    let revolverKey = coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌃⌥V"
                     Button {
                         onOpenRevolver()
                     } label: {
@@ -418,12 +418,17 @@ struct SpotlightCommandBarView: View {
                 #if DIRECT_DISTRIBUTION
                 Button {
                     SparkleUpdaterController.shared.checkForUpdates {
-                        coordinator.notifyTransientFeedback("Configure SUFeedURL in Info.plist to enable updates")
+                        coordinator.notifyTransientFeedback(SparkleUpdaterController.shared.unconfiguredUserMessage)
                     }
                 } label: {
                     Label("Check for Updates…", systemImage: "arrow.triangle.2.circlepath")
                 }
                 #endif
+                Button {
+                    coordinator.showShortcutsSheet.toggle()
+                } label: {
+                    Label(coordinator.showShortcutHints ? "Keyboard Shortcuts (⌘/)" : "Keyboard Shortcuts", systemImage: "keyboard")
+                }
                 Button {
                     onOpenSettings(.general)
                 } label: {
@@ -436,19 +441,41 @@ struct SpotlightCommandBarView: View {
             } label: {
                 Label("Clear System Clipboard", systemImage: "xmark.bin")
             }
+            Divider()
+            let unpinnedCount = coordinator.clearableUnpinnedCount
+            let secretCount = coordinator.ephemeralSecrets.count
+            let totalClearable = coordinator.totalClearableHistoryCount
             Button(role: .destructive) {
+                let wasPinned = coordinator.isWindowPinned
+                coordinator.isWindowPinned = true
+                NSApp.activate(ignoringOtherApps: true)
                 let alert = NSAlert()
-                alert.messageText = "Clear all unpinned history?"
-                alert.informativeText = "Unpinned clips will be moved to Recently Deleted (recoverable for 30 days). Pinned clips and Pinboards stay safe."
+                if secretCount > 0 && unpinnedCount > 0 {
+                    alert.messageText = "Clear \(unpinnedCount) unpinned clip\(unpinnedCount == 1 ? "" : "s") & \(secretCount) secret\(secretCount == 1 ? "" : "s")?"
+                    alert.informativeText = "Unpinned clips will be moved to Recently Deleted (recoverable for 30 days). Ephemeral RAM secrets will be permanently cleared. Pinned clips and Pinboards stay safe."
+                } else if secretCount > 0 {
+                    alert.messageText = "Clear \(secretCount) ephemeral secret\(secretCount == 1 ? "" : "s")?"
+                    alert.informativeText = "RAM-only secrets will be permanently cleared from memory. Pinned clips and Pinboards stay safe."
+                } else {
+                    alert.messageText = "Clear \(unpinnedCount) unpinned clip\(unpinnedCount == 1 ? "" : "s")?"
+                    alert.informativeText = "Unpinned clips will be moved to Recently Deleted (recoverable for 30 days or via ⌘Z). Pinned clips and Pinboards stay safe."
+                }
                 alert.alertStyle = .warning
-                alert.addButton(withTitle: "Move to Trash")
+                let confirmButton = alert.addButton(withTitle: unpinnedCount > 0 ? "Move to Trash" : "Clear Secrets")
+                confirmButton.hasDestructiveAction = true
                 alert.addButton(withTitle: "Cancel")
-                if alert.runModal() == .alertFirstButtonReturn {
+                let response = alert.runModal()
+                coordinator.isWindowPinned = wasPinned
+                if response == .alertFirstButtonReturn {
                     coordinator.clearUnpinnedHistory()
                 }
             } label: {
-                Label("Clear Unpinned History…", systemImage: "trash")
+                Label(
+                    totalClearable > 0 ? "Clear Unpinned History (\(totalClearable))…" : "Clear Unpinned History…",
+                    systemImage: "trash"
+                )
             }
+            .disabled(totalClearable == 0)
         } label: {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 14))

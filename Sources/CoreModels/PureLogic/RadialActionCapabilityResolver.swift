@@ -51,6 +51,14 @@ public enum RadialActionCapabilityResolver {
         let hasFileURLs = !urls.isEmpty
         let trimmedText = item.plainTextPreview.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        // Unified declarative self-conversion guard: never offer a pure format conversion
+        // when all source files are already in the target format (e.g., .png -> PNG, .md -> .md).
+        let targetExtensions = action.targetFileExtensions
+        if !targetExtensions.isEmpty, hasFileURLs,
+           urls.allSatisfy({ targetExtensions.contains($0.pathExtension.lowercased()) }) {
+            return .ineligible(reason: "Already in target format")
+        }
+
         switch action {
         // MARK: - Universal Actions
         case .universalPin, .universalQueue, .universalPinToAir:
@@ -133,7 +141,16 @@ public enum RadialActionCapabilityResolver {
             }
             return .eligible
 
-        case .textPlain, .textUppercase, .textLowercase, .textTitleCase,
+        case .textPlain:
+            guard item.kind == .richText else {
+                return .ineligible(reason: "Already plain text")
+            }
+            guard !trimmedText.isEmpty else {
+                return .ineligible(reason: "Requires text content")
+            }
+            return .eligible
+
+        case .textUppercase, .textLowercase, .textTitleCase,
              .textTrimWhitespace, .textSingleLine, .textBulletList, .textSortLines,
              .textRedactPII, .textWordCount, .textFixSpelling,
              .textSaveAsMarkdown, .textSaveAsTxt:

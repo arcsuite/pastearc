@@ -28,7 +28,6 @@ final class InlineTextHookViewModel {
     var isRTL: Bool = false
     var isHovered: Bool = false
     var isAppeared: Bool = false
-    var isMorphingIntoRevolver: Bool = false
 }
 
 /// Event-driven controller managing the Gentlemanly Outer-Lip Micro-Notch on active text boxes.
@@ -111,6 +110,15 @@ public final class InlineTextFieldHookController: NSObject {
 
     public func stop() {
         isStarted = false
+        stopAccessibilityWatch()
+        cancelPendingSurfaceResume()
+        detector.stop()
+        hideNotch(immediate: true)
+    }
+
+    /// Suspends AX observation and global mouse-up monitors while the Mac sleeps or locks.
+    /// Keeps `isStarted = true` so `refreshConfiguration()` cleanly re-arms on wake.
+    public func handleSystemSleepOrLock() {
         stopAccessibilityWatch()
         cancelPendingSurfaceResume()
         detector.stop()
@@ -309,7 +317,6 @@ public final class InlineTextFieldHookController: NSObject {
         viewModel.appName = snapshot.appName ?? snapshot.bundleIdentifier ?? "App"
         viewModel.bundleID = snapshot.bundleIdentifier
         viewModel.isRTL = snapshot.isRTL
-        viewModel.isMorphingIntoRevolver = false
 
         let visibleFrame = activeVisibleFrame(near: CGPoint(x: snapshot.elementFrame.midX, y: snapshot.elementFrame.midY))
             ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
@@ -382,12 +389,18 @@ public final class InlineTextFieldHookController: NSObject {
         currentSnapshot = nil
         viewModel.isHovered = false
         viewModel.isAppeared = false
-        viewModel.isMorphingIntoRevolver = false
-        guard let hud = panel, hud.isVisible else { return }
+        guard let hud = panel else { return }
+        guard hud.isVisible else {
+            hud.contentView = nil
+            panel = nil
+            return
+        }
         if immediate || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             hud.orderOut(nil)
             hud.alphaValue = 1.0
             hud.ignoresMouseEvents = false
+            hud.contentView = nil
+            panel = nil
         } else {
             hud.ignoresMouseEvents = true
             NSAnimationContext.runAnimationGroup({ ctx in
@@ -399,6 +412,8 @@ public final class InlineTextFieldHookController: NSObject {
                     self.panel?.orderOut(nil)
                     self.panel?.alphaValue = 1.0
                     self.panel?.ignoresMouseEvents = false
+                    self.panel?.contentView = nil
+                    self.panel = nil
                 }
             })
         }
@@ -520,7 +535,6 @@ public final class InlineTextFieldHookController: NSObject {
             hookDockEdge: viewModel.dockEdge,
             isRTL: viewModel.isRTL
         )
-        viewModel.isMorphingIntoRevolver = true
         HapticDetentEngine.revolverDetent()
 
         hideNotch(immediate: true)
@@ -614,6 +628,7 @@ private struct InlineTextFieldHookView: View {
                         Text(formattedClipBadge)
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
                             .monospacedDigit()
+                            .contentTransition(.numericText())
                             .foregroundStyle(Color.primary.opacity(0.85))
                             .transition(.opacity.combined(with: .scale(scale: 0.85)))
                     }
@@ -647,14 +662,10 @@ private struct InlineTextFieldHookView: View {
                     y: model.dockEdge == .bottomOuterLip ? 2 : -1
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactilePressButtonStyle())
             .accessibilityLabel("PasteArc Quick Paste Hook")
             .opacity(model.isAppeared ? (model.isHovered ? 1.0 : 0.68) : 0.0)
-            .scaleEffect(
-                model.isMorphingIntoRevolver
-                    ? 1.12
-                    : (model.isAppeared ? (model.isHovered ? 1.04 : 0.96) : 0.84)
-            )
+            .scaleEffect(model.isAppeared ? (model.isHovered ? 1.04 : 0.96) : 0.84)
             .animation(
                 reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.78),
                 value: model.isHovered

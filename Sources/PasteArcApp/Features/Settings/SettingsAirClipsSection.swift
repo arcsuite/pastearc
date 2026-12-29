@@ -32,7 +32,7 @@ struct SettingsAirClipsSection: View {
             ) {
                 SettingsToggleRow(
                     "Enable Pin to Air",
-                    subtitle: "Float borderless, always-on-top reference cards with 0% idle CPU.",
+                    subtitle: "Float borderless clips on top of every window for quick reference while you work.",
                     isOn: $coordinator.airClipConfig.isEnabled,
                     fontScale: scale
                 )
@@ -40,8 +40,8 @@ struct SettingsAirClipsSection: View {
                 if coordinator.airClipConfig.isEnabled {
                     SettingsRowDivider()
                     SettingsToggleRow(
-                        "Tear-Off Drag Outside Stage",
-                        subtitle: "Drag any clip outside PasteArc and release over open desktop space to float it right where you drop it.",
+                        "Drag Out of PasteArc to Float",
+                        subtitle: "Drag any clip outside the PasteArc window and drop it on your desktop to pin it on screen.",
                         isOn: $coordinator.airClipConfig.tearOffDragEnabled,
                         fontScale: scale
                     )

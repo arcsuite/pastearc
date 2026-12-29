@@ -27,7 +27,7 @@ struct SettingsPrivacySection: View {
                 SettingsRowDivider()
                 SettingsToggleRow(
                     "Auto-Detect API Keys, JWTs, OTPs & Cards",
-                    subtitle: "Automatically flags sensitive secrets and protects them in the Ephemeral Glass Vault.",
+                    subtitle: "Automatically flags sensitive secrets and keeps them in a RAM-only vault (never saved to disk).",
                     isOn: $coordinator.autoDetectSecretsEnabled,
                     fontScale: scale
                 )
@@ -78,13 +78,44 @@ struct SettingsPrivacySection: View {
             }
 
             SettingsGroupCard(
+                title: "Burn Copy (One-Time Paste)",
+                footer: "Copies selected content without saving to history, Spotlight, or Universal Clipboard, and wipes the clipboard right after one paste.",
+                isSolid: isSolid,
+                fontScale: scale
+            ) {
+                SettingsToggleRow(
+                    "Enable Burn Copy",
+                    subtitle: "Use \(coordinator.shortcutConfig.bindings[.burnCopy]?.displayString ?? "⌃⌥⌘C") to copy sensitive text for a single zero-trace paste.",
+                    isOn: $coordinator.burnCopyEnabled,
+                    fontScale: scale
+                )
+                SettingsRowDivider()
+                SettingsControlRow(
+                    "Auto-Clear Safety Timer",
+                    subtitle: "Automatically wipes the clipboard if you don't paste within this time.",
+                    fontScale: scale
+                ) {
+                    Picker("Auto-Burn Timeout", selection: $coordinator.burnCopyTimeoutSeconds) {
+                        Text("30 Seconds").tag(30)
+                        Text("45 Seconds (Default)").tag(45)
+                        Text("60 Seconds").tag(60)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 180)
+                }
+                .disabled(!coordinator.burnCopyEnabled)
+                .opacity(coordinator.burnCopyEnabled ? 1.0 : 0.55)
+            }
+
+            SettingsGroupCard(
                 title: "App Compatibility & Continuity",
                 isSolid: isSolid,
                 fontScale: scale
             ) {
                 SettingsToggleRow(
                     "Safe Mode for Adobe Creative Cloud & Excel",
-                    subtitle: "Captures plain text and colors without triggering heavy lazy pasteboard renders (keeps Paste-in-Place & Paste Special intact).",
+                    subtitle: "Prevents lag and keeps Paste-in-Place and Paste Special working in Adobe apps and Excel by skipping heavy clipboard conversions.",
                     isOn: $coordinator.safeModeForCreativeApps,
                     fontScale: scale
                 )

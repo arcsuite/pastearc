@@ -102,11 +102,11 @@ public struct RadialWheelConfiguration: Codable, Equatable, Sendable {
             let subType = RadialFileSubType.classify(fileURLStrings: item.fileURLStrings)
             switch subType {
             case .pdfBatch:
-                replaceInPlace(&resolved, target: .fileExtractText, preferredReplacements: [.fileCombineToPDF, .fileCopyFileSize, .universalQueue])
-                replaceInPlace(&resolved, target: .fileConvertToMarkdown, preferredReplacements: [.fileCopyFileSize, .universalQueue, .fileCopyName])
+                replaceInPlace(&resolved, target: .fileExtractText, preferredReplacements: [.fileCombineToPDF, .fileCopyFileSize, .universalQueue], for: item)
+                replaceInPlace(&resolved, target: .fileConvertToMarkdown, preferredReplacements: [.fileCopyFileSize, .universalQueue, .fileCopyName], for: item)
             case .documentText:
-                replaceInPlace(&resolved, target: .fileCompressPDF, preferredReplacements: [.fileRevealFinder, .fileCopyFileSize, .universalQueue])
-                replaceInPlace(&resolved, target: .filePDFToPNG, preferredReplacements: [.fileOpenDefaultApp, .fileCompressZIP, .fileCopyName])
+                replaceInPlace(&resolved, target: .fileCompressPDF, preferredReplacements: [.fileRevealFinder, .fileCopyFileSize, .universalQueue], for: item)
+                replaceInPlace(&resolved, target: .filePDFToPNG, preferredReplacements: [.fileOpenDefaultApp, .fileCompressZIP, .fileCopyName], for: item)
             case .pdf:
                 break
             default:
@@ -116,50 +116,50 @@ public struct RadialWheelConfiguration: Codable, Equatable, Sendable {
         case .media:
             let subType = RadialFileSubType.classify(fileURLStrings: item.fileURLStrings)
             if subType == .audio {
-                replaceInPlace(&resolved, target: .fileVideoExtractAudio, preferredReplacements: [.fileAudioConvertM4A, .fileCopyFileSize])
-                replaceInPlace(&resolved, target: .fileVideoThumbnail, preferredReplacements: [.fileAudioConvertWAV, .universalQueue])
-                replaceInPlace(&resolved, target: .fileVideoCompress, preferredReplacements: [.fileAudioInfo, .fileCopySHA256])
-                replaceInPlace(&resolved, target: .fileVideoMute, preferredReplacements: [.fileRevealFinder, .fileOpenDefaultApp])
+                replaceInPlace(&resolved, target: .fileVideoExtractAudio, preferredReplacements: [.fileAudioConvertM4A, .fileAudioConvertWAV, .fileCopyFileSize], for: item)
+                replaceInPlace(&resolved, target: .fileVideoThumbnail, preferredReplacements: [.fileAudioConvertWAV, .fileCopyFileSize, .universalQueue], for: item)
+                replaceInPlace(&resolved, target: .fileVideoCompress, preferredReplacements: [.fileAudioInfo, .fileCopySHA256], for: item)
+                replaceInPlace(&resolved, target: .fileVideoMute, preferredReplacements: [.fileRevealFinder, .fileOpenDefaultApp], for: item)
             }
 
         case .citation:
             if item.kind == .file {
                 let subType = RadialFileSubType.classify(fileURLStrings: item.fileURLStrings)
                 if subType == .citationBatch {
-                    replaceInPlace(&resolved, target: .citationOpenArticle, preferredReplacements: [.citationMergeRIS, .citationPRISMAReport])
+                    replaceInPlace(&resolved, target: .citationOpenArticle, preferredReplacements: [.citationMergeRIS, .citationPRISMAReport], for: item)
                 }
             } else {
-                replaceInPlace(&resolved, target: .fileCopyPath, preferredReplacements: [.citationCopyDOIs, .citationAuditStats, .universalQueue])
+                replaceInPlace(&resolved, target: .fileCopyPath, preferredReplacements: [.citationCopyDOIs, .citationAuditStats, .universalQueue], for: item)
             }
 
         case .file:
             let subType = RadialFileSubType.classify(fileURLStrings: item.fileURLStrings)
             switch subType {
             case .archive:
-                replaceInPlace(&resolved, target: .fileCompressZIP, preferredReplacements: [.fileUnzipArchive, .universalQueue])
-                replaceInPlace(&resolved, target: .fileExtractText, preferredReplacements: [.fileCopySHA256, .fileCopyFileSize, .universalQueue])
+                replaceInPlace(&resolved, target: .fileCompressZIP, preferredReplacements: [.fileUnzipArchive, .universalQueue], for: item)
+                replaceInPlace(&resolved, target: .fileExtractText, preferredReplacements: [.fileCopySHA256, .fileCopyFileSize, .universalQueue], for: item)
             case .imageBatch:
-                replaceInPlace(&resolved, target: .fileExtractText, preferredReplacements: [.fileCombineToPDF, .fileCopyFileSize, .universalQueue])
+                replaceInPlace(&resolved, target: .fileExtractText, preferredReplacements: [.fileCombineToPDF, .fileCopyFileSize, .universalQueue], for: item)
             case .folder:
-                replaceInPlace(&resolved, target: .fileExtractText, preferredReplacements: [.fileCopyFolderTree, .fileCopyFileSize, .universalQueue])
+                replaceInPlace(&resolved, target: .fileExtractText, preferredReplacements: [.fileCopyFolderTree, .fileCopyFileSize, .universalQueue], for: item)
             case .generic:
-                replaceInPlace(&resolved, target: .fileExtractText, preferredReplacements: [.fileCopySHA256, .fileCopyFileSize, .universalQueue])
+                replaceInPlace(&resolved, target: .fileExtractText, preferredReplacements: [.fileCopySHA256, .fileCopyFileSize, .universalQueue], for: item)
             case .spreadsheetTabular:
-                replaceInPlace(&resolved, target: .fileOpenDefaultApp, preferredReplacements: [.fileConvertToJSON, .fileConvertXLSXToCSV])
+                replaceInPlace(&resolved, target: .fileOpenDefaultApp, preferredReplacements: [.fileConvertToJSON, .fileConvertXLSXToCSV], for: item)
             default:
                 break
             }
             if !subType.supportsTextExtraction {
-                replaceInPlace(&resolved, target: .fileConvertToMarkdown, preferredReplacements: [.fileCopyFileSize, .universalQueue, .fileCopyName])
+                replaceInPlace(&resolved, target: .fileConvertToMarkdown, preferredReplacements: [.fileCopyFileSize, .universalQueue, .fileCopyName], for: item)
             }
 
         case .code:
             let trimmed = item.plainTextPreview.trimmingCharacters(in: .whitespacesAndNewlines)
             if resolved.contains(.codeFormatJSON), !Self.looksLikeJSON(trimmed) {
                 if Self.looksLikeSQL(trimmed) {
-                    replaceInPlace(&resolved, target: .codeFormatJSON, preferredReplacements: [.codeFormatSQL, .textSaveAsMarkdown])
+                    replaceInPlace(&resolved, target: .codeFormatJSON, preferredReplacements: [.codeFormatSQL, .textSaveAsMarkdown], for: item)
                 } else {
-                    replaceInPlace(&resolved, target: .codeFormatJSON, preferredReplacements: [.textSaveAsMarkdown, .textWordCount])
+                    replaceInPlace(&resolved, target: .codeFormatJSON, preferredReplacements: [.textSaveAsMarkdown, .textWordCount], for: item)
                 }
             }
 
@@ -169,15 +169,35 @@ public struct RadialWheelConfiguration: Codable, Equatable, Sendable {
 
         // Final authoritative capability gate: replace or remove any action (including Studio customizations)
         // that cannot validly execute on this specific item.
+        // When an ineligible slice owns a Level-2 submenu (e.g. `.imageConvertPNG` on `.png`,
+        // `.fileConvertToMarkdown` on `.md`, `.citationToRIS` on `.ris`), promote its first eligible
+        // sibling into the exact same slot so the conversion submenu stays directly accessible.
         let fallbackPool = RadialMorphAction.catalog(for: category).filter { candidate in
             RadialActionCapabilityResolver.isEligible(candidate, for: item)
         }
+        let existingSubmenuActions = Set(
+            resolved
+                .filter { RadialActionCapabilityResolver.isEligible($0, for: item) }
+                .flatMap { subSlices(for: $0, in: category) }
+        )
         var finalSlices: [RadialMorphAction] = []
         for action in resolved {
             if RadialActionCapabilityResolver.isEligible(action, for: item) {
                 if !finalSlices.contains(action) {
                     finalSlices.append(action)
                 }
+            } else if let promotedSibling = subSlices(for: action, in: category).first(where: {
+                RadialActionCapabilityResolver.isEligible($0, for: item)
+                    && !finalSlices.contains($0)
+                    && !resolved.contains($0)
+            }) {
+                finalSlices.append(promotedSibling)
+            } else if let distinctFallback = fallbackPool.first(where: {
+                !finalSlices.contains($0)
+                    && !resolved.contains($0)
+                    && !existingSubmenuActions.contains($0)
+            }) {
+                finalSlices.append(distinctFallback)
             } else if let replacement = fallbackPool.first(where: { !finalSlices.contains($0) && !resolved.contains($0) }) {
                 finalSlices.append(replacement)
             }
@@ -192,23 +212,49 @@ public struct RadialWheelConfiguration: Codable, Equatable, Sendable {
     }
 
     /// Runtime capability-filtered Level-2 sub-menu variants for a specific `ClipItem`.
-    /// Ensures inapplicable sub-actions (e.g. `OCR PDF` on `.docx` or `To .csv` on `.csv`) are never shown.
+    /// Ensures inapplicable sub-actions (e.g. `OCR PDF` on `.docx` or `PNG` on `.png`) are never shown.
+    /// Automatically inherits the conversion submenu when a sibling action was promoted to Level-1
+    /// because its canonical parent was ineligible (e.g. `JPEG 70%` promoted for `.png`, `To .docx` for `.md`).
     /// Collapses single-item submenus to `[]` so Level-1 dwell triggers the parent action directly.
     public func resolvedSubSlices(for parent: RadialMorphAction, item: ClipItem) -> [RadialMorphAction] {
         let category = RadialWheelCategory.from(item: item)
-        let rawSubs = subSlices(for: parent, in: category)
-        guard !rawSubs.isEmpty else { return [] }
-        let eligible = rawSubs.filter { RadialActionCapabilityResolver.isEligible($0, for: item) }
-        return eligible.count > 1 ? Array(eligible.prefix(Self.maxSubSlices)) : []
+        let directSubs = subSlices(for: parent, in: category)
+        if !directSubs.isEmpty {
+            let eligible = directSubs.filter { RadialActionCapabilityResolver.isEligible($0, for: item) }
+            return eligible.count > 1 ? Array(eligible.prefix(Self.maxSubSlices)) : []
+        }
+
+        // Check if `parent` is the promoted heir of an ineligible Level-1 parent in this category
+        let configuredL1 = slices(for: category)
+        for originalParent in configuredL1 {
+            guard !RadialActionCapabilityResolver.isEligible(originalParent, for: item) else { continue }
+            let family = subSlices(for: originalParent, in: category)
+            guard !family.isEmpty else { continue }
+            let promotedHeir = family.first {
+                RadialActionCapabilityResolver.isEligible($0, for: item) && !configuredL1.contains($0)
+            }
+            if promotedHeir == parent {
+                var eligible = family.filter { RadialActionCapabilityResolver.isEligible($0, for: item) }
+                if let idx = eligible.firstIndex(of: parent), idx != 0 {
+                    let head = eligible.remove(at: idx)
+                    eligible.insert(head, at: 0)
+                }
+                return eligible.count > 1 ? Array(eligible.prefix(Self.maxSubSlices)) : []
+            }
+        }
+        return []
     }
 
     private func replaceInPlace(
         _ list: inout [RadialMorphAction],
         target: RadialMorphAction,
-        preferredReplacements: [RadialMorphAction]
+        preferredReplacements: [RadialMorphAction],
+        for item: ClipItem
     ) {
         guard let idx = list.firstIndex(of: target) else { return }
-        if let replacement = preferredReplacements.first(where: { !list.contains($0) }) {
+        if let replacement = preferredReplacements.first(where: {
+            !list.contains($0) && RadialActionCapabilityResolver.isEligible($0, for: item)
+        }) {
             list[idx] = replacement
         }
     }

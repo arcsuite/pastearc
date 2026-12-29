@@ -584,6 +584,27 @@ extension AppCoordinator {
         deleteItems(selectedClips)
     }
 
+    public func confirmAndDeleteSelectedClips() {
+        let selectedClips = orderedSelectedClips()
+        guard !selectedClips.isEmpty else { return }
+        confirmAndDeleteItems(selectedClips)
+    }
+
+    /// Selects all currently visible clips, or clears selection if all visible clips are already selected.
+    public func toggleSelectAllDisplayedClips() {
+        let visible = visualDisplayedItems
+        guard !visible.isEmpty else { return }
+        let visibleIDs = Set(visible.map(\.id))
+        if visibleIDs.isSubset(of: selectedClipIDs) && !selectedClipIDs.isEmpty {
+            clearMultiSelection()
+        } else {
+            isMultiSelectMode = true
+            selectedClipIDs = visibleIDs
+            selectedClipOrder = visible.map(\.id)
+            showTransientFeedback("Selected \(visible.count) \(visible.count == 1 ? "clip" : "clips")")
+        }
+    }
+
     // MARK: - Smart Copy, Paste, Snippets, Transforms & Ghost Typer
 
     public enum RevolverCommitPreparation: Sendable {
@@ -995,6 +1016,19 @@ extension AppCoordinator {
     }
 
     public func copyTransformed(_ item: ClipItem, using transformation: TextTransformation) {
+        if hasOffloadedTextBlob(item) {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let fullText = await self.resolveFullMergeTextAsync(for: item)
+                let transformed = self.analyzer.apply(transformation, to: fullText)
+                self.dispatcher.dispatch(PasteRequest(item: item, asPlainText: true, overrideText: transformed))
+                self.recordUsage(for: item)
+                HapticDetentEngine.stampConfirm()
+                FeedbackSoundPlayer.playCopyCue(enabled: self.soundFeedbackEnabled)
+                self.showTransientFeedback("Copied (\(transformation.displayName))")
+            }
+            return
+        }
         let transformed = analyzer.apply(transformation, to: item.plainTextPreview)
         dispatcher.dispatch(PasteRequest(item: item, asPlainText: true, overrideText: transformed))
         recordUsage(for: item)

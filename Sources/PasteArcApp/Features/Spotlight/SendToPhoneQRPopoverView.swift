@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+import AppCore
 import ContentIntelligence
 import CoreModels
 import DesignSystem
@@ -113,9 +114,7 @@ struct SendToPhoneQRPopoverView: View {
 
     private func copyPNGToClipboard() {
         guard let pngData = QRCodeGenerator.generatePNGData(from: trimmedText, dimension: 512) else { return }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setData(pngData, forType: .png)
+        PasteboardCoordinator.shared.writeData(pngData, forType: .png)
         didCopyPNG = true
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(1_200))

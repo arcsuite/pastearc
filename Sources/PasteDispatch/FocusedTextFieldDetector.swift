@@ -153,15 +153,23 @@ public final class FocusedTextFieldDetector {
     private let resources = ResourceStorage()
     private var pendingEventKind: EventKind?
     private var isRunning: Bool = false
+    private var inspectGeneration: UInt64 = 0
     private var onUpdate: ((DetectedTextFieldSnapshot?, EventKind) -> Void)?
+    private nonisolated static let inspectQueue = DispatchQueue(label: "com.pastearc.ax-inspect", qos: .userInitiated)
 
     #if DIRECT_DISTRIBUTION
+    private enum WebAXEnableMode: Sendable {
+        case none
+        case manualOnly
+        case enhancedAndManual
+    }
+
     /// Maps PID -> process launch timestamp so terminated/reused PIDs never leak or skip web-AX enablement.
     private static var enabledWebAccessibilityPIDs: [pid_t: TimeInterval] = [:]
 
     /// Interactive non-text controls that MUST NEVER walk up ancestors to match an enclosing editable container
     /// (prevents false triggers inside Chrome Extensions menus, toolbars, popovers, dialogs, and rich-text toolbars).
-    private static let nonTextControlRoles: Set<String> = [
+    private nonisolated static let nonTextControlRoles: Set<String> = [
         "AXMenu",
         "AXMenuItem",
         "AXMenuBar",
@@ -230,8 +238,7 @@ public final class FocusedTextFieldDetector {
         kAXMainWindowChangedNotification,
         kAXWindowMovedNotification,
         kAXWindowResizedNotification,
-        kAXWindowMiniaturizedNotification,
-        kAXValueChangedNotification
+        kAXWindowMiniaturizedNotification
     ]
     #endif
 
@@ -322,6 +329,7 @@ public final class FocusedTextFieldDetector {
 
     public func stop() {
         isRunning = false
+        inspectGeneration &+= 1
         pendingEventKind = nil
         resources.teardownAll()
         onUpdate = nil
@@ -364,16 +372,43 @@ public final class FocusedTextFieldDetector {
         guard let frontApp = NSWorkspace.shared.frontmostApplication,
               !frontApp.isHidden,
               frontApp.bundleIdentifier != Bundle.main.bundleIdentifier else {
+            inspectGeneration &+= 1
             onUpdate?(nil, eventKind)
             return
         }
-        let snapshot = Self.inspectFocusedTextField(
-            forPID: frontApp.processIdentifier,
-            bundleID: frontApp.bundleIdentifier,
-            appName: frontApp.localizedName,
-            launchTimestamp: frontApp.launchDate?.timeIntervalSince1970 ?? 0
-        )
-        onUpdate?(snapshot, eventKind)
+        #if DIRECT_DISTRIBUTION
+        let pid = frontApp.processIdentifier
+        let bundleID = frontApp.bundleIdentifier
+        let appName = frontApp.localizedName
+        let launchTS = frontApp.launchDate?.timeIntervalSince1970 ?? 0
+        let screens = NSScreen.screens
+        guard let primaryHeight = screens.first?.frame.height else {
+            onUpdate?(nil, eventKind)
+            return
+        }
+        let screenFrames = screens.map(\.frame)
+        let secureActive = IsSecureEventInputEnabled()
+        let webAXMode = Self.claimWebAccessibilityEnablement(pid: pid, bundleID: bundleID, launchTimestamp: launchTS)
+        inspectGeneration &+= 1
+        let gen = inspectGeneration
+        Self.inspectQueue.async { [weak self] in
+            let snapshot = Self.inspectFocusedTextFieldCore(
+                forPID: pid,
+                bundleID: bundleID,
+                appName: appName,
+                screenFrames: screenFrames,
+                primaryHeight: primaryHeight,
+                secureActive: secureActive,
+                webAXMode: webAXMode
+            )
+            Task { @MainActor [weak self] in
+                guard let self, self.isRunning, self.inspectGeneration == gen else { return }
+                self.onUpdate?(snapshot, eventKind)
+            }
+        }
+        #else
+        onUpdate?(nil, eventKind)
+        #endif
     }
 
     private func attachToFrontmostExternalApp() {
@@ -450,6 +485,37 @@ public final class FocusedTextFieldDetector {
     }
 
     #if DIRECT_DISTRIBUTION
+    private static func claimWebAccessibilityEnablement(
+        pid: pid_t,
+        bundleID: String?,
+        launchTimestamp: TimeInterval
+    ) -> WebAXEnableMode {
+        if let recorded = enabledWebAccessibilityPIDs[pid], abs(recorded - launchTimestamp) < 1.0 {
+            return .none
+        }
+        if enabledWebAccessibilityPIDs.count > 128 {
+            let livePIDs = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
+            enabledWebAccessibilityPIDs = enabledWebAccessibilityPIDs.filter { livePIDs.contains($0.key) }
+        }
+        enabledWebAccessibilityPIDs[pid] = launchTimestamp
+        if let bundleID, webAccessibilityBundleIDs.contains(bundleID) {
+            return .enhancedAndManual
+        }
+        return .manualOnly
+    }
+
+    private nonisolated static func applyWebAccessibilityMode(_ mode: WebAXEnableMode, to appElement: AXUIElement) {
+        switch mode {
+        case .none:
+            break
+        case .manualOnly:
+            _ = AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        case .enhancedAndManual:
+            _ = AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            _ = AXUIElementSetAttributeValue(appElement, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        }
+    }
+
     @discardableResult
     private static func enableWebAccessibilityIfNeeded(
         on appElement: AXUIElement,
@@ -457,26 +523,14 @@ public final class FocusedTextFieldDetector {
         bundleID: String?,
         launchTimestamp: TimeInterval
     ) -> Bool {
-        if let recorded = enabledWebAccessibilityPIDs[pid], abs(recorded - launchTimestamp) < 1.0 {
-            return false
-        }
-        if enabledWebAccessibilityPIDs.count > 128 {
-            let livePIDs = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
-            enabledWebAccessibilityPIDs = enabledWebAccessibilityPIDs.filter { livePIDs.contains($0.key) }
-        }
-        enabledWebAccessibilityPIDs[pid] = launchTimestamp
-        // Electron apps honor AXManualAccessibility; native apps harmlessly ignore it.
-        _ = AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        if let bundleID, webAccessibilityBundleIDs.contains(bundleID) {
-            _ = AXUIElementSetAttributeValue(appElement, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
-            return true
-        }
-        return false
+        let mode = claimWebAccessibilityEnablement(pid: pid, bundleID: bundleID, launchTimestamp: launchTimestamp)
+        applyWebAccessibilityMode(mode, to: appElement)
+        return mode == .enhancedAndManual
     }
 
     /// Returns `true` when a generic container (`AXGroup` / `AXGenericElement`) actually exposes text-cursor
     /// or character-count semantics (contenteditable inputs) rather than being a plain UI menu/popover container.
-    private static func hasTextSelectionCapability(_ element: AXUIElement) -> Bool {
+    private nonisolated static func hasTextSelectionCapability(_ element: AXUIElement) -> Bool {
         var ref: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &ref) == .success {
             return true
@@ -490,7 +544,7 @@ public final class FocusedTextFieldDetector {
         return false
     }
 
-    private static func isElementEditable(_ element: AXUIElement, role: String?) -> Bool {
+    private nonisolated static func isElementEditable(_ element: AXUIElement, role: String?) -> Bool {
         // Never treat a full webpage/extension viewport (`AXWebArea`) or non-text control as a text box.
         if let role, role == "AXWebArea" || nonTextControlRoles.contains(role) {
             return false
@@ -541,9 +595,9 @@ public final class FocusedTextFieldDetector {
         return false
     }
 
-    private static func copyAppKitFrame(
+    private nonisolated static func copyAppKitFrame(
         of element: AXUIElement,
-        screens: [NSScreen],
+        screenFrames: [CGRect],
         primaryHeight: CGFloat,
         maxReasonableHeight: CGFloat = 1600
     ) -> CGRect? {
@@ -564,7 +618,7 @@ public final class FocusedTextFieldDetector {
         )
         guard CaretAnchorResolver.isAppKitRectOnAnyScreen(
             appKitFrame,
-            screenFrames: screens.map(\.frame),
+            screenFrames: screenFrames,
             maxReasonableHeight: maxReasonableHeight
         ) else {
             return nil
@@ -575,10 +629,10 @@ public final class FocusedTextFieldDetector {
     /// Resolves the enclosing AXWindow of the focused element and verifies it matches the app's
     /// active `kAXFocusedWindowAttribute` (blocking stale background text boxes while a Chrome Extensions
     /// bubble, Downloads popover, Sheet, or Dialog is open on top).
-    private static func resolveEnclosingWindowState(
+    private nonisolated static func resolveEnclosingWindowState(
         element: AXUIElement,
         appElement: AXUIElement,
-        screens: [NSScreen],
+        screenFrames: [CGRect],
         primaryHeight: CGFloat
     ) -> (isValidAndFocused: Bool, frame: CGRect?) {
         var elemWindow: AXUIElement?
@@ -594,10 +648,10 @@ public final class FocusedTextFieldDetector {
         }
 
         let elemWinFrame = elemWindow.flatMap {
-            copyAppKitFrame(of: $0, screens: screens, primaryHeight: primaryHeight, maxReasonableHeight: 4000)
+            copyAppKitFrame(of: $0, screenFrames: screenFrames, primaryHeight: primaryHeight, maxReasonableHeight: 4000)
         }
         let focusedWinFrame = focusedWindow.flatMap {
-            copyAppKitFrame(of: $0, screens: screens, primaryHeight: primaryHeight, maxReasonableHeight: 4000)
+            copyAppKitFrame(of: $0, screenFrames: screenFrames, primaryHeight: primaryHeight, maxReasonableHeight: 4000)
         }
 
         // Compare window frames instead of strict CFEqual because Chromium/Electron can return
@@ -630,7 +684,7 @@ public final class FocusedTextFieldDetector {
     /// that overlaps the text box or its outer lip. Never inspects other apps' windows or
     /// transparent click-through compositor/utility overlays (`layer < 101`), since the hook
     /// already sits cleanly at `.floating` (level 3).
-    private static func hasOpenPopupMenuOverField(
+    private nonisolated static func hasOpenPopupMenuOverField(
         textBoxFrame: CGRect,
         targetPID: pid_t,
         primaryHeight: CGFloat
@@ -672,23 +726,23 @@ public final class FocusedTextFieldDetector {
         }
         return false
     }
-    #endif
 
-    public static func inspectFocusedTextField(
+    private nonisolated static func inspectFocusedTextFieldCore(
         forPID pid: pid_t,
         bundleID: String?,
         appName: String?,
-        launchTimestamp: TimeInterval = 0
+        screenFrames: [CGRect],
+        primaryHeight: CGFloat,
+        secureActive: Bool,
+        webAXMode: WebAXEnableMode
     ) -> DetectedTextFieldSnapshot? {
-        #if DIRECT_DISTRIBUTION
         let ownPID = ProcessInfo.processInfo.processIdentifier
         guard AXIsProcessTrusted(), pid > 0, pid != ownPID else {
             return nil
         }
-        let secureActive = IsSecureEventInputEnabled()
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, 0.15)
-        enableWebAccessibilityIfNeeded(on: appElement, pid: pid, bundleID: bundleID, launchTimestamp: launchTimestamp)
+        applyWebAccessibilityMode(webAXMode, to: appElement)
 
         var focusedElement: AXUIElement?
         var focusedRef: CFTypeRef?
@@ -709,9 +763,6 @@ public final class FocusedTextFieldDetector {
             }
         }
         guard let initialElement = focusedElement else { return nil }
-
-        let screens = NSScreen.screens
-        guard let primaryHeight = screens.first?.frame.height else { return nil }
 
         // Walk up at most 4 ancestors so web/Electron contenteditable child nodes (e.g. AXStaticText inside AXTextArea/AXGroup)
         // resolve cleanly to their enclosing editable text box container with a valid bounding frame.
@@ -748,7 +799,7 @@ public final class FocusedTextFieldDetector {
             }
 
             if isElementEditable(candidate, role: role),
-               let frame = copyAppKitFrame(of: candidate, screens: screens, primaryHeight: primaryHeight),
+               let frame = copyAppKitFrame(of: candidate, screenFrames: screenFrames, primaryHeight: primaryHeight),
                frame.width >= 90, frame.height >= 18 {
                 resolvedElement = candidate
                 resolvedRole = role
@@ -784,7 +835,7 @@ public final class FocusedTextFieldDetector {
         let windowState = resolveEnclosingWindowState(
             element: element,
             appElement: appElement,
-            screens: screens,
+            screenFrames: screenFrames,
             primaryHeight: primaryHeight
         )
         guard windowState.isValidAndFocused else {
@@ -839,13 +890,35 @@ public final class FocusedTextFieldDetector {
             elementFrame: appKitFrame,
             isRTL: isRTL
         )
+    }
+    #endif
+
+    public static func inspectFocusedTextField(
+        forPID pid: pid_t,
+        bundleID: String?,
+        appName: String?,
+        launchTimestamp: TimeInterval = 0
+    ) -> DetectedTextFieldSnapshot? {
+        #if DIRECT_DISTRIBUTION
+        let screens = NSScreen.screens
+        guard let primaryHeight = screens.first?.frame.height else { return nil }
+        let webAXMode = claimWebAccessibilityEnablement(pid: pid, bundleID: bundleID, launchTimestamp: launchTimestamp)
+        return inspectFocusedTextFieldCore(
+            forPID: pid,
+            bundleID: bundleID,
+            appName: appName,
+            screenFrames: screens.map(\.frame),
+            primaryHeight: primaryHeight,
+            secureActive: IsSecureEventInputEnabled(),
+            webAXMode: webAXMode
+        )
         #else
         return nil
         #endif
     }
 
     #if DIRECT_DISTRIBUTION
-    private static func copyStringAttribute(_ element: AXUIElement, attribute: CFString) -> String? {
+    private nonisolated static func copyStringAttribute(_ element: AXUIElement, attribute: CFString) -> String? {
         var ref: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute, &ref) == .success,
               let str = ref as? String else {

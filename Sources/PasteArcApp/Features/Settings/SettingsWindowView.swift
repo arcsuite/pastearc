@@ -13,7 +13,8 @@ struct SettingsWindowView: View {
     var onOpenShakeWheelStudio: (RadialWheelCategory) -> Void = { _ in }
     var onReplayFeatureGuide: () -> Void = {}
 
-    private let state = SettingsViewState()
+    @State private var state = SettingsViewState()
+    @State private var searchQuery: String = ""
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -51,13 +52,31 @@ struct SettingsWindowView: View {
         }
         .animation(ProMotionPhysics.morphFluid(reduceMotion: reduceMotion), value: isSolid)
         .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: state.statusMessage)
+        .onChange(of: searchQuery) { _, newQuery in
+            let trimmed = newQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            if !coordinator.selectedSettingsSection.matches(query: trimmed) {
+                if let firstMatch = SettingsSectionGroup.allCases
+                    .flatMap(\.sections)
+                    .first(where: { $0.matches(query: trimmed) }) {
+                    coordinator.selectedSettingsSection = firstMatch
+                }
+            }
+        }
         .onAppear {
+            coordinator.refreshAccessibilityStatus()
+            coordinator.refreshLaunchAtLoginStatus()
             state.refreshSystemState()
             if state.actualDiskBytes == nil {
                 Task {
                     state.actualDiskBytes = await coordinator.computeActualStorageDirectoryBytes()
                 }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            coordinator.refreshAccessibilityStatus()
+            coordinator.refreshLaunchAtLoginStatus()
+            state.refreshSystemState()
         }
     }
 
@@ -97,21 +116,62 @@ struct SettingsWindowView: View {
             }
             .padding(.top, 14)
             .padding(.horizontal, 16)
-            .padding(.bottom, 12)
+            .padding(.bottom, 8)
+
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(ColorTokens.secondaryText)
+                TextField("Search settings…", text: $searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11.5 * coordinator.userFontScale))
+                    .accessibilityLabel("Search Settings")
+                if !searchQuery.isEmpty {
+                    Button {
+                        searchQuery = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(ColorTokens.secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear settings search")
+                }
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 27)
+            .background(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.055))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(ColorTokens.hairlineBorder, lineWidth: 0.7))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 10)
+
+            let filteredGroups: [(group: SettingsSectionGroup, sections: [SettingsSection])] = SettingsSectionGroup.allCases.compactMap { group in
+                let matched = group.sections.filter { $0.matches(query: searchQuery) }
+                return matched.isEmpty ? nil : (group, matched)
+            }
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    ForEach(SettingsSectionGroup.allCases) { group in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(group.rawValue.uppercased())
-                                .font(.system(size: 10 * coordinator.userFontScale, weight: .semibold))
-                                .tracking(0.5)
-                                .foregroundStyle(ColorTokens.secondaryText)
-                                .padding(.horizontal, 10)
-                                .padding(.bottom, 2)
+                    if filteredGroups.isEmpty {
+                        Text("No matching settings")
+                            .font(.system(size: 11.5 * coordinator.userFontScale))
+                            .foregroundStyle(ColorTokens.secondaryText)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 8)
+                    } else {
+                        ForEach(filteredGroups, id: \.group.id) { entry in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(entry.group.rawValue.uppercased())
+                                    .font(.system(size: 10 * coordinator.userFontScale, weight: .semibold))
+                                    .tracking(0.5)
+                                    .foregroundStyle(ColorTokens.secondaryText)
+                                    .padding(.horizontal, 10)
+                                    .padding(.bottom, 2)
 
-                            ForEach(group.sections) { section in
-                                sidebarRow(for: section)
+                                ForEach(entry.sections) { section in
+                                    sidebarRow(for: section)
+                                }
                             }
                         }
                     }

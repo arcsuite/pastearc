@@ -69,7 +69,7 @@ public final class ShakeWheelStudioController: NSObject {
 
         removeKeyMonitor()
         keyMonitor = ScopedEventMonitor.local(matching: .keyDown) { [weak self] event in
-            guard let self, self.isVisible else { return event }
+            guard let self, self.isVisible, event.window === self.studioWindow, NSApp.modalWindow == nil else { return event }
             if event.keyCode == EscapeCancellationScope.escapeKeyCode {
                 self.close(onDismissed: onDismissed)
                 return nil

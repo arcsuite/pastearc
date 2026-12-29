@@ -84,6 +84,7 @@ extension AppCoordinator {
         if templateItemToFill != nil { templateItemToFill = nil }
         if showNewSnippetSheet { showNewSnippetSheet = false }
         if showFeatureGuide { showFeatureGuide = false }
+        if showShortcutsSheet { showShortcutsSheet = false }
         speechController.stop()
     }
 

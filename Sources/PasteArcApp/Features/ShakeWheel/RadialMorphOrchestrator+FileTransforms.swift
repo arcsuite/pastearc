@@ -216,7 +216,9 @@ extension RadialMorphOrchestrator {
                 let zipURL = outDir.appendingPathComponent("\(safeName).zip")
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-                process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", sourceToZip.path, zipURL.path]
+                process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", sourceToZip.standardizedFileURL.path, zipURL.standardizedFileURL.path]
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
                 try process.run()
                 process.waitUntilExit()
                 guard process.terminationStatus == 0,
@@ -346,7 +348,9 @@ extension RadialMorphOrchestrator {
                 }
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
-                process.arguments = ["-convert", targetFormat, "-output", outURL.path, inputURL.path]
+                process.arguments = ["-convert", targetFormat, "-output", outURL.standardizedFileURL.path, inputURL.standardizedFileURL.path]
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
                 try process.run()
                 process.waitUntilExit()
                 guard process.terminationStatus == 0, fm.fileExists(atPath: outURL.path) else {
@@ -402,25 +406,8 @@ extension RadialMorphOrchestrator {
                 .appendingPathComponent("PasteArc-Export-\(UUID().uuidString.prefix(8))", isDirectory: true)
                 .appendingPathComponent(stem, isDirectory: true)
             do {
-                try fm.createDirectory(at: outRoot, withIntermediateDirectories: true)
-                let process = Process()
-                if first.pathExtension.lowercased() == "zip" {
-                    process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-                    process.arguments = ["-x", "-k", first.path, outRoot.path]
-                } else {
-                    process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
-                    process.arguments = ["-xf", first.path, "-C", outRoot.path]
-                }
-                try process.run()
-                process.waitUntilExit()
-                guard process.terminationStatus == 0 else { return nil }
-                let children = (try? fm.contentsOfDirectory(at: outRoot, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
-                let visible = children.filter { $0.lastPathComponent != "__MACOSX" }
-                guard !visible.isEmpty else { return nil }
-                if visible.count == 1 {
-                    return (visible[0], 1)
-                }
-                return (outRoot, visible.count)
+                let result = try SafeArchiveExtractor.extract(archiveURL: first, into: outRoot)
+                return (result.targetURL, result.itemCount)
             } catch {
                 return nil
             }

@@ -13,6 +13,12 @@ public final class AppIconCache {
         cache.countLimit = 96
     }
 
+    /// Evicts all cached application icons and negative lookups (e.g., under macOS memory pressure).
+    public func evictAll() {
+        cache.removeAllObjects()
+        missingKeys.removeAll()
+    }
+
     public func icon(bundleID: String?, appName: String?) -> NSImage? {
         let key = "\(bundleID ?? "")|\(appName ?? "")"
         guard key != "|" else { return nil }

@@ -55,7 +55,7 @@ public enum CaretAnchorResolver {
     /// Validates a converted AppKit screen rect against all connected display frames,
     /// rejecting NaN/infinite/zero-height rects, giant viewport garbage, and off-screen DOM coordinates
     /// (such as Electron/Chrome `-9999` hidden textareas) while supporting negative-origin multi-monitor setups.
-    public static func isAppKitRectOnAnyScreen(
+    public nonisolated static func isAppKitRectOnAnyScreen(
         _ appKitRect: CGRect,
         screenFrames: [CGRect],
         maxReasonableHeight: CGFloat = 2200,

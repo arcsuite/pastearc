@@ -4,6 +4,7 @@ import Foundation
 /// Parses `xl/sharedStrings.xml` and `xl/worksheets/sheet1.xml` into clean rows, Markdown tables, or plain TSV text.
 public enum XLSXTableExtractor {
     private static let maxFileSizeBytes = 15_000_000
+    private static let maxUncompressedEntryBytes = 16_000_000
     private static let maxColumns = 64
 
     /// Extracts rows from the first worksheet (`xl/worksheets/sheet1.xml`) of an `.xlsx` workbook.
@@ -86,18 +87,34 @@ public enum XLSXTableExtractor {
     }
 
     private static func readZipEntry(archiveURL: URL, entryPath: String) -> Data? {
+        let safeArchivePath = archiveURL.standardizedFileURL.path
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        process.arguments = ["-p", archiveURL.path, entryPath]
+        process.arguments = ["-p", safeArchivePath, entryPath]
         let outPipe = Pipe()
         process.standardOutput = outPipe
-        process.standardError = Pipe()
+        process.standardError = FileHandle.nullDevice
         do {
             try process.run()
-            let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+            var data = Data()
+            let reader = outPipe.fileHandleForReading
+            while true {
+                let chunk = try reader.read(upToCount: 65_536) ?? Data()
+                if chunk.isEmpty { break }
+                data.append(chunk)
+                if data.count > maxUncompressedEntryBytes {
+                    process.terminate()
+                    process.waitUntilExit()
+                    return nil
+                }
+            }
             process.waitUntilExit()
             return process.terminationStatus == 0 ? data : nil
         } catch {
+            if process.isRunning {
+                process.terminate()
+                process.waitUntilExit()
+            }
             return nil
         }
     }

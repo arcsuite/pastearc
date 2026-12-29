@@ -93,15 +93,15 @@ struct SettingsAppearanceSection: View {
                 )
                 SettingsRowDivider()
                 SettingsToggleRow(
-                    "Subtle Auto-Fading Scrollbars",
-                    subtitle: "Show slim native overlay scrollbars while scrolling in lists, previews, and inspectors.",
+                    "Show Scrollbars While Scrolling",
+                    subtitle: "Display slim native overlay scrollbars while scrolling through lists and previews.",
                     isOn: $coordinator.showScrollbars,
                     fontScale: scale
                 )
                 SettingsRowDivider()
                 SettingsControlRow(
-                    "Stage Position & Dimensions",
-                    subtitle: "Restore PasteArc's floating panel to its default center-stage frame.",
+                    "Window Position & Size",
+                    subtitle: "Reset the main PasteArc window to its default centered size and position.",
                     fontScale: scale
                 ) {
                     Button("Reset Frame") {

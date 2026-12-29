@@ -48,7 +48,6 @@ public final class PasteSequenceController {
     public var pace: SequencePace = .balanced { didSet { persistSettings() } }
     public var alwaysPlainText: Bool = false { didSet { persistSettings() } }
     public var appAwareDelimiterEnabled: Bool = true { didSet { persistSettings() } }
-    public var autoHijackCmdV: Bool = false { didSet { persistSettings() } }
     public var autoClearIdleMinutes: Int = 0 { didSet { persistSettings() } }
     public var hudPosition: SequenceHUDPosition = .topCenter { didSet { persistSettings() } }
     public var hudDensity: SequenceHUDDensity = .standard { didSet { persistSettings() } }
@@ -76,6 +75,9 @@ public final class PasteSequenceController {
     /// Persisted Saved Sequence Recipes & Recent Runs.
     public private(set) var savedPresets: [SavedSequencePreset] = []
     public private(set) var recentRuns: [[SequenceStep]] = []
+    /// Single-step undo buffers for accidental sequence clears and preset deletions.
+    public private(set) var lastClearedSteps: [SequenceStep] = []
+    public private(set) var lastDeletedPreset: SavedSequencePreset? = nil
 
     /// Smart Copy-Burst Detection: suggests starting a Paste Sequence when 3+ clips are copied within 25s.
     public private(set) var burstSuggestedItems: [ClipItem] = []
@@ -133,6 +135,8 @@ public final class PasteSequenceController {
     public var isEmpty: Bool { steps.isEmpty }
     public var count: Int { steps.count }
     public var canStepBack: Bool { !consumedHistory.isEmpty || (!removeAfterPaste && steps.count > 1) }
+    public var canUndoClear: Bool { !lastClearedSteps.isEmpty }
+    public var canUndoPresetDelete: Bool { lastDeletedPreset != nil }
 
     public var activeStepIndex: Int {
         guard !steps.isEmpty else { return 0 }
@@ -468,7 +472,7 @@ public final class PasteSequenceController {
         persistActiveSteps()
     }
 
-    public func removeClip(id: UUID) {
+    public func removeClip(id: UUID, purgeHistory: Bool = false, purgePresets: Bool = false) {
         steps.removeAll { $0.id == id || $0.clipItem?.id == id }
         consumedHistory.removeAll { $0.id == id || $0.clipItem?.id == id }
         if steps.isEmpty {
@@ -479,6 +483,44 @@ public final class PasteSequenceController {
         }
         clampIndex()
         persistActiveSteps()
+
+        var presetsDirty = false
+        if purgeHistory {
+            lastClearedSteps.removeAll { $0.id == id || $0.clipItem?.id == id }
+            let updatedRuns: [[SequenceStep]] = recentRuns.compactMap { run in
+                let filtered = run.filter { $0.id != id && $0.clipItem?.id != id }
+                return filtered.isEmpty ? nil : filtered
+            }
+            if updatedRuns.count != recentRuns.count || zip(updatedRuns, recentRuns).contains(where: { $0.count != $1.count }) {
+                recentRuns = updatedRuns
+                presetsDirty = true
+            }
+        }
+        if purgePresets {
+            let updatedPresets: [SavedSequencePreset] = savedPresets.compactMap { preset in
+                let filtered = preset.steps.filter { $0.id != id && $0.clipItem?.id != id }
+                guard !filtered.isEmpty else { return nil }
+                var copy = preset
+                copy.steps = filtered
+                return copy
+            }
+            if updatedPresets.count != savedPresets.count || zip(updatedPresets, savedPresets).contains(where: { $0.steps.count != $1.steps.count }) {
+                savedPresets = updatedPresets
+                presetsDirty = true
+            }
+            if var deletedPreset = lastDeletedPreset {
+                let filtered = deletedPreset.steps.filter { $0.id != id && $0.clipItem?.id != id }
+                if filtered.isEmpty {
+                    lastDeletedPreset = nil
+                } else {
+                    deletedPreset.steps = filtered
+                    lastDeletedPreset = deletedPreset
+                }
+            }
+        }
+        if presetsDirty {
+            persistPresets()
+        }
     }
 
     /// Live-syncs any active Sequence step referencing `updated` after Quick Edit in the main clipboard.
@@ -533,6 +575,9 @@ public final class PasteSequenceController {
         completionResetTask?.cancel()
         completionResetTask = nil
         justCompleted = false
+        if !steps.isEmpty {
+            lastClearedSteps = steps
+        }
         if recordHistory && steps.count >= 2 {
             recordRecentRun(steps)
         }
@@ -546,6 +591,43 @@ public final class PasteSequenceController {
             isDrawerExpanded = false
         }
         persistActiveSteps()
+    }
+
+    /// Restores the steps from the most recent `clear()` call.
+    @discardableResult
+    public func undoLastClear() -> Bool {
+        let restored = sanitizedSteps(lastClearedSteps)
+        guard !restored.isEmpty else { return false }
+        lastClearedSteps.removeAll()
+        touchActivity()
+        steps = restored
+        currentIndex = (!removeAfterPaste && orderMode == .lifo) ? max(0, steps.count - 1) : 0
+        initialRunCount = steps.count
+        consumedHistory.removeAll()
+        isPaused = false
+        justCompleted = false
+        persistActiveSteps()
+        return true
+    }
+
+    /// Clears all in-memory Sequence state WITHOUT writing new JSON files and awaits any pending
+    /// background disk writes so Factory Reset never races with detached persistence tasks.
+    public func clearAndDrainForReset() async {
+        completionResetTask?.cancel()
+        completionResetTask = nil
+        justCompleted = false
+        steps.removeAll()
+        consumedHistory.removeAll()
+        savedPresets.removeAll()
+        recentRuns.removeAll()
+        burstSuggestedItems.removeAll()
+        recentCopyRecords.removeAll()
+        currentIndex = 0
+        initialRunCount = 0
+        isRecording = false
+        isPaused = false
+        isDrawerExpanded = false
+        await diskWriteQueue.enqueue {}
     }
 
     // MARK: - Saved Sequence Presets ("Recipes"), Recent Runs & JSON Export/Import
@@ -644,8 +726,23 @@ public final class PasteSequenceController {
     }
 
     public func deletePreset(id: UUID) {
+        if let removed = savedPresets.first(where: { $0.id == id }) {
+            lastDeletedPreset = removed
+        }
         savedPresets.removeAll { $0.id == id }
         persistPresets()
+    }
+
+    /// Restores the most recently deleted saved preset.
+    @discardableResult
+    public func undoLastPresetDelete() -> SavedSequencePreset? {
+        guard let preset = lastDeletedPreset else { return nil }
+        lastDeletedPreset = nil
+        if !savedPresets.contains(where: { $0.id == preset.id }) {
+            savedPresets.insert(preset, at: 0)
+        }
+        persistPresets()
+        return preset
     }
 
     public func restoreRecentRun(at index: Int) {
@@ -728,9 +825,7 @@ public final class PasteSequenceController {
     }
 
     private static var persistenceDirectory: URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let dir = appSupport.appendingPathComponent("PasteArc", isDirectory: true)
+        let dir = StorageLocationResolver.activePaths().rootDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
         return dir
@@ -753,7 +848,6 @@ public final class PasteSequenceController {
         SettingsStore.set(pace.rawValue, for: .seqPace)
         SettingsStore.set(alwaysPlainText, for: .seqAlwaysPlainText)
         SettingsStore.set(appAwareDelimiterEnabled, for: .seqAppAwareDelimiter)
-        SettingsStore.set(autoHijackCmdV, for: .seqAutoHijackCmdV)
         SettingsStore.set(autoClearIdleMinutes, for: .seqAutoClearIdleMinutes)
         SettingsStore.set(hudPosition.rawValue, for: .seqHudPosition)
         SettingsStore.set(hudDensity.rawValue, for: .seqHudDensity)
@@ -819,7 +913,6 @@ public final class PasteSequenceController {
         if SettingsStore.hasValue(for: .seqAppAwareDelimiter) {
             appAwareDelimiterEnabled = SettingsStore.bool(for: .seqAppAwareDelimiter)
         }
-        autoHijackCmdV = SettingsStore.bool(for: .seqAutoHijackCmdV)
         autoClearIdleMinutes = SettingsStore.int(for: .seqAutoClearIdleMinutes, default: 0)
         if !SettingsStore.bool(for: .seqHudPositionMigratedTopCenter) {
             SettingsStore.set(true, for: .seqHudPositionMigratedTopCenter)
