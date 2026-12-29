@@ -15,8 +15,8 @@ struct SettingsAppearanceSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             SettingsGroupCard(
-                title: "Interface Surface",
-                footer: "Both Liquid Glass and Solid automatically follow your macOS Light & Dark Mode settings and honor Reduce Transparency.",
+                title: "Theme & Surface",
+                footer: "Choose Liquid Glass or Solid and match your Mac's Light & Dark Mode—or lock PasteArc to Light or Dark.",
                 isSolid: isSolid,
                 fontScale: scale
             ) {
@@ -24,6 +24,17 @@ struct SettingsAppearanceSection: View {
                     selection: $coordinator.surfaceAppearance,
                     fontScale: scale
                 )
+                SettingsRowDivider()
+                SettingsControlRow(
+                    "Color Theme",
+                    subtitle: "Applies across Main Stage, Menu Bar, Settings, Air Clips, and HUDs.",
+                    fontScale: scale
+                ) {
+                    ColorThemeModePicker(
+                        selection: $coordinator.colorThemeMode,
+                        fontScale: scale
+                    )
+                }
             }
 
             SettingsGroupCard(title: "Window & Density", isSolid: isSolid, fontScale: scale) {

@@ -596,6 +596,27 @@ public final class AppCoordinator {
             if newValue != oldValue { onDisplayEnvironmentChanged?() }
         }
     }
+    public var colorThemeMode: ColorThemeMode {
+        get { preferences.colorThemeMode }
+        set {
+            let oldValue = preferences.colorThemeMode
+            preferences.colorThemeMode = newValue
+            if newValue != oldValue {
+                applyColorThemeMode()
+                onDisplayEnvironmentChanged?()
+            }
+        }
+    }
+    public func applyColorThemeMode() {
+        switch colorThemeMode {
+        case .system:
+            NSApp?.appearance = nil
+        case .light:
+            NSApp?.appearance = NSAppearance(named: .aqua)
+        case .dark:
+            NSApp?.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
     public var isWindowPinned: Bool {
         get { preferences.isWindowPinned }
         set { preferences.isWindowPinned = newValue }

@@ -253,8 +253,17 @@ func runModernFeaturesAndRegressionSuite(check: (Bool, String) -> Void) {
         check(settingsWinSrc.contains(".environment(\\.pasteArcIsSolidSurface, isSolid)"), "Suite21E: SettingsWindowView injects pasteArcIsSolidSurface environment")
         check(menuBarSrc.contains(".environment(\\.pasteArcIsSolidSurface, isSolid)"), "Suite21E: MenuBarPopoverView injects pasteArcIsSolidSurface environment")
         check(appSrc.contains("NativeMenuPresenter.isSolidSurface = (coord.surfaceAppearance == .solid)"), "Suite21E: PasteArcApp syncs NativeMenuPresenter.isSolidSurface live with surfaceAppearance")
+        check(appSrc.contains("coord.applyColorThemeMode()"), "Suite21E: PasteArcApp applies ColorThemeMode to NSApp.appearance at launch & on change")
     } else {
         check(false, "Suite21E: Surface consistency source files must be readable")
+    }
+
+    if let appearanceSectionSrc = readSrc("PasteArcApp/Features/Settings/SettingsAppearanceSection.swift"),
+       let coordSrc = readSrc("PasteArcApp/Coordinator/AppCoordinator.swift") {
+        check(appearanceSectionSrc.contains("ColorThemeModePicker("), "Suite21E: SettingsAppearanceSection exposes System/Light/Dark ColorThemeModePicker")
+        check(coordSrc.contains("public func applyColorThemeMode()"), "Suite21E: AppCoordinator exposes applyColorThemeMode() backed by NSApp.appearance")
+    } else {
+        check(false, "Suite21E: ColorThemeMode source files must be readable")
     }
 
     print("✅ Suite 22 (Modern Features — Runtime NativeMenuBuilder, Full-Screen Space Safety, 4-State Surface Consistency & Feature-Toggle Isolation): PASS")

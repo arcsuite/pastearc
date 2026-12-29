@@ -148,6 +148,9 @@ public final class UserPreferencesStore {
     public var surfaceAppearance: SurfaceAppearanceStyle {
         didSet { SettingsStore.set(surfaceAppearance.rawValue, for: .surfaceAppearance) }
     }
+    public var colorThemeMode: ColorThemeMode {
+        didSet { SettingsStore.set(colorThemeMode.rawValue, for: .colorThemeMode) }
+    }
     public var isWindowPinned: Bool {
         didSet { SettingsStore.set(isWindowPinned, for: .isWindowPinned) }
     }
@@ -378,6 +381,13 @@ public final class UserPreferencesStore {
             self.surfaceAppearance = parsedAppearance
         } else {
             self.surfaceAppearance = .liquidGlass
+        }
+
+        if let savedTheme = SettingsStore.string(for: .colorThemeMode),
+           let parsedTheme = ColorThemeMode(rawValue: savedTheme) {
+            self.colorThemeMode = parsedTheme
+        } else {
+            self.colorThemeMode = .system
         }
 
         self.isWindowPinned = SettingsStore.bool(for: .isWindowPinned)

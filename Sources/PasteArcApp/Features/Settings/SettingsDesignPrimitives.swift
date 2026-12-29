@@ -229,6 +229,75 @@ struct SurfaceAppearanceSwitcherCard: View {
     }
 }
 
+/// Tactile 3-way Color Theme selector (**System**, **Light**, **Dark**) for Settings → Appearance.
+/// Drives `NSApp.appearance` globally across every PasteArc surface with 0% idle CPU.
+struct ColorThemeModePicker: View {
+    @Binding var selection: ColorThemeMode
+    let fontScale: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var themeNamespace
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(ColorThemeMode.allCases) { mode in
+                let isSelected = selection == mode
+                Button {
+                    guard selection != mode else { return }
+                    withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
+                        selection = mode
+                    }
+                    HapticDetentEngine.scrubTick()
+                } label: {
+                    HStack(spacing: 4.5) {
+                        Image(systemName: mode.symbolName)
+                            .font(.system(size: 10.5 * fontScale, weight: .semibold))
+                        Text(mode.displayName)
+                            .font(.system(size: 11.5 * fontScale, weight: isSelected ? .semibold : .medium))
+                    }
+                    .foregroundStyle(isSelected ? ColorTokens.accent : ColorTokens.secondaryText)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5.5)
+                    .background {
+                        if isSelected {
+                            if reduceMotion {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(ColorTokens.accent.opacity(colorScheme == .dark ? 0.22 : 0.14))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .strokeBorder(ColorTokens.accent.opacity(0.45), lineWidth: 0.75)
+                                    )
+                            } else {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(ColorTokens.accent.opacity(colorScheme == .dark ? 0.22 : 0.14))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .strokeBorder(ColorTokens.accent.opacity(0.45), lineWidth: 0.75)
+                                    )
+                                    .matchedGeometryEffect(id: "ColorThemeSelectionPill", in: themeNamespace)
+                            }
+                        }
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(mode.displayName) theme")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                .fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.07), lineWidth: 0.6)
+        )
+    }
+}
+
 private struct SurfaceOptionTile: View {
     let style: SurfaceAppearanceStyle
     let isSelected: Bool

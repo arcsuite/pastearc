@@ -16,6 +16,7 @@ public enum SettingsStore {
         case ignoreUniversalClipboard = "PasteArc.ignoreUniversalClipboard"
         case viewMode = "PasteArc.viewMode"
         case surfaceAppearance = "PasteArc.surfaceAppearance"
+        case colorThemeMode = "PasteArc.colorThemeMode"
         case isWindowPinned = "PasteArc.isWindowPinned"
         case isCompactDensity = "PasteArc.isCompactDensity"
         case showScrollbars = "PasteArc.showScrollbars"

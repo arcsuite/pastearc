@@ -103,8 +103,10 @@ struct PasteArcApp: App {
         coord.onDismissAirClipForClipID = { clipID in
             airClips.dismissIfMatchingClipID(clipID, reason: .secretExpired)
         }
+        coord.applyColorThemeMode()
         NativeMenuPresenter.isSolidSurface = (coord.surfaceAppearance == .solid)
         coord.onDisplayEnvironmentChanged = {
+            coord.applyColorThemeMode()
             NativeMenuPresenter.isSolidSurface = (coord.surfaceAppearance == .solid)
             airClips.refreshDisplayEnvironment()
             inlineHook.updateDisplayEnvironment()
@@ -617,7 +619,10 @@ struct PasteArcApp: App {
             }
         )
         Self.presentMainStageHandler = presentStage
-        appDelegate.onApplyDockPolicy = { coord.applyDockIconPolicy() }
+        appDelegate.onApplyDockPolicy = {
+            coord.applyDockIconPolicy()
+            coord.applyColorThemeMode()
+        }
         appDelegate.onPresentMainStage = presentStage
         appDelegate.isMainStageVisible = { panel.isVisible }
         appDelegate.isAuxiliaryWindowVisible = { settings.isVisible || ghost.isVisible || menuBar.isVisible || Self.studioController.isVisible }
