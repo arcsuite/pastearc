@@ -209,12 +209,14 @@ final class MenuBarController: NSObject {
         if reduceMotion {
             targetPanel.setFrame(targetFrame, display: true)
             targetPanel.alphaValue = 1.0
+            targetPanel.orderFrontRegardless()
             targetPanel.makeKeyAndOrderFront(nil)
         } else {
             var startFrame = targetFrame
             startFrame.origin.y += 5
             targetPanel.setFrame(startFrame, display: true)
             targetPanel.alphaValue = 0.0
+            targetPanel.orderFrontRegardless()
             targetPanel.makeKeyAndOrderFront(nil)
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.14
@@ -224,7 +226,6 @@ final class MenuBarController: NSObject {
             }
         }
 
-        NSApp.activate(ignoringOtherApps: true)
         installDismissMonitors()
         refreshStatusAppearance()
     }
@@ -435,6 +436,8 @@ final class MenuBarController: NSObject {
         quitItem.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         menu.addItem(quitItem)
 
+        NativeContextMenuState.shared.isMenuOpen = true
+        defer { NativeContextMenuState.shared.isMenuOpen = false }
         statusItem?.menu = menu
         button.performClick(nil)
         statusItem?.menu = nil
@@ -517,6 +520,9 @@ final class MenuBarController: NSObject {
 
         globalMouseMonitor = ScopedEventMonitor.global(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self, self.isVisible else { return }
+            guard !NativeContextMenuState.shared.isMenuOpen else { return }
+            let mouseLoc = NSEvent.mouseLocation
+            if let frame = self.panel?.frame, frame.contains(mouseLoc) { return }
             self.hidePopover(restoreFocus: false)
         }
 
@@ -538,7 +544,7 @@ final class MenuBarController: NSObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.isVisible else { return }
+                guard let self, self.isVisible, !NativeContextMenuState.shared.isMenuOpen else { return }
                 self.hidePopover(restoreFocus: false)
             }
         }

@@ -159,8 +159,9 @@ public final class FloatingPanelController: NSObject, NSWindowDelegate {
         if activateOnShow {
             NSApplication.shared.activate(ignoringOtherApps: true)
         }
-        // SpotlightPanel is `.nonactivatingPanel` with `canBecomeKey = true`, so `makeKeyAndOrderFront`
-        // gives MainStageKeyRouter 100% native local keyboard routing with ZERO global Carbon hotkey hijacking.
+        // SpotlightPanel is `.nonactivatingPanel` with `canBecomeKey = true`, so `orderFrontRegardless` +
+        // `makeKeyAndOrderFront` floats directly over Full-Screen Spaces without switching Desktops.
+        targetPanel.orderFrontRegardless()
         targetPanel.makeKeyAndOrderFront(nil)
 
         self.mainPanel = targetPanel
@@ -264,7 +265,7 @@ public final class FloatingPanelController: NSObject, NSWindowDelegate {
 
     public func activatePanelForSearch() {
         guard let panel = mainPanel, panel.isVisible else { return }
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        panel.orderFrontRegardless()
         panel.makeKeyAndOrderFront(nil)
     }
 
@@ -283,13 +284,13 @@ public final class FloatingPanelController: NSObject, NSWindowDelegate {
         panel.maxSize = NSSize(width: 1760, height: 920)
         panel.acceptsMouseMovedEvents = true
         panel.isFloatingPanel = true
-        panel.level = .floating
+        panel.level = .statusBar
         panel.isMovable = true
         panel.isMovableByWindowBackground = false
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.onUserResizeCompleted = { [weak self] newFrame in
             guard let self else { return }

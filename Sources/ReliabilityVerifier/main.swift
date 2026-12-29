@@ -1173,6 +1173,7 @@ Task { @MainActor in
             let actionCommitDir = try makeTempDir("action-commit")
             try await runActionCommitAndContractSuite(tempDir: actionCommitDir, check: verifier.check)
             runBurnCopySuite(check: verifier.check)
+            runModernFeaturesAndRegressionSuite(check: verifier.check)
         }
         if includeStress {
             let stressDir = try makeTempDir("stress")

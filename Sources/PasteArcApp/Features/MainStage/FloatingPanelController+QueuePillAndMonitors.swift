@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import AppCore
 import CoreModels
+import DesignSystem
 import PlatformServices
 
 /// Dedicated SRP extension for `FloatingPanelController` Visual Paste Sequence mini-HUD pill,
@@ -11,6 +12,7 @@ extension FloatingPanelController {
     /// Returns true while PasteArc owns an active modal, sheet, Quick Look panel, popover, Share picker, or menu
     /// spawned from Main Stage (excluding Settings and Revolver).
     func hasActiveOwnedAuxWindow() -> Bool {
+        if NativeContextMenuState.shared.isMenuOpen { return true }
         if NativeQuickLookController.shared.isVisible { return true }
         if NSApp.modalWindow != nil { return true }
         if let panel = mainPanel, panel.attachedSheet != nil { return true }
@@ -153,7 +155,7 @@ extension FloatingPanelController {
             defer: false
         )
         panel.isFloatingPanel = true
-        panel.level = .floating
+        panel.level = .statusBar
         panel.isMovable = false
         panel.isMovableByWindowBackground = false
         panel.backgroundColor = .clear

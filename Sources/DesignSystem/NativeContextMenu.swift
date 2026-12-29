@@ -1,6 +1,17 @@
 import AppKit
 import SwiftUI
 
+/// Shared main-actor state tracking whether a native AppKit context menu is currently open.
+/// Floating `.nonactivatingPanel` controllers (`FloatingPanelController`, `MenuBarController`,
+/// `InlineGhostPanelController`, `AirClipPanelController`) consult this flag so opening a
+/// right-click menu over a Full-Screen Space or secondary Desktop never triggers auto-dismissal.
+@MainActor
+public final class NativeContextMenuState {
+    public static let shared = NativeContextMenuState()
+    public var isMenuOpen: Bool = false
+    private init() {}
+}
+
 /// Declarative item for a 100% native AppKit `NSMenu` context menu.
 /// Guarantees crisp, monochrome SF Symbol icons on macOS 14–27 where SwiftUI's
 /// `.contextMenu` bridge strips `Label(..., systemImage:)` icons by default.
@@ -42,8 +53,20 @@ public enum NativeMenuBuilder {
     public static func buildMenu(from entries: [NativeMenuEntry]) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        menu.showsStateColumn = true
+        menu.font = NSFont.menuFont(ofSize: 13)
         populate(menu: menu, with: entries)
         return menu
+    }
+
+    private static func makeSymbolImage(_ systemName: String?) -> NSImage? {
+        guard let systemName, !systemName.isEmpty,
+              let base = NSImage(systemSymbolName: systemName, accessibilityDescription: nil) else {
+            return nil
+        }
+        let configured = base.withSymbolConfiguration(symbolConfig) ?? base
+        configured.isTemplate = true
+        return configured
     }
 
     private static func populate(menu: NSMenu, with entries: [NativeMenuEntry]) {
@@ -66,25 +89,17 @@ public enum NativeMenuBuilder {
                 item.representedObject = trampoline
                 item.isEnabled = isEnabled
                 item.state = isChecked ? .on : .off
-                if let systemImage,
-                   let image = NSImage(systemSymbolName: systemImage, accessibilityDescription: nil)?
-                       .withSymbolConfiguration(symbolConfig) {
-                    image.isTemplate = true
-                    item.image = image
-                }
+                item.image = makeSymbolImage(systemImage)
                 menu.addItem(item)
                 lastWasSeparator = false
             case .submenu(let title, let systemImage, let children):
                 guard !children.isEmpty else { continue }
                 let parentItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-                if let systemImage,
-                   let image = NSImage(systemSymbolName: systemImage, accessibilityDescription: nil)?
-                       .withSymbolConfiguration(symbolConfig) {
-                    image.isTemplate = true
-                    parentItem.image = image
-                }
+                parentItem.image = makeSymbolImage(systemImage)
                 let sub = NSMenu()
                 sub.autoenablesItems = false
+                sub.showsStateColumn = true
+                sub.font = NSFont.menuFont(ofSize: 13)
                 populate(menu: sub, with: children)
                 parentItem.submenu = sub
                 menu.addItem(parentItem)
@@ -102,6 +117,12 @@ public enum NativeMenuBuilder {
 private final class NativeContextMenuHostView: NSView {
     var menuBuilder: (() -> [NativeMenuEntry])?
 
+    /// Critical for `.nonactivatingPanel` overlays over Full-Screen Spaces and other Desktops:
+    /// AppKit delivers right-clicks immediately even when `NSApp.isActive == false`.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let event = NSApp.currentEvent else { return nil }
         let isContextClick = event.type == .rightMouseDown
@@ -110,9 +131,31 @@ private final class NativeContextMenuHostView: NSView {
         return super.hitTest(point)
     }
 
+    override func rightMouseDown(with event: NSEvent) {
+        presentContextMenu(with: event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control) {
+            presentContextMenu(with: event)
+        } else {
+            super.mouseDown(with: event)
+        }
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard let entries = menuBuilder?(), !entries.isEmpty else { return nil }
-        return NativeMenuBuilder.buildMenu(from: entries)
+        // Handled directly in `rightMouseDown(with:)` / `mouseDown(with:)` via `NSMenu.popUp`
+        // so Full-Screen non-activating panels never trigger Space switching or double menus.
+        nil
+    }
+
+    private func presentContextMenu(with event: NSEvent) {
+        guard let entries = menuBuilder?(), !entries.isEmpty else { return }
+        let menu = NativeMenuBuilder.buildMenu(from: entries)
+        let localPoint = convert(event.locationInWindow, from: nil)
+        NativeContextMenuState.shared.isMenuOpen = true
+        defer { NativeContextMenuState.shared.isMenuOpen = false }
+        menu.popUp(positioning: nil, at: localPoint, in: self)
     }
 }
 
@@ -132,7 +175,8 @@ private struct NativeContextMenuRepresentable: NSViewRepresentable {
 
 public extension View {
     /// Attaches a 100% native AppKit right-click / Control-click `NSMenu` with guaranteed
-    /// SF Symbol icons while remaining completely transparent to left-clicks, drags, hovers, and scrolling.
+    /// SF Symbol icons and Full-Screen `.nonactivatingPanel` reliability while remaining
+    /// completely transparent to left-clicks, drags, hovers, and scrolling.
     func nativeContextMenu(_ entries: @escaping () -> [NativeMenuEntry]) -> some View {
         overlay(NativeContextMenuRepresentable(menuBuilder: entries))
     }

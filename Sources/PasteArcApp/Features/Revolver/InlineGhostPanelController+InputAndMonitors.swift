@@ -3,6 +3,7 @@ import CoreGraphics
 import SwiftUI
 import AppCore
 import CoreModels
+import DesignSystem
 import PasteDispatch
 import PlatformServices
 
@@ -189,7 +190,7 @@ extension InlineGhostPanelController {
         }
 
         let handlePotentialOutsideClick: @MainActor () -> Void = { [weak self] in
-            guard let self, self.isVisible, let frame = self.panel?.frame else { return }
+            guard let self, self.isVisible, !NativeContextMenuState.shared.isMenuOpen, let frame = self.panel?.frame else { return }
             guard Date().timeIntervalSince(self.lastShownAt) > 0.12 else { return }
             let clickLocation = NSEvent.mouseLocation
             let clickedContextMenu = NSApp.windows.contains { win in
@@ -372,7 +373,7 @@ extension InlineGhostPanelController {
     }
 
     func handleRevolverKey(keyCode: UInt16, modifiers: RevolverKeyModifiers) -> Bool {
-        guard isVisible, !stateMachine.isStamping, !isContextMenuVisible else { return false }
+        guard isVisible, !stateMachine.isStamping, !isContextMenuVisible, !NativeContextMenuState.shared.isMenuOpen else { return false }
         guard let command = RevolverKeyRouter.route(
             keyCode: keyCode,
             modifiers: modifiers,

@@ -549,7 +549,7 @@ public final class InlineTextFieldHookController: NSObject {
             defer: false
         )
         hud.isFloatingPanel = true
-        hud.level = .floating
+        hud.level = .statusBar
         hud.isMovable = false
         hud.isMovableByWindowBackground = false
         hud.backgroundColor = .clear

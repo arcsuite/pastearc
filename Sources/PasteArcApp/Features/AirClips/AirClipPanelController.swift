@@ -752,7 +752,7 @@ private final class AirClipPanel: NSPanel {
             defer: false
         )
         isFloatingPanel = true
-        level = .floating
+        level = .statusBar
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         isOpaque = false
@@ -861,6 +861,15 @@ private final class AirClipInteractiveHostView: NSView {
     }
 
     override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard let ctxMenu = buildAirClipContextMenu() else { return }
+        let localPoint = convert(event.locationInWindow, from: nil)
+        NativeContextMenuState.shared.isMenuOpen = true
+        defer { NativeContextMenuState.shared.isMenuOpen = false }
+        ctxMenu.popUp(positioning: nil, at: localPoint, in: self)
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
@@ -881,7 +890,9 @@ private final class AirClipInteractiveHostView: NSView {
         addCursorRect(cornerRect, cursor: .crosshair)
     }
 
-    override func menu(for event: NSEvent) -> NSMenu? {
+    override func menu(for event: NSEvent) -> NSMenu? { nil }
+
+    private func buildAirClipContextMenu() -> NSMenu? {
         let menu = NSMenu(title: "Air Clip")
 
         let pasteItem = NSMenuItem(title: "Paste into Active App", action: #selector(handleMenuPaste), keyEquivalent: "")

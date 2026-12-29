@@ -129,7 +129,7 @@ public final class ShakeWheelStudioController: NSObject {
             defer: false
         )
         win.isFloatingPanel = true
-        win.level = .floating
+        win.level = .statusBar
         win.isMovable = false
         win.isMovableByWindowBackground = false
         win.backgroundColor = .clear

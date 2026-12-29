@@ -106,7 +106,7 @@ func runStressBenchmarkSuite(
 
     print(String(format: "  [11A] Generated %d clips in %@ | SQLite+FTS5 Insert: %.2f s (%.0f clips/s) | WAL Checkpoint: %@ | DB Size: %.2f MB",
                  clipCount, formatMS(genElapsed), insertElapsed, insertsPerSec, formatMS(checkpointElapsed), dbSizeMB))
-    check(insertsPerSec > 200, "Stress 11A: SQLite+FTS5 insert throughput > 200 clips/s (got \(Int(insertsPerSec)))")
+    check(insertsPerSec > 500, "Stress 11A: SQLite+FTS5 insert throughput > 500 clips/s (got \(Int(insertsPerSec)))")
 
     let fetch500Start = CFAbsoluteTimeGetCurrent()
     let fetched500 = try await store.fetch(matching: ClipQuery(limit: 500))
@@ -150,7 +150,7 @@ func runStressBenchmarkSuite(
     let ftsMax = searchTimes.last ?? 0
     print("  [11A] FTS5 Search (50 queries @ \(clipCount) clips): p50=\(formatMS(ftsP50)) | p95=\(formatMS(ftsP95)) | max=\(formatMS(ftsMax))")
     check(exactHitsVerified, "Stress 11A: FTS5 exact-hit & zero-hit queries accurate at \(clipCount) clips")
-    check(ftsP95 < 0.10, "Stress 11A: FTS5 p95 search latency under 100ms (got \(formatMS(ftsP95)))")
+    check(ftsP95 < 0.030, "Stress 11A: FTS5 p95 search latency under 30ms (got \(formatMS(ftsP95)))")
 
     // MARK: 11B. ClipProjectionCache Scaling & Rapid Keystroke Simulation (10,000 clips)
     let cache = ClipProjectionCache()
@@ -232,6 +232,7 @@ func runStressBenchmarkSuite(
     let typeMax = typingTimes.last ?? 0
     print("  [11B] Projection Cold (\(clipCount) clips): \(modeTimings.joined(separator: " | "))")
     print("  [11B] Cache Hit: \(formatMS(hitElapsed)) | Typing 25 keystrokes: p50=\(formatMS(typeP50)) | p95=\(formatMS(typeP95)) | max=\(formatMS(typeMax))")
+    check(typeP95 < 0.050, "Stress 11B: 25-keystroke typing p95 latency on \(clipCount) clips under 50ms (got \(formatMS(typeP95)))")
 
     // MARK: 11C. Heavy Concurrent Mutation & Write-Queue Burst (1,000 interleaved ops)
     let burstDB = tempDir.appendingPathComponent("stress-burst.sqlite")
@@ -332,16 +333,52 @@ func runStressBenchmarkSuite(
 
     print(String(format: "  [11D] 10,000 120Hz Shake+HitTest frames: %@ (%.2f µs/frame) | 500 Revolver races: %d/500 safe | 200 XPC Barriers: %@ (%d/200)",
                  formatMS(inputElapsed), perFrameUS, staleRejections, formatMS(barrierElapsed), barrierSuccesses))
-    check(hitCount > 0 && perFrameUS < 100.0, "Stress 11D: 120Hz Shake+HitTest frame cost under 100µs (got \(String(format: "%.2f", perFrameUS))µs)")
+    check(hitCount > 0 && perFrameUS < 10.0, "Stress 11D: 120Hz Shake+HitTest frame cost under 10µs (got \(String(format: "%.2f", perFrameUS))µs)")
     check(staleRejections == 500, "Stress 11D: All 500 Revolver rapid hide/show generation races safely rejected")
     check(barrierSuccesses == 200, "Stress 11D: All 200 multithreaded DynamicDragPayloadRegistry barriers succeeded cleanly")
 
-    // MARK: 11E. Memory Footprint Snapshot
+    // MARK: 11E. Offloaded Binary BlobStore & Orphan Sweep Stress (500 x 32KB blobs)
+    let blobStressDir = tempDir.appendingPathComponent("stress-blobs", isDirectory: true)
+    let stressBlobStore = try ContentAddressedBlobStore(rootDirectory: blobStressDir)
+    let blobCount = 500
+    var activeRefs = Set<String>()
+    var orphanRefs: [String] = []
+    let blobWriteStart = CFAbsoluteTimeGetCurrent()
+    for i in 0..<blobCount {
+        var bytes = Data(repeating: UInt8(i % 251), count: 32_768)
+        let tag = withUnsafeBytes(of: i.littleEndian) { Data($0) }
+        bytes.replaceSubrange(0..<tag.count, with: tag)
+        let ref = try await stressBlobStore.store(bytes)
+        if i < blobCount / 2 {
+            activeRefs.insert(ref)
+        } else {
+            orphanRefs.append(ref)
+        }
+    }
+    let dupTag = withUnsafeBytes(of: Int(0).littleEndian) { Data($0) }
+    var dupBytes = Data(repeating: 0, count: 32_768)
+    dupBytes.replaceSubrange(0..<dupTag.count, with: dupTag)
+    let dupRef = try await stressBlobStore.store(dupBytes)
+    let blobWriteElapsed = CFAbsoluteTimeGetCurrent() - blobWriteStart
+
+    let sweepStart = CFAbsoluteTimeGetCurrent()
+    let swept = try await stressBlobStore.sweepOrphans(retaining: activeRefs)
+    let sweepElapsed = CFAbsoluteTimeGetCurrent() - sweepStart
+    let sampleReloaded = try await stressBlobStore.load(reference: dupRef)
+
+    print(String(format: "  [11E] BlobStore (500 x 32KB = 16MB): write=%@ | sweep(%d orphans)=%@",
+                 formatMS(blobWriteElapsed), swept, formatMS(sweepElapsed)))
+    check(activeRefs.contains(dupRef), "Stress 11E: ContentAddressedBlobStore deduplicates identical 32KB binary payload")
+    check(swept == orphanRefs.count, "Stress 11E: Orphan sweep reclaimed exact count (\(swept)/\(orphanRefs.count))")
+    check(sampleReloaded == dupBytes, "Stress 11E: Active blob bytes remain intact after orphan sweep")
+    check(blobWriteElapsed < 2.0 && sweepElapsed < 0.5, "Stress 11E: BlobStore write & sweep stay within latency budget")
+
+    // MARK: 11F. Memory Footprint Snapshot
     let peakRAM = currentMaxResidentMB()
     generatedClips.removeAll(keepingCapacity: false)
-    print(String(format: "  [11E] Peak Resident Memory (ru_maxrss): Baseline=%.1f MB | Peak (10k clips)=%.1f MB",
+    print(String(format: "  [11F] Peak Resident Memory (ru_maxrss): Baseline=%.1f MB | Peak (10k clips + 16MB blobs)=%.1f MB",
                  baselineRAM, peakRAM))
-    check(peakRAM > 0 && peakRAM < 400.0, "Stress 11E: Peak resident memory under 400 MB at \(clipCount) clips (got \(String(format: "%.1f", peakRAM)) MB)")
+    check(peakRAM > 0 && peakRAM < 200.0, "Stress 11F: Peak resident memory under 200 MB at \(clipCount) clips (got \(String(format: "%.1f", peakRAM)) MB)")
 
-    print("✅ Suite 11 (Stress & Volume Benchmark — \(clipCount) Clips, FTS5, Projection, Queue Burst, 120Hz & RAM): PASS")
+    print("✅ Suite 11 (Stress & Volume Benchmark — \(clipCount) Clips, FTS5, Projection, Queue Burst, 120Hz, BlobStore & RAM): PASS")
 }
