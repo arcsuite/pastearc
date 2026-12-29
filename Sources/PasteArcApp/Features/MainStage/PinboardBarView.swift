@@ -180,49 +180,39 @@ struct PinboardBarView: View {
                             coordinator: coordinator
                         )
                     )
-                    .contextMenu {
+                    .nativeContextMenu {
+                        var entries: [NativeMenuEntry] = []
                         if coordinator.pasteSequenceEnabled {
-                            Button {
+                            entries.append(.item(title: "Run as Paste Sequence", systemImage: "arrow.right.to.line.compact") {
                                 coordinator.runPinboardAsSequence(board)
-                            } label: {
-                                Label("Run as Paste Sequence", systemImage: "arrow.right.to.line.compact")
-                            }
-                            Divider()
+                            })
+                            entries.append(.separator)
                         }
-                        Button {
+                        entries.append(.item(title: "Edit Pinboard (Name, Icon & Color)…", systemImage: "pencil") {
                             creatorState.editName = board.name
                             creatorState.editSymbol = board.symbolName
                             creatorState.editAccent = board.accentToken
                             creatorState.editingBoardID = board.id
-                        } label: {
-                            Label("Edit Pinboard (Name, Icon & Color)…", systemImage: "pencil")
-                        }
+                        })
                         if idx > 0 {
-                            Button {
+                            entries.append(.item(title: "Move Left", systemImage: "arrow.left") {
                                 coordinator.movePinboard(board, direction: -1)
-                            } label: {
-                                Label("Move Left", systemImage: "arrow.left")
-                            }
+                            })
                         }
                         if idx < coordinator.pinboards.count - 1 {
-                            Button {
+                            entries.append(.item(title: "Move Right", systemImage: "arrow.right") {
                                 coordinator.movePinboard(board, direction: 1)
-                            } label: {
-                                Label("Move Right", systemImage: "arrow.right")
-                            }
+                            })
                         }
-                        Divider()
-                        Button {
+                        entries.append(.separator)
+                        entries.append(.item(title: "Export Pinboard (JSON)…", systemImage: "square.and.arrow.up") {
                             coordinator.exportPinboardJSON(board)
-                        } label: {
-                            Label("Export Pinboard (JSON)…", systemImage: "square.and.arrow.up")
-                        }
-                        Divider()
-                        Button(role: .destructive) {
+                        })
+                        entries.append(.separator)
+                        entries.append(.item(title: "Delete Pinboard…", systemImage: "trash") {
                             coordinator.confirmAndDeletePinboard(board)
-                        } label: {
-                            Label("Delete Pinboard…", systemImage: "trash")
-                        }
+                        })
+                        return entries
                     }
                     .popover(isPresented: Binding(
                         get: { creatorState.editingBoardID == board.id },

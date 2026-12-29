@@ -267,7 +267,7 @@ struct ClipCardView: View {
                 }
             )
         )
-        .contextMenu { cardContextMenu }
+        .nativeContextMenu { buildCardContextMenuEntries() }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityTitle)
         .accessibilityHint(

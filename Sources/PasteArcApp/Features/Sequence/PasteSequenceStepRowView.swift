@@ -166,58 +166,49 @@ struct SequenceStepRowView: View {
                 onSelectClip(clipID)
             }
         }
-        .contextMenu {
-            Button(action: onEditStep) {
-                Label("Edit Step / Label…", systemImage: "pencil")
-            }
-
+        .nativeContextMenu {
+            var entries: [NativeMenuEntry] = [
+                .item(title: "Edit Step / Label…", systemImage: "pencil", action: onEditStep)
+            ]
             if step.clipItem != nil {
-                Toggle("Force Plain Text", isOn: Binding(
-                    get: { step.forcePlainText },
-                    set: { sequence.updateStep(id: step.id, forcePlainText: $0) }
-                ))
+                entries.append(.item(
+                    title: "Force Plain Text",
+                    systemImage: "text.alignleft",
+                    isChecked: step.forcePlainText
+                ) {
+                    sequence.updateStep(id: step.id, forcePlainText: !step.forcePlainText)
+                })
 
-                Menu {
-                    Button {
+                var transformChildren: [NativeMenuEntry] = [
+                    .item(title: "None", systemImage: nil, isChecked: step.transform == nil) {
                         sequence.updateStep(id: step.id, transform: .some(nil))
-                    } label: {
-                        if step.transform == nil {
-                            Label("None", systemImage: "checkmark")
-                        } else {
-                            Text("None")
-                        }
+                    },
+                    .separator
+                ]
+                for t in [TextTransformation.trimWhitespace, .uppercase, .lowercase, .titleCase, .stripURLTrackers, .prettyPrintJSON] {
+                    let icon: String = switch t {
+                    case .trimWhitespace: "scissors"
+                    case .uppercase: "textformat.size.larger"
+                    case .lowercase: "textformat.size.smaller"
+                    case .titleCase: "textformat"
+                    case .stripURLTrackers: "link.badge.plus"
+                    case .prettyPrintJSON: "curlybraces"
+                    default: "wand.and.stars"
                     }
-                    Divider()
-                    ForEach([TextTransformation.trimWhitespace, .uppercase, .lowercase, .titleCase, .stripURLTrackers, .prettyPrintJSON], id: \.self) { t in
-                        Button {
-                            sequence.updateStep(id: step.id, transform: .some(t))
-                        } label: {
-                            let icon: String = switch t {
-                            case .trimWhitespace: "scissors"
-                            case .uppercase: "textformat.size.larger"
-                            case .lowercase: "textformat.size.smaller"
-                            case .titleCase: "textformat"
-                            case .stripURLTrackers: "link.badge.plus"
-                            case .prettyPrintJSON: "curlybraces"
-                            default: "wand.and.stars"
-                            }
-                            Label(t.displayName, systemImage: step.transform == t ? "checkmark" : icon)
-                        }
-                    }
-                } label: {
-                    Label("Per-Step Transform", systemImage: "wand.and.stars")
+                    transformChildren.append(.item(
+                        title: t.displayName,
+                        systemImage: icon,
+                        isChecked: step.transform == t
+                    ) {
+                        sequence.updateStep(id: step.id, transform: .some(t))
+                    })
                 }
+                entries.append(.submenu(title: "Per-Step Transform", systemImage: "wand.and.stars", children: transformChildren))
             }
-
-            Divider()
-
-            Button(action: onMakeNext) {
-                Label("Make Next Step", systemImage: "play.circle")
-            }
-
-            Button(role: .destructive, action: onRemove) {
-                Label("Remove from Sequence", systemImage: "trash")
-            }
+            entries.append(.separator)
+            entries.append(.item(title: "Make Next Step", systemImage: "play.circle", action: onMakeNext))
+            entries.append(.item(title: "Remove from Sequence", systemImage: "trash", action: onRemove))
+            return entries
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Sequence step \(index + 1): \(preview)")

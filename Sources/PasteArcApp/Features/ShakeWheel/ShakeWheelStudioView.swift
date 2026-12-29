@@ -692,61 +692,60 @@ private struct StudioHeroWheelStageView: View {
                     onCommitDrag(value.location)
                 }
         )
-        .contextMenu {
-            if !ui.isTestMode {
-                if let parentIdx = ui.selectedParentIndex,
-                   let subIdx = hover.editHoveredSubIndex,
-                   actions.indices.contains(parentIdx) {
-                    let parentAction = actions[parentIdx]
-                    let subs = coordinator.radialWheelConfig.subSlices(for: parentAction, in: ui.selectedCategory)
-                    if subs.indices.contains(subIdx) {
-                        let subAction = subs[subIdx]
-                        let parentCenterDeg = -90.0 + Double(parentIdx) * sliceSpan
-                        let totalFan = Double(subs.count) * subSliceSpanDeg
-                        let subCenterDeg = (parentCenterDeg - totalFan / 2.0) + (Double(subIdx) + 0.5) * subSliceSpanDeg
-                        let subRad = subCenterDeg * .pi / 180.0
-                        let subMidR = ((subInnerRadius + subOuterRadius) / 2.0) * wheelScale
-                        let poofPoint = CGPoint(
-                            x: wheelCenter.x + cos(subRad) * subMidR,
-                            y: wheelCenter.y + sin(subRad) * subMidR
-                        )
-                        Button(role: .destructive) {
-                            onRemoveLevel2(subAction, parentAction, poofPoint)
-                        } label: {
-                            Label("Remove \"\(subAction.shortLabel)\"", systemImage: "trash")
-                        }
-                    }
-                } else if let idx = hover.editHoveredIndex ?? ui.selectedParentIndex,
-                          actions.indices.contains(idx) {
-                    let action = actions[idx]
-                    let subCount = coordinator.radialWheelConfig.subSlices(for: action, in: ui.selectedCategory).count
-                    let centerRad = (-90.0 + Double(idx) * sliceSpan) * .pi / 180.0
-                    let sliceMidR = ((innerRadius + outerRadius) / 2.0) * wheelScale
+        .nativeContextMenu {
+            guard !ui.isTestMode else { return [] }
+            if let parentIdx = ui.selectedParentIndex,
+               let subIdx = hover.editHoveredSubIndex,
+               actions.indices.contains(parentIdx) {
+                let parentAction = actions[parentIdx]
+                let subs = coordinator.radialWheelConfig.subSlices(for: parentAction, in: ui.selectedCategory)
+                if subs.indices.contains(subIdx) {
+                    let subAction = subs[subIdx]
+                    let parentCenterDeg = -90.0 + Double(parentIdx) * sliceSpan
+                    let totalFan = Double(subs.count) * subSliceSpanDeg
+                    let subCenterDeg = (parentCenterDeg - totalFan / 2.0) + (Double(subIdx) + 0.5) * subSliceSpanDeg
+                    let subRad = subCenterDeg * .pi / 180.0
+                    let subMidR = ((subInnerRadius + subOuterRadius) / 2.0) * wheelScale
                     let poofPoint = CGPoint(
-                        x: wheelCenter.x + cos(centerRad) * sliceMidR,
-                        y: wheelCenter.y + sin(centerRad) * sliceMidR
+                        x: wheelCenter.x + cos(subRad) * subMidR,
+                        y: wheelCenter.y + sin(subRad) * subMidR
                     )
-                    Button {
+                    return [
+                        .item(title: "Remove \"\(subAction.shortLabel)\"", systemImage: "trash") {
+                            onRemoveLevel2(subAction, parentAction, poofPoint)
+                        }
+                    ]
+                }
+            } else if let idx = hover.editHoveredIndex ?? ui.selectedParentIndex,
+                      actions.indices.contains(idx) {
+                let action = actions[idx]
+                let subCount = coordinator.radialWheelConfig.subSlices(for: action, in: ui.selectedCategory).count
+                let centerRad = (-90.0 + Double(idx) * sliceSpan) * .pi / 180.0
+                let sliceMidR = ((innerRadius + outerRadius) / 2.0) * wheelScale
+                let poofPoint = CGPoint(
+                    x: wheelCenter.x + cos(centerRad) * sliceMidR,
+                    y: wheelCenter.y + sin(centerRad) * sliceMidR
+                )
+                var entries: [NativeMenuEntry] = [
+                    .item(
+                        title: ui.selectedParentIndex == idx ? "Close Sub-Menu" : "Edit Sub-Menu (\(subCount))",
+                        systemImage: "circle.hexagongrid"
+                    ) {
                         withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
                             ui.selectedParentIndex = (ui.selectedParentIndex == idx) ? nil : idx
                         }
                         HapticDetentEngine.scrubTick()
-                    } label: {
-                        Label(
-                            ui.selectedParentIndex == idx ? "Close Sub-Menu" : "Edit Sub-Menu (\(subCount))",
-                            systemImage: "circle.hexagongrid"
-                        )
                     }
-                    if actions.count > RadialWheelConfiguration.minSlices {
-                        Divider()
-                        Button(role: .destructive) {
-                            onRemoveLevel1(action, idx, poofPoint)
-                        } label: {
-                            Label("Remove \"\(action.shortLabel)\"", systemImage: "trash")
-                        }
-                    }
+                ]
+                if actions.count > RadialWheelConfiguration.minSlices {
+                    entries.append(.separator)
+                    entries.append(.item(title: "Remove \"\(action.shortLabel)\"", systemImage: "trash") {
+                        onRemoveLevel1(action, idx, poofPoint)
+                    })
                 }
+                return entries
             }
+            return []
         }
     }
 

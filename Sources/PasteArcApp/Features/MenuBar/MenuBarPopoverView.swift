@@ -995,47 +995,29 @@ private struct MenuBarClipRow: View {
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .contextMenu {
-            Button {
-                onSelect(false)
-            } label: {
-                Label("Paste", systemImage: "doc.on.clipboard")
-            }
+        .nativeContextMenu {
+            var entries: [NativeMenuEntry] = [
+                .item(title: "Paste", systemImage: "doc.on.clipboard") { onSelect(false) }
+            ]
             if item.kind != .image && item.kind != .file && !isSecret {
-                Button {
-                    onSelect(true)
-                } label: {
-                    Label("Paste as Plain Text", systemImage: "doc.plaintext")
-                }
+                entries.append(.item(title: "Paste as Plain Text", systemImage: "doc.plaintext") { onSelect(true) })
             }
-            Divider()
+            entries.append(.separator)
             if !isSecret {
-                Button {
-                    coordinator.togglePin(item)
-                } label: {
-                    Label(item.isPinned ? "Unpin" : "Pin Permanently", systemImage: item.isPinned ? "pin.slash" : "pin.fill")
-                }
+                entries.append(.item(
+                    title: item.isPinned ? "Unpin" : "Pin Permanently",
+                    systemImage: item.isPinned ? "pin.slash" : "pin.fill"
+                ) { coordinator.togglePin(item) })
             }
-            if coordinator.airClipConfig.isEnabled {
-                Button {
-                    onPinToAir()
-                } label: {
-                    Label("Pin to Air", systemImage: "macwindow.on.rectangle")
-                }
+            if coordinator.airClipConfig.isEnabled && !isSecret {
+                entries.append(.item(title: "Pin to Air", systemImage: "macwindow.on.rectangle", action: onPinToAir))
             }
             if coordinator.pasteSequenceEnabled && !isSecret {
-                Button {
-                    onEnqueue()
-                } label: {
-                    Label("Add to Paste Sequence", systemImage: "arrow.right.to.line.compact")
-                }
+                entries.append(.item(title: "Add to Paste Sequence", systemImage: "arrow.right.to.line.compact", action: onEnqueue))
             }
-            Divider()
-            Button(role: .destructive) {
-                coordinator.delete(item)
-            } label: {
-                Label("Move to Trash", systemImage: "trash")
-            }
+            entries.append(.separator)
+            entries.append(.item(title: "Move to Trash", systemImage: "trash") { coordinator.delete(item) })
+            return entries
         }
         .onTapGesture {
             let flags = NSEvent.modifierFlags

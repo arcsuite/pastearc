@@ -536,52 +536,43 @@ struct InlineGhostPasteView: View {
             }
             onCommit(asPlain)
         }
-        .contextMenu {
-            Button {
-                session.jump(to: index, silent: true)
-                onCommit(false)
-            } label: {
-                Label("Paste", systemImage: "doc.on.clipboard")
-            }
-
+        .nativeContextMenu {
+            var entries: [NativeMenuEntry] = [
+                .item(title: "Paste", systemImage: "doc.on.clipboard") {
+                    session.jump(to: index, silent: true)
+                    onCommit(false)
+                }
+            ]
             if item.kind != .image {
-                Button {
+                entries.append(.item(
+                    title: item.kind == .file ? "Paste File Path" : "Paste as Plain Text",
+                    systemImage: "text.alignleft"
+                ) {
                     session.jump(to: index, silent: true)
                     onCommit(true)
-                } label: {
-                    Label(item.kind == .file ? "Paste File Path" : "Paste as Plain Text", systemImage: "text.alignleft")
-                }
+                })
             }
-
-            if coordinator.airClipConfig.isEnabled {
-                Button {
+            if coordinator.airClipConfig.isEnabled && item.sensitivity != .sensitiveSecret {
+                entries.append(.item(title: "Pin to Air (Float on Screen)", systemImage: "macwindow.on.rectangle") {
                     onPinToAir(item)
-                } label: {
-                    Label("Pin to Air (Float on Screen)", systemImage: "macwindow.on.rectangle")
-                }
+                })
             }
-
-            Divider()
-
-            Button {
-                onTogglePin(item)
-            } label: {
-                Label(item.isPinned ? "Unpin Clip" : "Pin Clip", systemImage: item.isPinned ? "pin.slash" : "pin.fill")
+            entries.append(.separator)
+            if item.sensitivity != .sensitiveSecret {
+                entries.append(.item(
+                    title: item.isPinned ? "Unpin Clip" : "Pin Clip",
+                    systemImage: item.isPinned ? "pin.slash" : "pin.fill"
+                ) {
+                    onTogglePin(item)
+                })
             }
-
-            Button(role: .destructive) {
+            entries.append(.item(title: "Remove", systemImage: "trash") {
                 onDeleteItem(item)
-            } label: {
-                Label("Remove", systemImage: "trash")
-            }
-
+            })
             if !session.deletedUndoStack.isEmpty {
-                Button {
-                    onUndoDelete()
-                } label: {
-                    Label("Undo Remove (⌘Z)", systemImage: "arrow.uturn.backward")
-                }
+                entries.append(.item(title: "Undo Remove (⌘Z)", systemImage: "arrow.uturn.backward", action: onUndoDelete))
             }
+            return entries
         }
         .accessibilityElement(children: isActive ? .contain : .combine)
         .accessibilityLabel(rowAccessibilityLabel(for: item, index: index))
