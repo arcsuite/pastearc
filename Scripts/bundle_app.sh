@@ -170,3 +170,12 @@ codesign --force --deep --options runtime \
 
 codesign --verify --deep --strict "${DEPLOY_BUNDLE}"
 echo "Verified signed Direct Edition bundle: ${DEPLOY_BUNDLE}"
+
+SYSTEM_APP_BUNDLE="/Applications/${APP_NAME}.app"
+if [ -d "${SYSTEM_APP_BUNDLE}" ] && [ -w "/Applications" ]; then
+    echo "Syncing signed bundle to ${SYSTEM_APP_BUNDLE}..."
+    rm -rf "${SYSTEM_APP_BUNDLE}"
+    ditto "${DEPLOY_BUNDLE}" "${SYSTEM_APP_BUNDLE}"
+    codesign --verify --deep --strict "${SYSTEM_APP_BUNDLE}"
+    echo "Verified synced bundle: ${SYSTEM_APP_BUNDLE}"
+fi
