@@ -392,21 +392,18 @@ struct ClipCardView: View {
 
             Spacer(minLength: 4)
 
-            if hoverBox.isHovered && !liftState.isDragging {
-                spotlightRowQuickActions
-                    .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .trailing)))
-            } else {
+            HStack(spacing: 6) {
                 if item.isPinned {
                     Image(systemName: "pin.fill")
                         .font(.system(size: 10))
                         .foregroundStyle(ColorTokens.accent)
-                        .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
 
                 if showShortcutHints, let quickIndex {
                     KeycapBadge("⌘\(quickIndex)", fontScale: fontScale)
                 }
             }
+            .opacity((hoverBox.isHovered && !liftState.isDragging) ? 0.0 : 1.0)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, isCompactDensity ? 5.5 : 8)
@@ -435,6 +432,27 @@ struct ClipCardView: View {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(ColorTokens.accent.opacity(highContrast ? 0.72 : 0.0), lineWidth: highContrast ? 1.2 : 0)
                     )
+            }
+        }
+        .overlay(alignment: .trailing) {
+            // Float quick actions over the trailing edge so hovering NEVER shrinks or shifts LTR/RTL row text
+            if hoverBox.isHovered && !liftState.isDragging {
+                spotlightRowQuickActions
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule()
+                            .fill(colorScheme == .dark
+                                ? Color(nsColor: .windowBackgroundColor).opacity(0.88)
+                                : Color.white.opacity(0.92))
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.09), lineWidth: 0.6)
+                            )
+                            .shadow(color: .black.opacity(colorScheme == .dark ? 0.32 : 0.10), radius: 6, y: 1.5)
+                    )
+                    .padding(.trailing, 7)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .trailing)))
             }
         }
         .livingRowSurface(isSelected: isSelected || isMultiSelected, tint: kindAccent, cornerRadius: 10)
