@@ -111,6 +111,7 @@ func runModernFeaturesAndRegressionSuite(check: (Bool, String) -> Void) {
         check(nativeMenuSrc.contains("hostWindow.addChildWindow(level.panel, ordered: .above)"), "Suite21B: FullScreenSafeContextMenuPanel attaches as child window of host panel for guaranteed Full-Screen Space placement")
         check(nativeMenuSrc.contains("collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]"), "Suite21B: FullScreenSafeContextMenuPanel matches SpotlightPanel Space collectionBehavior (no .transient)")
         check(nativeMenuSrc.contains("override func mouseDown(with event: NSEvent)"), "Suite21B: FullScreenMenuRowView handles mouseDown so AppKit reliably delivers mouseUp on non-activating panels")
+        check(nativeMenuSrc.contains("NSGlassEffectView("), "Suite21B: FullScreenSafeContextMenuPanel uses native macOS 26+ NSGlassEffectView Liquid Glass surface")
         check(nativeMenuSrc.contains("public struct NativeMenuButton"), "Suite21B: NativeMenuButton provides Full-Screen-safe dropdowns with macOS 27 icon visibility")
     }
 

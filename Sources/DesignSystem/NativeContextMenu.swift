@@ -82,7 +82,7 @@ private final class NativeMenuActionTrampoline: NSObject {
 
 @MainActor
 public enum NativeMenuBuilder {
-    private static let symbolConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+    private static let symbolConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
 
     public static func buildMenu(from entries: [NativeMenuEntry]) -> NSMenu {
         let menu = NSMenu()
@@ -488,7 +488,7 @@ private final class FullScreenSafeContextMenuSession {
         }
         // Re-apply level after `addChildWindow` (AppKit syncs child level to parent during attach).
         level.panel.level = targetWindowLevel
-        level.panel.orderFrontRegardless()
+        presentPanelWithMicroFade(level.panel)
         installMonitors()
     }
 
@@ -577,7 +577,7 @@ private final class FullScreenSafeContextMenuSession {
         panelStack.append(childLevel)
         parentLevel.panel.addChildWindow(childLevel.panel, ordered: .above)
         childLevel.panel.level = parentLevel.panel.level
-        childLevel.panel.orderFrontRegardless()
+        presentPanelWithMicroFade(childLevel.panel)
     }
 
     private func closeLevels(fromDepth: Int) {
@@ -587,6 +587,21 @@ private final class FullScreenSafeContextMenuSession {
             popped.panel.parent?.removeChildWindow(popped.panel)
             popped.panel.orderOut(nil)
             popped.panel.contentView = nil
+        }
+    }
+
+    private func presentPanelWithMicroFade(_ panel: FullScreenSafeContextMenuPanel) {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.alphaValue = 1.0
+            panel.orderFrontRegardless()
+            return
+        }
+        panel.alphaValue = 0.0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.09
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = 1.0
         }
     }
 
@@ -744,11 +759,11 @@ private final class FullScreenMenuLevel {
     let panel: FullScreenSafeContextMenuPanel
     private var rowViews: [Int: FullScreenMenuRowView] = [:]
 
-    private static let verticalInset: CGFloat = 5
-    private static let horizontalInset: CGFloat = 5
-    private static let rowHeight: CGFloat = 24
-    private static let separatorHeight: CGFloat = 9
-    private static let headerHeight: CGFloat = 20
+    private static let verticalInset: CGFloat = 6
+    private static let horizontalInset: CGFloat = 6
+    private static let rowHeight: CGFloat = 26
+    private static let separatorHeight: CGFloat = 11
+    private static let headerHeight: CGFloat = 22
 
     init(
         rows: [FullScreenMenuRow],
@@ -773,7 +788,7 @@ private final class FullScreenMenuLevel {
 
         let font = NSFont.menuFont(ofSize: 13)
         let headerFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
-        var maxTitleWidth: CGFloat = 110
+        var maxTitleWidth: CGFloat = 116
         var hasSubmenu = false
         for row in rows {
             switch row {
@@ -793,8 +808,8 @@ private final class FullScreenMenuLevel {
         }
 
         let leadingCols: CGFloat = (showCheckColumn ? 16 : 0) + (showIconColumn ? 22 : 0)
-        let trailingCols: CGFloat = hasSubmenu ? 18 : 6
-        let contentWidth = min(340, max(170, ceil(maxTitleWidth + leadingCols + trailingCols + 24)))
+        let trailingCols: CGFloat = hasSubmenu ? 20 : 8
+        let contentWidth = min(352, max(180, ceil(maxTitleWidth + leadingCols + trailingCols + 26)))
         let panelWidth = contentWidth + Self.horizontalInset * 2
 
         let totalContentHeight: CGFloat = rows.reduce(Self.verticalInset * 2) { acc, row in
@@ -812,16 +827,6 @@ private final class FullScreenMenuLevel {
         )
         self.panel = panel
 
-        let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight))
-        effect.material = .menu
-        effect.blendingMode = .behindWindow
-        effect.state = .active
-        effect.wantsLayer = true
-        effect.layer?.cornerRadius = 10
-        effect.layer?.masksToBounds = true
-        effect.layer?.borderWidth = 0.5
-        effect.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
-
         let docView = FlippedMenuDocumentView(
             frame: NSRect(x: 0, y: 0, width: panelWidth, height: totalContentHeight)
         )
@@ -831,13 +836,13 @@ private final class FullScreenMenuLevel {
             switch row {
             case .separator:
                 let sep = NSView(frame: NSRect(
-                    x: Self.horizontalInset + 8,
-                    y: y + 4,
-                    width: contentWidth - 16,
+                    x: Self.horizontalInset + 10,
+                    y: y + 5,
+                    width: contentWidth - 20,
                     height: 1
                 ))
                 sep.wantsLayer = true
-                sep.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+                sep.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.28).cgColor
                 docView.addSubview(sep)
                 y += Self.separatorHeight
 
@@ -848,7 +853,7 @@ private final class FullScreenMenuLevel {
                 label.lineBreakMode = .byTruncatingTail
                 label.frame = NSRect(
                     x: Self.horizontalInset + 10,
-                    y: y + 3,
+                    y: y + 4,
                     width: contentWidth - 20,
                     height: 15
                 )
@@ -901,19 +906,47 @@ private final class FullScreenMenuLevel {
             }
         }
 
+        let innerContent: NSView
         if totalContentHeight > panelHeight {
-            let scroll = NSScrollView(frame: effect.bounds)
+            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight))
             scroll.drawsBackground = false
             scroll.hasVerticalScroller = true
             scroll.autohidesScrollers = true
             scroll.borderType = .noBorder
             scroll.documentView = docView
-            effect.addSubview(scroll)
+            innerContent = scroll
         } else {
-            effect.addSubview(docView)
+            innerContent = docView
         }
 
-        panel.contentView = effect
+        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        if #available(macOS 26.0, *), !reduceTransparency {
+            // Native macOS 26/27 Liquid Glass menu surface matching PasteArc's LiquidStageContainer
+            let glass = NSGlassEffectView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight))
+            glass.style = .regular
+            glass.cornerRadius = 14
+            glass.tintColor = NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor.windowBackgroundColor.withAlphaComponent(0.32)
+                    : NSColor.white.withAlphaComponent(0.42)
+            }
+            glass.contentView = innerContent
+            panel.contentView = glass
+        } else {
+            let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight))
+            effect.material = .menu
+            effect.blendingMode = .behindWindow
+            effect.state = .active
+            effect.wantsLayer = true
+            effect.layer?.cornerRadius = 12
+            effect.layer?.cornerCurve = .continuous
+            effect.layer?.masksToBounds = true
+            effect.layer?.borderWidth = 0.5
+            effect.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+            effect.addSubview(innerContent)
+            panel.contentView = effect
+        }
     }
 
     func setHighlightedRow(_ newIndex: Int?) {
@@ -1028,19 +1061,20 @@ private final class FullScreenMenuRowView: NSView {
 
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
 
-        var x: CGFloat = 8
+        var x: CGFloat = 9
         if showCheckColumn {
             if let checkView {
-                checkView.frame = NSRect(x: x, y: (frame.height - 13) / 2, width: 13, height: 13)
+                checkView.frame = NSRect(x: x, y: (frame.height - 12) / 2, width: 12, height: 12)
                 addSubview(checkView)
             }
             x += 16
         }
         if showIconColumn {
             if let iconView {
-                iconView.frame = NSRect(x: x, y: (frame.height - 16) / 2, width: 16, height: 16)
+                iconView.frame = NSRect(x: x, y: (frame.height - 15) / 2, width: 15, height: 15)
                 addSubview(iconView)
             }
             x += 22
@@ -1056,7 +1090,7 @@ private final class FullScreenMenuRowView: NSView {
         addSubview(titleField)
 
         if let chevronView {
-            chevronView.frame = NSRect(x: frame.width - 17, y: (frame.height - 12) / 2, width: 10, height: 12)
+            chevronView.frame = NSRect(x: frame.width - 18, y: (frame.height - 11) / 2, width: 9, height: 11)
             addSubview(chevronView)
         }
 
@@ -1106,8 +1140,11 @@ private final class FullScreenMenuRowView: NSView {
 
     private func updateAppearance() {
         let activeHighlight = isHighlighted && isEnabledRow
+        let highlightColor: NSColor = isDestructiveRow
+            ? NSColor.systemRed.withAlphaComponent(0.90)
+            : NSColor.controlAccentColor.withAlphaComponent(0.90)
         layer?.backgroundColor = activeHighlight
-            ? NSColor.controlAccentColor.cgColor
+            ? highlightColor.cgColor
             : NSColor.clear.cgColor
 
         let textColor: NSColor
