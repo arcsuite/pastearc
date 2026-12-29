@@ -31,6 +31,8 @@ struct SequenceStepRowView: View {
     private let hoverBox = StepRowHoverBox()
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.pasteArcIsSolidSurface) private var isSolidSurface
 
     var body: some View {
         let isHovered = hoverBox.isHovered
@@ -123,7 +125,13 @@ struct SequenceStepRowView: View {
                 }
                 .padding(.horizontal, 4)
                 .padding(.vertical, 3)
-                .background(.ultraThinMaterial)
+                .background {
+                    if isSolidSurface || reduceTransparency {
+                        Color(nsColor: .controlBackgroundColor)
+                    } else {
+                        Rectangle().fill(.ultraThinMaterial)
+                    }
+                }
                 .clipShape(Capsule())
                 .overlay(Capsule().strokeBorder(ColorTokens.hairlineBorder, lineWidth: 0.6))
                 .shadow(color: Color.black.opacity(0.10), radius: 4, y: 1)

@@ -153,7 +153,13 @@ struct PasteArcRootView: View {
                                                     }
                                                     .padding(.horizontal, 12)
                                                     .padding(.vertical, 5)
-                                                    .background(.ultraThinMaterial)
+                                                    .background {
+                                                        if isSolid {
+                                                            Color(nsColor: .windowBackgroundColor)
+                                                        } else {
+                                                            Rectangle().fill(.ultraThinMaterial)
+                                                        }
+                                                    }
                                                     .clipShape(Capsule())
                                                     .overlay(Capsule().strokeBorder(ColorTokens.accent.opacity(0.45), lineWidth: 0.8))
                                                     .shadow(color: Color.black.opacity(0.14), radius: 8, y: 2)
@@ -364,6 +370,7 @@ struct PasteArcRootView: View {
             .zIndex(20)
         }
         .background(Color.clear)
+        .environment(\.pasteArcIsSolidSurface, isSolid)
         .onAppear {
             coordinator.refreshActiveContext()
             entrance.topDockVisible = true

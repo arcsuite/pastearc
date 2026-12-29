@@ -232,5 +232,29 @@ func runModernFeaturesAndRegressionSuite(check: (Bool, String) -> Void) {
         check(false, "Suite21D: Feature-toggle & Secret-clip source files must be readable")
     }
 
-    print("✅ Suite 22 (Modern Features — Runtime NativeMenuBuilder, Full-Screen Space Safety, Accessibility Reset & Feature-Toggle Isolation): PASS")
+    // MARK: - 21E: 4-State Surface Consistency (Liquid Glass & Solid × Light & Dark)
+    check(NativeMenuPresenter.isSolidSurface == false, "Suite21E: NativeMenuPresenter.isSolidSurface defaults to false")
+    NativeMenuPresenter.isSolidSurface = true
+    check(NativeMenuPresenter.isSolidSurface == true, "Suite21E: NativeMenuPresenter.isSolidSurface toggles cleanly for Solid mode")
+    NativeMenuPresenter.isSolidSurface = false
+
+    if let glassEngineSrc = readSrc("DesignSystem/LiquidGlassEngine.swift"),
+       let visualEffectsSrc = readSrc("DesignSystem/VisualEffects.swift"),
+       let nativeMenuSrc = readSrc("DesignSystem/NativeContextMenu.swift"),
+       let rootViewSrc = readSrc("PasteArcApp/Features/MainStage/PasteArcRootView.swift"),
+       let settingsWinSrc = readSrc("PasteArcApp/Features/Settings/SettingsWindowView.swift"),
+       let menuBarSrc = readSrc("PasteArcApp/Features/MenuBar/MenuBarPopoverView.swift"),
+       let appSrc = readSrc("PasteArcApp/App/PasteArcApp.swift") {
+        check(glassEngineSrc.contains("var pasteArcIsSolidSurface: Bool"), "Suite21E: LiquidGlassEngine exposes pasteArcIsSolidSurface environment key")
+        check(visualEffectsSrc.contains("@Environment(\\.pasteArcIsSolidSurface)"), "Suite21E: VisualEffects honors pasteArcIsSolidSurface in Bento cards & FloatingGlassToast")
+        check(nativeMenuSrc.contains("SolidMenuContainerView"), "Suite21E: NativeContextMenu renders SolidMenuContainerView when Solid mode is active")
+        check(rootViewSrc.contains(".environment(\\.pasteArcIsSolidSurface, isSolid)"), "Suite21E: PasteArcRootView injects pasteArcIsSolidSurface environment")
+        check(settingsWinSrc.contains(".environment(\\.pasteArcIsSolidSurface, isSolid)"), "Suite21E: SettingsWindowView injects pasteArcIsSolidSurface environment")
+        check(menuBarSrc.contains(".environment(\\.pasteArcIsSolidSurface, isSolid)"), "Suite21E: MenuBarPopoverView injects pasteArcIsSolidSurface environment")
+        check(appSrc.contains("NativeMenuPresenter.isSolidSurface = (coord.surfaceAppearance == .solid)"), "Suite21E: PasteArcApp syncs NativeMenuPresenter.isSolidSurface live with surfaceAppearance")
+    } else {
+        check(false, "Suite21E: Surface consistency source files must be readable")
+    }
+
+    print("✅ Suite 22 (Modern Features — Runtime NativeMenuBuilder, Full-Screen Space Safety, 4-State Surface Consistency & Feature-Toggle Isolation): PASS")
 }

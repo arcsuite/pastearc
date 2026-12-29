@@ -735,23 +735,7 @@ private struct BurnCopyMicroHUDView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .fixedSize(horizontal: true, vertical: true)
-            .background {
-                if useSolid {
-                    Capsule(style: .continuous)
-                        .fill(Color(nsColor: .windowBackgroundColor))
-                } else {
-                    Capsule(style: .continuous)
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .fill(
-                                    isBurned
-                                        ? Color(red: 1.0, green: 0.58, blue: 0.12).opacity(colorScheme == .dark ? 0.16 : 0.12)
-                                        : (colorScheme == .dark ? Color.black.opacity(0.28) : Color.white.opacity(0.45))
-                                )
-                        )
-                }
-            }
+            .modifier(BurnCopyPillSurfaceModifier(useSolid: useSolid, isBurned: isBurned, colorScheme: colorScheme))
             .overlay(
                 Capsule(style: .continuous)
                     .strokeBorder(
@@ -793,6 +777,42 @@ private struct BurnCopyMicroHUDView: View {
         case .armed: return "flame.fill"
         case .burned: return "smoke.fill"
         case .notice: return "info.circle.fill"
+        }
+    }
+}
+
+private struct BurnCopyPillSurfaceModifier: ViewModifier {
+    let useSolid: Bool
+    let isBurned: Bool
+    let colorScheme: ColorScheme
+
+    func body(content: Content) -> some View {
+        if useSolid {
+            content
+                .background(Capsule(style: .continuous).fill(Color(nsColor: .windowBackgroundColor)))
+                .clipShape(Capsule(style: .continuous))
+        } else if #available(macOS 26.0, *) {
+            let tint = isBurned
+                ? Color(red: 1.0, green: 0.58, blue: 0.12).opacity(colorScheme == .dark ? 0.24 : 0.18)
+                : (colorScheme == .dark ? Color(nsColor: .windowBackgroundColor).opacity(0.66) : Color.white.opacity(0.76))
+            content
+                .clipShape(Capsule(style: .continuous))
+                .glassEffect(.regular.tint(tint), in: Capsule(style: .continuous))
+        } else {
+            content
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .fill(
+                                    isBurned
+                                        ? Color(red: 1.0, green: 0.58, blue: 0.12).opacity(colorScheme == .dark ? 0.16 : 0.12)
+                                        : (colorScheme == .dark ? Color.black.opacity(0.28) : Color.white.opacity(0.45))
+                                )
+                        )
+                )
+                .clipShape(Capsule(style: .continuous))
         }
     }
 }

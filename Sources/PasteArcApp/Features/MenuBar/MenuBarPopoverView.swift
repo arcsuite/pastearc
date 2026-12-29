@@ -156,6 +156,7 @@ struct MenuBarPopoverView: View {
             }
         }
         .frame(width: 336)
+        .environment(\.pasteArcIsSolidSurface, isSolid)
         .shadow(
             color: Color.black.opacity(colorScheme == .dark ? 0.44 : 0.16),
             radius: 12,

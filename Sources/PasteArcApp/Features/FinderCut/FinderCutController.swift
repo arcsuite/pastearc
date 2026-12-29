@@ -1135,19 +1135,7 @@ private struct FinderCutMicroHUDView: View {
         }
         .padding(.horizontal, hPad)
         .padding(.vertical, vPad)
-        .background {
-            if useSolid {
-                Capsule(style: .continuous)
-                    .fill(Color(nsColor: .windowBackgroundColor))
-            } else {
-                Capsule(style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .fill(colorScheme == .dark ? Color.black.opacity(0.28) : Color.white.opacity(0.45))
-                    )
-            }
-        }
+        .modifier(FinderCutPillSurfaceModifier(useSolid: useSolid, colorScheme: colorScheme))
         .overlay(
             Capsule(style: .continuous)
                 .strokeBorder(
@@ -1172,5 +1160,36 @@ private struct FinderCutMicroHUDView: View {
         .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.24, dampingFraction: 0.82), value: model.isInfoNotice)
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: stageAlignment)
+    }
+}
+
+private struct FinderCutPillSurfaceModifier: ViewModifier {
+    let useSolid: Bool
+    let colorScheme: ColorScheme
+
+    func body(content: Content) -> some View {
+        if useSolid {
+            content
+                .background(Capsule(style: .continuous).fill(Color(nsColor: .windowBackgroundColor)))
+                .clipShape(Capsule(style: .continuous))
+        } else if #available(macOS 26.0, *) {
+            let tint = colorScheme == .dark
+                ? Color(nsColor: .windowBackgroundColor).opacity(0.66)
+                : Color.white.opacity(0.76)
+            content
+                .clipShape(Capsule(style: .continuous))
+                .glassEffect(.regular.tint(tint), in: Capsule(style: .continuous))
+        } else {
+            content
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .fill(colorScheme == .dark ? Color.black.opacity(0.28) : Color.white.opacity(0.45))
+                        )
+                )
+                .clipShape(Capsule(style: .continuous))
+        }
     }
 }

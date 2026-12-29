@@ -103,8 +103,11 @@ struct PasteArcApp: App {
         coord.onDismissAirClipForClipID = { clipID in
             airClips.dismissIfMatchingClipID(clipID, reason: .secretExpired)
         }
+        NativeMenuPresenter.isSolidSurface = (coord.surfaceAppearance == .solid)
         coord.onDisplayEnvironmentChanged = {
+            NativeMenuPresenter.isSolidSurface = (coord.surfaceAppearance == .solid)
             airClips.refreshDisplayEnvironment()
+            inlineHook.updateDisplayEnvironment()
             finderCut.updateDisplayEnvironment()
             burnCopy.updateDisplayEnvironment()
         }
@@ -354,6 +357,7 @@ struct PasteArcApp: App {
             privacyExcludedProvider: { Set(coord.excludedBundleIDs) },
             hookMutedProvider: { Set(coord.inlineHookMutedBundleIDs) },
             clipCountProvider: { coord.recentUnfilteredItems.isEmpty ? coord.items.count : coord.recentUnfilteredItems.count },
+            isSolidProvider: { coord.surfaceAppearance == .solid },
             hideInScreenSharingProvider: { coord.hideInScreenSharing },
             isAnySurfaceVisibleProvider: {
                 panel.isVisible || ghost.isVisible || settings.isVisible || menuBar.isVisible || Self.studioController.isVisible || SurfaceArbitrator.shared.activeSurface != .none

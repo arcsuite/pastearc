@@ -38,6 +38,7 @@ struct SettingsWindowView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(windowBackdrop)
+        .environment(\.pasteArcIsSolidSurface, isSolid)
         .ignoresSafeArea(.container, edges: .top)
         .frame(minWidth: 760, minHeight: 520)
         .overlay(alignment: .bottom) {

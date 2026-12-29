@@ -234,7 +234,13 @@ extension ClipCardView {
                 .foregroundStyle(ColorTokens.sensitiveWarning)
                 .padding(.horizontal, 6.5)
                 .padding(.vertical, 2.5)
-                .background(.ultraThinMaterial, in: Capsule())
+                .background {
+                    if isSolidSurface || reduceTransparency {
+                        Capsule().fill(Color(nsColor: .windowBackgroundColor))
+                    } else {
+                        Capsule().fill(.ultraThinMaterial)
+                    }
+                }
                 .overlay(Capsule().strokeBorder(ColorTokens.sensitiveWarning.opacity(0.40), lineWidth: 0.6))
                 .padding(7)
             }

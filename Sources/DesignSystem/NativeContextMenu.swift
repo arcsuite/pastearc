@@ -181,6 +181,9 @@ public enum NativeMenuBuilder {
 ///    guarantees 100% visibility on every Space with native `.menu` Liquid Glass material and crisp SF Symbols.
 @MainActor
 public enum NativeMenuPresenter {
+    /// Mirrors PasteArc's active `surfaceAppearance == .solid` setting so floating
+    /// context & dropdown menus switch seamlessly between Liquid Glass and Solid (Light & Dark).
+    public static var isSolidSurface: Bool = false
 
     /// Returns `true` whenever `window` is a `.nonactivatingPanel` overlay or currently displayed
     /// over another application's Native Full-Screen or Split View Space.
@@ -920,7 +923,13 @@ private final class FullScreenMenuLevel {
         }
 
         let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        if #available(macOS 26.0, *), !reduceTransparency {
+        let useSolidSurface = NativeMenuPresenter.isSolidSurface || reduceTransparency
+        if useSolidSurface {
+            // Crisp opaque Solid menu surface matching PasteArc's Solid Light & Solid Dark appearance
+            let solidView = SolidMenuContainerView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight))
+            solidView.addSubview(innerContent)
+            panel.contentView = solidView
+        } else if #available(macOS 26.0, *) {
             // Native macOS 26/27 Liquid Glass menu surface matching PasteArc's LiquidStageContainer
             let glass = NSGlassEffectView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight))
             glass.style = .regular
@@ -981,6 +990,39 @@ private final class FullScreenMenuLevel {
 
 private final class FlippedMenuDocumentView: NSView {
     override var isFlipped: Bool { true }
+}
+
+/// Crisp opaque Solid menu surface container that adapts automatically to Light and Dark Mode.
+private final class SolidMenuContainerView: NSView {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 12
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        applyColors()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColors()
+    }
+
+    private func applyColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            layer?.backgroundColor = (isDark
+                ? NSColor(srgbRed: 0.145, green: 0.149, blue: 0.160, alpha: 1.0)
+                : NSColor.windowBackgroundColor).cgColor
+            layer?.borderWidth = 1.0
+            layer?.borderColor = (isDark
+                ? NSColor.white.withAlphaComponent(0.14)
+                : NSColor.black.withAlphaComponent(0.14)).cgColor
+        }
+    }
 }
 
 @MainActor

@@ -543,7 +543,7 @@ struct OnboardingView: View {
                 }
 
                 Circle()
-                    .fill(.regularMaterial)
+                    .fill((coordinator.surfaceAppearance == .solid || reduceTransparency) ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor)) : AnyShapeStyle(.regularMaterial))
                     .frame(width: 54, height: 54)
                     .overlay(Circle().strokeBorder(ColorTokens.hairlineBorder, lineWidth: 1))
                     .overlay {

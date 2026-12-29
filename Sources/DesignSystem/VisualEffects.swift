@@ -9,8 +9,11 @@ public struct SpecularGlassCardModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.pasteArcIsSolidSurface) private var isSolidSurface
 
     private let hoverState = HoverTrackerState()
+
+    private var useSolid: Bool { isSolidSurface || reduceTransparency }
 
     public init(isSelected: Bool, accentColor: Color = ColorTokens.accent, isBento: Bool = false) {
         self.isSelected = isSelected
@@ -50,18 +53,30 @@ public struct SpecularGlassCardModifier: ViewModifier {
         if isSelected {
             ZStack {
                 if isBento {
-                    colorScheme == .dark ? Color.white.opacity(0.09) : Color.white.opacity(0.84)
+                    if useSolid {
+                        colorScheme == .dark ? Color(nsColor: .controlBackgroundColor) : Color.white
+                    } else {
+                        colorScheme == .dark ? Color.white.opacity(0.09) : Color.white.opacity(0.84)
+                    }
                 }
-                accentColor.opacity(reduceTransparency ? 0.24 : (colorScheme == .dark ? 0.22 : 0.14))
+                accentColor.opacity(useSolid ? (colorScheme == .dark ? 0.22 : 0.13) : (colorScheme == .dark ? 0.22 : 0.14))
             }
         } else if hoverState.isHovering {
             if isBento {
-                colorScheme == .dark ? Color.white.opacity(0.115) : Color.white.opacity(0.88)
+                if useSolid {
+                    colorScheme == .dark ? Color.white.opacity(0.115) : Color.white
+                } else {
+                    colorScheme == .dark ? Color.white.opacity(0.115) : Color.white.opacity(0.88)
+                }
             } else {
                 Color.primary.opacity(0.08)
             }
         } else if isBento {
-            colorScheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.68)
+            if useSolid {
+                colorScheme == .dark ? Color.white.opacity(0.075) : Color(nsColor: .controlBackgroundColor)
+            } else {
+                colorScheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.68)
+            }
         } else {
             Color.clear
         }
@@ -78,8 +93,10 @@ public struct SpecularGlassCardModifier: ViewModifier {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .strokeBorder(
                     hoverState.isHovering
-                        ? accentColor.opacity(0.38)
-                        : (colorScheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.10)),
+                        ? accentColor.opacity(0.40)
+                        : (useSolid
+                            ? (colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.11))
+                            : (colorScheme == .dark ? Color.white.opacity(0.13) : Color.black.opacity(0.10))),
                     lineWidth: hoverState.isHovering ? 1.0 : 0.8
                 )
                 .allowsHitTesting(false)
@@ -146,7 +163,11 @@ public struct FloatingGlassToast: View {
     public let onAction: (() -> Void)?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.pasteArcIsSolidSurface) private var isSolidSurface
     private let hoverState = HoverTrackerState()
+
+    private var useSolid: Bool { isSolidSurface || reduceTransparency }
 
     public init(
         message: String,
@@ -231,7 +252,11 @@ public struct FloatingGlassToast: View {
         .padding(.vertical, actionTitle != nil ? 5 : 6.5)
 
         Group {
-            if #available(macOS 26.0, *) {
+            if useSolid {
+                label
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .clipShape(Capsule())
+            } else if #available(macOS 26.0, *) {
                 let scrim = colorScheme == .dark ? Color(nsColor: .windowBackgroundColor).opacity(0.70) : Color.white.opacity(0.78)
                 label
                     .clipShape(Capsule())
@@ -249,25 +274,34 @@ public struct FloatingGlassToast: View {
         }
         .overlay(
             ZStack {
+                if !useSolid {
+                    Capsule()
+                        .inset(by: 1.0)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: colorScheme == .dark
+                                    ? [Color.white.opacity(0.32), Color.white.opacity(0.09)]
+                                    : [Color.white.opacity(0.95), Color.white.opacity(0.40)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.9
+                        )
+                }
                 Capsule()
-                    .inset(by: 1.0)
                     .strokeBorder(
-                        LinearGradient(
-                            colors: colorScheme == .dark
-                                ? [Color.white.opacity(0.32), Color.white.opacity(0.09)]
-                                : [Color.white.opacity(0.95), Color.white.opacity(0.40)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.9
-                    )
-                Capsule()
-                    .strokeBorder(
-                        colorScheme == .dark ? Color.black.opacity(0.66) : Color.black.opacity(0.24),
-                        lineWidth: 1.1
+                        useSolid
+                            ? (colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.18))
+                            : (colorScheme == .dark ? Color.black.opacity(0.66) : Color.black.opacity(0.24)),
+                        lineWidth: 1.05
                     )
             }
             .allowsHitTesting(false)
+        )
+        .shadow(
+            color: useSolid ? Color.black.opacity(colorScheme == .dark ? 0.36 : 0.14) : .clear,
+            radius: useSolid ? 10 : 0,
+            y: useSolid ? 3 : 0
         )
         .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: message)
     }

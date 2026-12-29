@@ -414,3 +414,16 @@ public struct FloatingGlassPill<Content: View>: View {
         .animation(ProMotionPhysics.morphFluid(reduceMotion: reduceMotion), value: isActive)
     }
 }
+
+private struct PasteArcSolidSurfaceKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+public extension EnvironmentValues {
+    /// Propagates PasteArc's active surface mode (`Solid` vs. `Liquid Glass`) to deep child
+    /// views (toasts, hover pills, badges, Bento cards, lightboxes) without prop-drilling.
+    var pasteArcIsSolidSurface: Bool {
+        get { self[PasteArcSolidSurfaceKey.self] }
+        set { self[PasteArcSolidSurfaceKey.self] = newValue }
+    }
+}

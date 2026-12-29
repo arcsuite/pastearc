@@ -12,8 +12,12 @@ extension PasteArcRootView {
     func imageLightboxOverlay(item: ClipItem, image: NSImage) -> some View {
         ZStack {
             ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Color.black.opacity(0.46)
+                if isSolid {
+                    Color.black.opacity(0.86)
+                } else {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Color.black.opacity(0.46)
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .onTapGesture {

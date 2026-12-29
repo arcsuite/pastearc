@@ -101,6 +101,8 @@ struct ClipCardView: View {
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) var reduceTransparency
+    @Environment(\.pasteArcIsSolidSurface) var isSolidSurface
     private let hoverBox = CardHoverBox()
 
     private var liftState: CardLiftVisualState {
@@ -437,20 +439,37 @@ struct ClipCardView: View {
         .overlay(alignment: .trailing) {
             // Float quick actions over the trailing edge so hovering NEVER shrinks or shifts LTR/RTL row text
             if hoverBox.isHovered && !liftState.isDragging {
+                let useSolidPill = isSolidSurface || reduceTransparency
                 spotlightRowQuickActions
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 4.5)
                     .padding(.vertical, 3)
-                    .background(
+                    .background {
+                        if useSolidPill {
+                            Capsule()
+                                .fill(colorScheme == .dark
+                                    ? Color(nsColor: .windowBackgroundColor)
+                                    : Color(nsColor: .controlBackgroundColor))
+                        } else {
+                            Capsule()
+                                .fill(.ultraThinMaterial)
+                                .overlay(
+                                    Capsule()
+                                        .fill(colorScheme == .dark
+                                            ? Color.black.opacity(0.28)
+                                            : Color.white.opacity(0.72))
+                                )
+                        }
+                    }
+                    .overlay(
                         Capsule()
-                            .fill(colorScheme == .dark
-                                ? Color(nsColor: .windowBackgroundColor).opacity(0.88)
-                                : Color.white.opacity(0.92))
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.09), lineWidth: 0.6)
+                            .strokeBorder(
+                                useSolidPill
+                                    ? Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.12)
+                                    : (colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.09)),
+                                lineWidth: 0.65
                             )
-                            .shadow(color: .black.opacity(colorScheme == .dark ? 0.32 : 0.10), radius: 6, y: 1.5)
                     )
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.09), radius: 5, y: 1.5)
                     .padding(.trailing, 7)
                     .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .trailing)))
             }

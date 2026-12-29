@@ -28,6 +28,7 @@ final class InlineTextHookViewModel {
     var isRTL: Bool = false
     var isHovered: Bool = false
     var isAppeared: Bool = false
+    var isSolid: Bool = false
 }
 
 /// Event-driven controller managing the Gentlemanly Outer-Lip Micro-Notch on active text boxes.
@@ -60,6 +61,7 @@ public final class InlineTextFieldHookController: NSObject {
     private var privacyExcludedProvider: (() -> Set<String>)?
     private var hookMutedProvider: (() -> Set<String>)?
     private var clipCountProvider: (() -> Int)?
+    private var isSolidProvider: (() -> Bool)?
     private var hideInScreenSharingProvider: (() -> Bool)?
     private var isAnySurfaceVisibleProvider: (() -> Bool)?
     private var onTriggerRevolver: ((NSRunningApplication?, RevolverHookAnchor) -> Void)?
@@ -84,6 +86,7 @@ public final class InlineTextFieldHookController: NSObject {
         privacyExcludedProvider: @escaping @MainActor () -> Set<String>,
         hookMutedProvider: @escaping @MainActor () -> Set<String>,
         clipCountProvider: @escaping @MainActor () -> Int,
+        isSolidProvider: @escaping @MainActor () -> Bool = { false },
         hideInScreenSharingProvider: @escaping @MainActor () -> Bool,
         isAnySurfaceVisibleProvider: @escaping @MainActor () -> Bool,
         onTriggerRevolver: @escaping @MainActor (NSRunningApplication?, RevolverHookAnchor) -> Void,
@@ -95,7 +98,9 @@ public final class InlineTextFieldHookController: NSObject {
         self.privacyExcludedProvider = privacyExcludedProvider
         self.hookMutedProvider = hookMutedProvider
         self.clipCountProvider = clipCountProvider
+        self.isSolidProvider = isSolidProvider
         self.hideInScreenSharingProvider = hideInScreenSharingProvider
+        self.viewModel.isSolid = isSolidProvider()
         self.isAnySurfaceVisibleProvider = isAnySurfaceVisibleProvider
         self.onTriggerRevolver = onTriggerRevolver
         self.onMuteApp = onMuteApp
@@ -127,6 +132,10 @@ public final class InlineTextFieldHookController: NSObject {
 
     public func updateScreenSharingProtection(_ hide: Bool) {
         panel?.sharingType = hide ? .none : .readOnly
+    }
+
+    public func updateDisplayEnvironment() {
+        viewModel.isSolid = isSolidProvider?() ?? false
     }
 
     /// Keeps the hover badge clip count live when clips are copied or deleted.
@@ -338,6 +347,7 @@ public final class InlineTextFieldHookController: NSObject {
     }
 
     private func showOrUpdatePanel(at origin: CGPoint) {
+        viewModel.isSolid = isSolidProvider?() ?? false
         let hud = panel ?? createPanel()
         hud.sharingType = (hideInScreenSharingProvider?() == true) ? .none : .readOnly
         let targetFrame = NSRect(origin: origin, size: Self.panelCanvasSize)
@@ -598,6 +608,9 @@ private struct InlineTextFieldHookView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var useSolid: Bool { model.isSolid || reduceTransparency }
 
     private var notchAlignment: Alignment {
         switch (model.dockEdge, model.isRTL) {
@@ -635,25 +648,30 @@ private struct InlineTextFieldHookView: View {
                 }
                 .padding(.horizontal, model.isHovered ? 9 : 8)
                 .frame(height: model.isHovered ? 22 : 16)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .fill(
-                                    colorScheme == .dark
-                                        ? Color.white.opacity(model.isHovered ? 0.10 : 0.05)
-                                        : Color.white.opacity(model.isHovered ? 0.72 : 0.48)
-                                )
-                        )
-                )
+                .background {
+                    if useSolid {
+                        Capsule(style: .continuous)
+                            .fill(Color(nsColor: .windowBackgroundColor))
+                    } else {
+                        Capsule(style: .continuous)
+                            .fill(.ultraThinMaterial)
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .fill(
+                                        colorScheme == .dark
+                                            ? Color.white.opacity(model.isHovered ? 0.10 : 0.05)
+                                            : Color.white.opacity(model.isHovered ? 0.72 : 0.48)
+                                    )
+                            )
+                    }
+                }
                 .overlay(
                     Capsule(style: .continuous)
                         .strokeBorder(
                             model.isHovered
-                                ? ColorTokens.accent.opacity(0.45)
-                                : Color.primary.opacity(colorScheme == .dark ? 0.18 : 0.12),
-                            lineWidth: 0.75
+                                ? ColorTokens.accent.opacity(0.48)
+                                : Color.primary.opacity(useSolid ? (colorScheme == .dark ? 0.22 : 0.16) : (colorScheme == .dark ? 0.18 : 0.12)),
+                            lineWidth: 0.8
                         )
                 )
                 .shadow(

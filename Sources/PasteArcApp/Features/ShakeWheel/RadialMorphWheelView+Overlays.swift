@@ -236,6 +236,8 @@ struct RadialMiniPreviewView: View {
     let category: RadialWheelCategory
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.pasteArcIsSolidSurface) private var isSolidSurface
 
     var body: some View {
         let count = max(actions.count, 1)
@@ -283,7 +285,7 @@ struct RadialMiniPreviewView: View {
             }
 
             Circle()
-                .fill(.regularMaterial)
+                .fill((isSolidSurface || reduceTransparency) ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor)) : AnyShapeStyle(.regularMaterial))
                 .frame(width: 44, height: 44)
                 .overlay(
                     Circle().strokeBorder(ColorTokens.hairlineBorder, lineWidth: 0.8)
