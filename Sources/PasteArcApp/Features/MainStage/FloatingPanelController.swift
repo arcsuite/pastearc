@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import AppCore
 import CoreModels
+import DesignSystem
 import PasteDispatch
 import PlatformServices
 
@@ -191,6 +192,7 @@ public final class FloatingPanelController: NSObject, NSWindowDelegate {
 
     /// Hides panel and reliably returns focus to the previously active app on macOS 14+ so Direct Auto-Paste lands in it.
     public func hide(restoreFocus: Bool = true, animated: Bool = true) {
+        NativeMenuPresenter.dismissFullScreenMenuIfOpen()
         removeMonitors()
         mainPanel?.resetResizeState()
         SurfaceArbitrator.shared.didDismiss(.mainStage)
@@ -232,6 +234,7 @@ public final class FloatingPanelController: NSObject, NSWindowDelegate {
     /// Smoothly vanishes the clipboard panel when the user drags an item outside its bounds,
     /// without disrupting the active macOS drag-and-drop session.
     public func hideForExternalDrag() {
+        NativeMenuPresenter.dismissFullScreenMenuIfOpen()
         SurfaceArbitrator.shared.didDismiss(.mainStage)
         guard let panel = mainPanel, panel.isVisible else { return }
         removeMonitors()

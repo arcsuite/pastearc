@@ -165,37 +165,46 @@ public enum NativeMenuBuilder {
 
 // MARK: - Full-Screen Space Detection & Unified Menu Presenter
 
-/// Presents menus reliably across both normal Desktop Spaces (`NSMenu.popUp`) and
-/// Native Full-Screen / Split View Spaces (`FullScreenSafeContextMenuPanel`).
+/// Presents menus reliably across normal Desktop Spaces, Native Full-Screen Spaces,
+/// Split View Spaces, and secondary displays.
 ///
-/// Why this is required:
-/// When PasteArc's `.nonactivatingPanel` floats over another app's Native Full-Screen Space
-/// (`NSApp.isActive == false`), macOS WindowServer does not grant `NSMenu` popup windows
-/// `.fullScreenAuxiliary`, causing `NSMenu.popUp` to open invisibly on the hidden Desktop Space
-/// behind the Full-Screen app. `FullScreenSafeContextMenuPanel` renders a native `.menu`-material
-/// `.nonactivatingPanel` at `.popUpMenu + 2` with `.fullScreenAuxiliary`, keeping menus 100%
-/// visible above Full-Screen apps with zero Space switching.
+/// Why `.nonactivatingPanel` windows always use `FullScreenSafeContextMenuPanel`:
+/// 1. When a `.nonactivatingPanel` (Main Stage, Air Clips, Menu Bar popover, Inline Ghost HUD)
+///    floats over another app's Native Full-Screen or Split View Space, macOS WindowServer does
+///    not grant `NSMenu.popUp` popup windows `.fullScreenAuxiliary`, placing them invisibly on
+///    the hidden Desktop Space behind the Full-Screen app.
+/// 2. Heuristic Space detection (`NSScreen.visibleFrame` / `CGWindowListCopyWindowInfo`) has
+///    false negatives on macOS 15–27 (notched displays, always-visible menu bar in Full-Screen,
+///    multi-monitor Quartz/Cocoa coordinate differences, or `showInDock` active state).
+/// 3. Attaching `FullScreenSafeContextMenuPanel` directly as a child window of `hostWindow`
+///    (`addChildWindow(_:ordered:.above)`) with `[.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]`
+///    guarantees 100% visibility on every Space with native `.menu` Liquid Glass material and crisp SF Symbols.
 @MainActor
 public enum NativeMenuPresenter {
 
-    /// Returns `true` when `window` is a non-activating floating panel displayed over another
-    /// application's Native Full-Screen or Split View Space.
+    /// Returns `true` whenever `window` is a `.nonactivatingPanel` overlay or currently displayed
+    /// over another application's Native Full-Screen or Split View Space.
+    public static func shouldUseFloatingMenuPanel(for window: NSWindow?) -> Bool {
+        guard let window else { return false }
+        if window is NSPanel, window.styleMask.contains(.nonactivatingPanel) {
+            return true
+        }
+        return isOverFullScreenSpace(window: window)
+    }
+
+    /// Fallback heuristic for non-`.nonactivatingPanel` auxiliary windows (e.g., Shake Wheel Studio)
+    /// to detect whether they are currently over another app's Native Full-Screen or Split View Space.
     public static func isOverFullScreenSpace(window: NSWindow?) -> Bool {
         guard let window else { return false }
-        guard !NSApp.isActive else { return false }
         let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first
         guard let screen else { return false }
 
-        // Signal 1: Menu bar and Dock are both hidden (standard on Native Full-Screen & Split View Spaces).
-        // Account for MacBook notch (`safeAreaInsets.top`).
         let notchTop = screen.safeAreaInsets.top
         let verticalChrome = screen.frame.height - screen.visibleFrame.height
         if verticalChrome <= (notchTop + 4) {
             return true
         }
 
-        // Signal 2: Another app owns an on-screen layer-0 window spanning full usable screen height
-        // (handles Full-Screen Spaces even while the user hovers the top edge to reveal the menu bar).
         let myPID = ProcessInfo.processInfo.processIdentifier
         let effectiveHeight = screen.frame.height - notchTop
         if let infoList = CGWindowListCopyWindowInfo(
@@ -205,14 +214,13 @@ public enum NativeMenuPresenter {
             for info in infoList {
                 guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
                       let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != myPID,
-                      let boundsDict = info[kCGWindowBounds as String] as? [String: Any],
-                      let w = boundsDict["Width"] as? CGFloat,
-                      let h = boundsDict["Height"] as? CGFloat,
-                      let x = boundsDict["X"] as? CGFloat else {
+                      let rawBounds = info[kCGWindowBounds as String],
+                      let rect = CGRect(dictionaryRepresentation: rawBounds as! CFDictionary) else {
                     continue
                 }
-                if h >= effectiveHeight - 4 && w >= screen.frame.width * 0.35 {
-                    if x >= screen.frame.minX - 4 && x < screen.frame.maxX {
+                // Allow up to ~52pt for an always-visible Menu Bar / notch strip in Full-Screen Spaces.
+                if rect.height >= effectiveHeight - 52 && rect.width >= screen.frame.width * 0.35 {
+                    if rect.minX >= screen.frame.minX - 8 && rect.minX < screen.frame.maxX {
                         return true
                     }
                 }
@@ -230,7 +238,7 @@ public enum NativeMenuPresenter {
         anchorScreenRect: NSRect? = nil
     ) {
         guard !entries.isEmpty else { return }
-        if isOverFullScreenSpace(window: hostView.window), let window = hostView.window {
+        if shouldUseFloatingMenuPanel(for: hostView.window), let window = hostView.window {
             let winPt = hostView.convert(localPoint, to: nil)
             let screenPt = window.convertPoint(toScreen: winPt)
             let rows = FullScreenMenuRow.from(entries: entries)
@@ -238,6 +246,7 @@ public enum NativeMenuPresenter {
                 rows: rows,
                 at: screenPt,
                 anchorRect: anchorScreenRect,
+                hostWindow: window,
                 screen: window.screen ?? NSScreen.main ?? NSScreen.screens.first
             )
             return
@@ -250,14 +259,14 @@ public enum NativeMenuPresenter {
     }
 
     /// Presents an existing AppKit `NSMenu` (e.g., Air Clip right-click menu) at `localPoint` inside `hostView`,
-    /// automatically switching to `FullScreenSafeContextMenuPanel` when over a Native Full-Screen Space.
+    /// automatically routing `.nonactivatingPanel` overlays through `FullScreenSafeContextMenuPanel`.
     public static func present(
         menu: NSMenu,
         at localPoint: NSPoint,
         in hostView: NSView
     ) {
         menu.enableMacOS27IconVisibilityRecursively()
-        if isOverFullScreenSpace(window: hostView.window), let window = hostView.window {
+        if shouldUseFloatingMenuPanel(for: hostView.window), let window = hostView.window {
             let winPt = hostView.convert(localPoint, to: nil)
             let screenPt = window.convertPoint(toScreen: winPt)
             let rows = FullScreenMenuRow.from(menu: menu)
@@ -266,6 +275,7 @@ public enum NativeMenuPresenter {
                 rows: rows,
                 at: screenPt,
                 anchorRect: nil,
+                hostWindow: window,
                 screen: window.screen ?? NSScreen.main ?? NSScreen.screens.first
             )
             return
@@ -403,8 +413,10 @@ private enum FullScreenMenuRow {
     }
 }
 
-/// Borderless, non-activating `NSPanel` with `.fullScreenAuxiliary` and `.popUpMenu + 2` level
-/// so context and dropdown menus float visibly above Native Full-Screen Spaces without Space switching.
+/// Borderless, non-activating `NSPanel` matching `SpotlightPanel`'s proven Full-Screen Space
+/// collection behavior (`[.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]`) and attached
+/// as a child window of the host panel so context and dropdown menus float visibly above Native
+/// Full-Screen Spaces with zero Space switching.
 @MainActor
 public final class FullScreenSafeContextMenuPanel: NSPanel {
     override public var canBecomeKey: Bool { false }
@@ -419,7 +431,7 @@ public final class FullScreenSafeContextMenuPanel: NSPanel {
         )
         isFloatingPanel = true
         level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 2)
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         hidesOnDeactivate = false
         isOpaque = false
         backgroundColor = .clear
@@ -439,6 +451,7 @@ private final class FullScreenSafeContextMenuSession {
     private var globalMouseMonitor: Any?
     private var localKeyMonitor: Any?
     private var activeScreen: NSScreen?
+    private var shownAt: Date = .distantPast
 
     private init() {}
 
@@ -446,6 +459,7 @@ private final class FullScreenSafeContextMenuSession {
         rows: [FullScreenMenuRow],
         at screenPoint: NSPoint,
         anchorRect: NSRect?,
+        hostWindow: NSWindow?,
         screen: NSScreen?
     ) {
         dismiss()
@@ -453,6 +467,7 @@ private final class FullScreenSafeContextMenuSession {
 
         let targetScreen = screen ?? NSScreen.main ?? NSScreen.screens.first
         activeScreen = targetScreen
+        shownAt = Date()
         NativeContextMenuState.shared.isMenuOpen = true
 
         let level = makeLevel(rows: rows, depth: 0)
@@ -464,6 +479,15 @@ private final class FullScreenSafeContextMenuSession {
         )
         level.panel.setFrameOrigin(origin)
         panelStack = [level]
+        let targetWindowLevel = NSWindow.Level(
+            rawValue: max((hostWindow?.level.rawValue ?? 0) + 1, NSWindow.Level.popUpMenu.rawValue + 2)
+        )
+        if let hostWindow {
+            level.panel.sharingType = hostWindow.sharingType
+            hostWindow.addChildWindow(level.panel, ordered: .above)
+        }
+        // Re-apply level after `addChildWindow` (AppKit syncs child level to parent during attach).
+        level.panel.level = targetWindowLevel
         level.panel.orderFrontRegardless()
         installMonitors()
     }
@@ -471,11 +495,13 @@ private final class FullScreenSafeContextMenuSession {
     func dismiss() {
         removeMonitors()
         for level in panelStack.reversed() {
+            level.panel.parent?.removeChildWindow(level.panel)
             level.panel.orderOut(nil)
             level.panel.contentView = nil
         }
         panelStack.removeAll()
         activeScreen = nil
+        shownAt = .distantPast
         NativeContextMenuState.shared.isMenuOpen = false
     }
 
@@ -547,7 +573,10 @@ private final class FullScreenSafeContextMenuSession {
             screen: activeScreen
         )
         childLevel.panel.setFrameOrigin(origin)
+        childLevel.panel.sharingType = parentLevel.panel.sharingType
         panelStack.append(childLevel)
+        parentLevel.panel.addChildWindow(childLevel.panel, ordered: .above)
+        childLevel.panel.level = parentLevel.panel.level
         childLevel.panel.orderFrontRegardless()
     }
 
@@ -555,6 +584,7 @@ private final class FullScreenSafeContextMenuSession {
         guard fromDepth < panelStack.count else { return }
         while panelStack.count > fromDepth {
             let popped = panelStack.removeLast()
+            popped.panel.parent?.removeChildWindow(popped.panel)
             popped.panel.orderOut(nil)
             popped.panel.contentView = nil
         }
@@ -618,6 +648,7 @@ private final class FullScreenSafeContextMenuSession {
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] event in
             guard let self else { return event }
+            guard Date().timeIntervalSince(self.shownAt) > 0.08 else { return event }
             let screenPt = NSEvent.mouseLocation
             let insideAnyPanel = self.panelStack.contains { $0.panel.frame.contains(screenPt) }
             if !insideAnyPanel {
@@ -630,7 +661,13 @@ private final class FullScreenSafeContextMenuSession {
             matching: [.leftMouseDown, .rightMouseDown]
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.dismiss()
+                guard let self else { return }
+                guard Date().timeIntervalSince(self.shownAt) > 0.15 else { return }
+                let screenPt = NSEvent.mouseLocation
+                let insideAnyPanel = self.panelStack.contains { $0.panel.frame.contains(screenPt) }
+                if !insideAnyPanel {
+                    self.dismiss()
+                }
             }
         }
 
@@ -1052,6 +1089,11 @@ private final class FullScreenMenuRowView: NSView {
     override func mouseExited(with event: NSEvent) {
         guard isEnabledRow else { return }
         onHoverChanged(false)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabledRow else { return }
+        isHighlighted = true
     }
 
     override func mouseUp(with event: NSEvent) {

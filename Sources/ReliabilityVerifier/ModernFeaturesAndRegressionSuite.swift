@@ -108,8 +108,33 @@ func runModernFeaturesAndRegressionSuite(check: (Bool, String) -> Void) {
         check(nativeMenuSrc.contains("override func rightMouseDown(with event: NSEvent)"), "Suite21B: NativeContextMenuHostView handles rightMouseDown directly")
         check(nativeMenuSrc.contains("NativeMenuPresenter.present(entries: entries, at: localPoint, in: self)"), "Suite21B: NativeContextMenuHostView routes through NativeMenuPresenter for Full-Screen Space visibility")
         check(nativeMenuSrc.contains("final class FullScreenSafeContextMenuPanel: NSPanel"), "Suite21B: FullScreenSafeContextMenuPanel provides .fullScreenAuxiliary floating menu above Full-Screen Spaces")
+        check(nativeMenuSrc.contains("hostWindow.addChildWindow(level.panel, ordered: .above)"), "Suite21B: FullScreenSafeContextMenuPanel attaches as child window of host panel for guaranteed Full-Screen Space placement")
+        check(nativeMenuSrc.contains("collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]"), "Suite21B: FullScreenSafeContextMenuPanel matches SpotlightPanel Space collectionBehavior (no .transient)")
+        check(nativeMenuSrc.contains("override func mouseDown(with event: NSEvent)"), "Suite21B: FullScreenMenuRowView handles mouseDown so AppKit reliably delivers mouseUp on non-activating panels")
         check(nativeMenuSrc.contains("public struct NativeMenuButton"), "Suite21B: NativeMenuButton provides Full-Screen-safe dropdowns with macOS 27 icon visibility")
     }
+
+    // Real runtime verification: `.nonactivatingPanel` must always route through FullScreenSafeContextMenuPanel
+    let sampleNonActivatingPanel = NSPanel(
+        contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+        styleMask: [.borderless, .nonactivatingPanel],
+        backing: .buffered,
+        defer: true
+    )
+    check(
+        NativeMenuPresenter.shouldUseFloatingMenuPanel(for: sampleNonActivatingPanel) == true,
+        "Suite21B: NativeMenuPresenter routes .nonactivatingPanel overlays directly to FullScreenSafeContextMenuPanel"
+    )
+    let sampleRegularWindow = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+        styleMask: [.titled],
+        backing: .buffered,
+        defer: true
+    )
+    check(
+        NativeMenuPresenter.shouldUseFloatingMenuPanel(for: sampleRegularWindow) == false,
+        "Suite21B: Standard titled NSWindow keeps native NSMenu.popUp on Desktop Spaces"
+    )
 
     // Verify all Main Stage primary dropdown menus use Full-Screen-safe NativeMenuButton
     if let cmdBarSrc = readSrc("PasteArcApp/Features/Spotlight/SpotlightCommandBarView.swift"),
