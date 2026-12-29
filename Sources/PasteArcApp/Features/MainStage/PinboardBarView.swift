@@ -181,12 +181,14 @@ struct PinboardBarView: View {
                         )
                     )
                     .contextMenu {
-                        Button {
-                            coordinator.runPinboardAsSequence(board)
-                        } label: {
-                            Label("Run as Paste Sequence", systemImage: "arrow.right.to.line.compact")
+                        if coordinator.pasteSequenceEnabled {
+                            Button {
+                                coordinator.runPinboardAsSequence(board)
+                            } label: {
+                                Label("Run as Paste Sequence", systemImage: "arrow.right.to.line.compact")
+                            }
+                            Divider()
                         }
-                        Divider()
                         Button {
                             creatorState.editName = board.name
                             creatorState.editSymbol = board.symbolName

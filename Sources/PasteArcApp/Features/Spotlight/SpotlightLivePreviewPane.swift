@@ -45,6 +45,7 @@ struct SpotlightLivePreviewPane: View {
     let onGhostType: () -> Void
     let onTogglePin: () -> Void
     var airClipEnabled: Bool = true
+    var pasteSequenceEnabled: Bool = true
     var onPinToAir: () -> Void = {}
     let onEnqueue: () -> Void
     let onApplyTransform: (TextTransformation) -> Void
@@ -264,7 +265,7 @@ struct SpotlightLivePreviewPane: View {
                     }
                 }
 
-                if airClipEnabled {
+                if airClipEnabled && item.sensitivity != .sensitiveSecret {
                     Button(action: onPinToAir) {
                         Image(systemName: "macwindow.on.rectangle")
                             .font(.system(size: 12))
@@ -291,22 +292,24 @@ struct SpotlightLivePreviewPane: View {
                 .help(item.isPinned ? (showShortcutHints ? "Unpin (⌘P)" : "Unpin") : (showShortcutHints ? "Pin Permanently (⌘P)" : "Pin Permanently"))
                 .accessibilityLabel(item.isPinned ? "Unpin clip" : "Pin clip")
 
-                Button {
-                    editor.flashCopiedPill("enqueue")
-                    onEnqueue()
-                } label: {
-                    let queued = editor.copiedPillKey == "enqueue"
-                    Image(systemName: queued ? "checkmark.circle.fill" : "text.badge.plus")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(queued ? Color(nsColor: .systemGreen) : ColorTokens.secondaryText)
-                        .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 26, height: 26)
-                        .gentlemanHoverIcon(tint: ColorTokens.accent, diameter: 26)
-                        .contentShape(Circle())
+                if pasteSequenceEnabled && item.sensitivity != .sensitiveSecret {
+                    Button {
+                        editor.flashCopiedPill("enqueue")
+                        onEnqueue()
+                    } label: {
+                        let queued = editor.copiedPillKey == "enqueue"
+                        Image(systemName: queued ? "checkmark.circle.fill" : "text.badge.plus")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(queued ? Color(nsColor: .systemGreen) : ColorTokens.secondaryText)
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 26, height: 26)
+                            .gentlemanHoverIcon(tint: ColorTokens.accent, diameter: 26)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(TactilePressButtonStyle())
+                    .help("Add to Paste Sequence")
+                    .accessibilityLabel("Add to Paste Sequence")
                 }
-                .buttonStyle(TactilePressButtonStyle())
-                .help("Add to Paste Sequence")
-                .accessibilityLabel("Add to Paste Sequence")
             }
         }
     }

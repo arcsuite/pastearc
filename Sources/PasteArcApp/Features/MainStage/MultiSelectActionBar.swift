@@ -14,6 +14,7 @@ struct MultiSelectActionBar: View {
     var isInTrash: Bool = false
     var isAutoPasteReady: Bool = true
     var canMergeText: Bool = true
+    var pasteSequenceEnabled: Bool = true
     var pinboards: [Pinboard] = []
     var dragItemsProvider: () -> [ClipItem] = { [] }
     var materializedDragURLsProvider: () -> [URL] = { [] }
@@ -225,30 +226,32 @@ struct MultiSelectActionBar: View {
                             .help("Merge selected text and OCR clips into one")
                         }
 
-                        Button(action: onEnqueueSelected) {
-                            let hc = colorSchemeContrast == .increased
-                            HStack(spacing: 4) {
-                                Image(systemName: "arrow.right.to.line.compact")
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text("Sequence")
-                                    .font(.system(size: 11 * fontScale, weight: .medium))
+                        if pasteSequenceEnabled {
+                            Button(action: onEnqueueSelected) {
+                                let hc = colorSchemeContrast == .increased
+                                HStack(spacing: 4) {
+                                    Image(systemName: "arrow.right.to.line.compact")
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text("Sequence")
+                                        .font(.system(size: 11 * fontScale, weight: .medium))
+                                }
+                                .foregroundStyle(ColorTokens.primaryText)
+                                .padding(.horizontal, 9)
+                                .frame(height: 24)
+                                .background(Color.primary.opacity(hc ? 0.14 : 0.08))
+                                .clipShape(Capsule())
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(Color.primary.opacity(hc ? 0.45 : 0.0), lineWidth: hc ? 1.0 : 0)
+                                )
                             }
-                            .foregroundStyle(ColorTokens.primaryText)
-                            .padding(.horizontal, 9)
-                            .frame(height: 24)
-                            .background(Color.primary.opacity(hc ? 0.14 : 0.08))
-                            .clipShape(Capsule())
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(Color.primary.opacity(hc ? 0.45 : 0.0), lineWidth: hc ? 1.0 : 0)
-                            )
+                            .buttonStyle(TactilePressButtonStyle())
+                            .disabled(selectedCount == 0)
+                            .opacity(selectedCount == 0 ? 0.45 : 1.0)
+                            .nativeGlassEffectID("msSequence", in: multiSelectMorphNamespace, transition: .matchedGeometry)
+                            .accessibilityLabel("Load selected clips in click order into Paste Sequence")
+                            .help("Load selected clips in click order into Paste Sequence")
                         }
-                        .buttonStyle(TactilePressButtonStyle())
-                        .disabled(selectedCount == 0)
-                        .opacity(selectedCount == 0 ? 0.45 : 1.0)
-                        .nativeGlassEffectID("msSequence", in: multiSelectMorphNamespace, transition: .matchedGeometry)
-                        .accessibilityLabel("Load selected clips in click order into Paste Sequence")
-                        .help("Load selected clips in click order into Paste Sequence")
 
                         Button(action: onCommitSelected) {
                             HStack(spacing: 4) {

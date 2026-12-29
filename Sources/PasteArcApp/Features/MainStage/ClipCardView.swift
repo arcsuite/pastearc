@@ -49,6 +49,8 @@ struct ClipCardView: View {
     var isAutoPasteReady: Bool = true
     var isDefaultPlainText: Bool = false
     var isWindowVisible: Bool = true
+    var airClipEnabled: Bool = true
+    var pasteSequenceEnabled: Bool = true
     var selectedCount: Int = 0
     var canMergeSelectedText: Bool = false
     let onSelect: () -> Void
@@ -212,7 +214,7 @@ struct ClipCardView: View {
                 } else {
                     onShiftSelectRange()
                 }
-            } else if flags.contains(.option), !isInTrash {
+            } else if flags.contains(.option), !isInTrash, pasteSequenceEnabled {
                 onEnqueue()
             } else if singleClickToCopy && !showMultiSelectCheckbox && !isInTrash {
                 onCopy(false)
@@ -283,7 +285,9 @@ struct ClipCardView: View {
                 Button(isAutoPasteReady ? "Paste Plain Text" : "Copy Plain Text") { onCopy(true) }
                 Button(item.isPinned ? "Unpin Clip" : "Pin Clip", action: onTogglePin)
                 Button("Inspect in Content Lens", action: onInspect)
-                Button("Add to Paste Sequence", action: onEnqueue)
+                if pasteSequenceEnabled && item.sensitivity != .sensitiveSecret {
+                    Button("Add to Paste Sequence", action: onEnqueue)
+                }
                 Button("Move to Trash", action: onDelete)
             }
         }

@@ -82,8 +82,10 @@ extension ClipCardView {
                 }
             }
 
-            Button(action: onEnqueueSelected) {
-                Label("Add \(selectedCount) Clips to Paste Sequence", systemImage: "arrow.right.to.line.compact")
+            if pasteSequenceEnabled {
+                Button(action: onEnqueueSelected) {
+                    Label("Add \(selectedCount) Clips to Paste Sequence", systemImage: "arrow.right.to.line.compact")
+                }
             }
 
             Divider()
@@ -290,8 +292,10 @@ extension ClipCardView {
         }
 
         if item.sensitivity != .sensitiveSecret {
-            Button(action: onQuickLook) {
-                Label("Quick Look Preview", systemImage: "eye")
+            if item.kind == .image || item.kind == .file {
+                Button(action: onQuickLook) {
+                    Label("Quick Look Preview", systemImage: "eye")
+                }
             }
 
             Button(action: onShare) {
@@ -301,8 +305,10 @@ extension ClipCardView {
 
         Divider()
 
-        Button(action: onPinToAir) {
-            Label("Pin to Air (Float on Screen)", systemImage: "macwindow.on.rectangle")
+        if airClipEnabled && item.sensitivity != .sensitiveSecret {
+            Button(action: onPinToAir) {
+                Label("Pin to Air (Float on Screen)", systemImage: "macwindow.on.rectangle")
+            }
         }
 
         Button(action: onTogglePin) {
@@ -339,8 +345,10 @@ extension ClipCardView {
             Label("Assign to Pinboard", systemImage: "bookmark")
         }
 
-        Button(action: onEnqueue) {
-            Label("Add to Paste Sequence", systemImage: "arrow.right.to.line.compact")
+        if pasteSequenceEnabled && item.sensitivity != .sensitiveSecret {
+            Button(action: onEnqueue) {
+                Label("Add to Paste Sequence", systemImage: "arrow.right.to.line.compact")
+            }
         }
 
         Button(action: onToggleMultiSelect) {

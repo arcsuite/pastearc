@@ -248,7 +248,7 @@ struct ContentLensInspectorView: View {
                 .help("Edit clip in place without leaving Content Lens (⌘E)")
             }
 
-            if airClipEnabled {
+            if airClipEnabled && item.sensitivity != .sensitiveSecret {
                 Button(action: onPinToAir) {
                     Label("Air", systemImage: "macwindow.on.rectangle")
                         .font(.system(size: 11.5 * fontScale, weight: .medium))

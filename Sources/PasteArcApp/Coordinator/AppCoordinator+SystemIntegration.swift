@@ -73,6 +73,10 @@ extension AppCoordinator {
             showTransientFeedback("Pin to Air is disabled in Settings")
             return
         }
+        guard item.sensitivity != .sensitiveSecret else {
+            showTransientFeedback("Secret clips cannot be pinned to Air")
+            return
+        }
         let payloads = resolveAirClipPayloads(for: item)
         onPinToAirRequested?(item, payloads.fullText, payloads.imageData, screenPoint)
     }

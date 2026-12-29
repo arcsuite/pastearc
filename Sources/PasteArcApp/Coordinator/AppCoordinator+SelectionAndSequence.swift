@@ -1064,6 +1064,10 @@ extension AppCoordinator {
     }
 
     public func runPinboardAsSequence(_ board: Pinboard) {
+        guard pasteSequenceEnabled else {
+            showTransientFeedback("Paste Sequence is disabled in Settings")
+            return
+        }
         sequenceOrchestrator.runPinboardAsSequence(board)
     }
 }

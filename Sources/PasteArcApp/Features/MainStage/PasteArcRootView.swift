@@ -194,6 +194,7 @@ struct PasteArcRootView: View {
                                                 isInTrash: coordinator.showRecentlyDeleted,
                                                 isAutoPasteReady: isDirectAutoPasteActive,
                                                 canMergeText: coordinator.selectedClipsAllTextCompatible,
+                                                pasteSequenceEnabled: coordinator.pasteSequenceEnabled,
                                                 pinboards: coordinator.pinboards,
                                                 dragItemsProvider: { coordinator.orderedSelectedClips() },
                                                 materializedDragURLsProvider: { coordinator.materializedURLsForMultiDrag(clips: coordinator.orderedSelectedClips()) },
@@ -385,6 +386,10 @@ struct PasteArcRootView: View {
             ShortcutsCheatSheetOverlay(
                 fontScale: coordinator.userFontScale,
                 isSolid: isSolid,
+                burnCopyEnabled: coordinator.burnCopyEnabled,
+                airClipEnabled: coordinator.airClipConfig.isEnabled,
+                pasteSequenceEnabled: coordinator.pasteSequenceEnabled,
+                revolverEnabled: coordinator.revolverEnabled,
                 onClose: { coordinator.showShortcutsSheet = false }
             )
             .transition(.opacity.combined(with: .scale(scale: 0.985)))
@@ -606,6 +611,7 @@ struct PasteArcRootView: View {
                                 },
                                 onTogglePin: { coordinator.togglePin(active) },
                                 airClipEnabled: coordinator.airClipConfig.isEnabled,
+                                pasteSequenceEnabled: coordinator.pasteSequenceEnabled,
                                 onPinToAir: {
                                     onDismiss()
                                     coordinator.pinToAir(active, at: nil)
@@ -899,6 +905,8 @@ struct PasteArcRootView: View {
             isAutoPasteReady: isDirectAutoPasteActive,
             isDefaultPlainText: coordinator.defaultPlainTextPaste,
             isWindowVisible: coordinator.isMainPanelVisible,
+            airClipEnabled: coordinator.airClipConfig.isEnabled,
+            pasteSequenceEnabled: coordinator.pasteSequenceEnabled,
             selectedCount: coordinator.selectedClipIDs.count,
             canMergeSelectedText: coordinator.selectedClipsAllTextCompatible,
             onSelect: {

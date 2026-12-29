@@ -6,6 +6,10 @@ import DesignSystem
 struct ShortcutsCheatSheetOverlay: View {
     let fontScale: CGFloat
     let isSolid: Bool
+    var burnCopyEnabled: Bool = true
+    var airClipEnabled: Bool = true
+    var pasteSequenceEnabled: Bool = true
+    var revolverEnabled: Bool = true
     let onClose: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -18,61 +22,82 @@ struct ShortcutsCheatSheetOverlay: View {
         let items: [(keys: String, label: String)]
     }
 
-    private static let groups: [ShortcutGroup] = [
-        ShortcutGroup(
-            id: "nav",
-            title: "Navigation & Search",
-            symbol: "magnifyingglass",
-            items: [
-                ("↑ / ↓ / ← / →", "Move clip selection"),
-                ("⌘1 … ⌘9", "Instant paste clip #1–#9"),
-                ("⌃1 / ⌃2", "Switch to All / Pinned"),
-                ("⌃3 … ⌃9", "Jump to Pinboards"),
-                ("⌘F", "Focus search bar"),
-                ("Esc", "Close overlay or dismiss")
-            ]
-        ),
-        ShortcutGroup(
-            id: "paste",
-            title: "Copy, Paste & Edit",
-            symbol: "doc.on.clipboard",
-            items: [
-                ("↵", "Paste / Copy selected clip"),
-                ("⇧↵", "Alternate format (Plain / Rich)"),
-                ("⌃↵", "Ghost Type into active field"),
-                ("⌃⌥⌘C", "Burn Copy (one-time paste)"),
-                ("⌘E", "Quick Edit & Rename"),
-                ("⌘I", "Open Content Lens"),
-                ("Space", "Quick Look preview")
-            ]
-        ),
-        ShortcutGroup(
-            id: "org",
-            title: "Organization & Safety",
-            symbol: "pin.fill",
-            items: [
-                ("⌘P", "Pin / Unpin selected clip"),
-                ("⇧⌘P", "Pin to Air (floating card)"),
-                ("⌘⌫", "Move to Trash / Delete"),
-                ("⌘Z", "Undo last delete"),
-                ("⌘A", "Select all visible clips"),
-                ("⌘N", "New reusable snippet")
-            ]
-        ),
-        ShortcutGroup(
-            id: "surfaces",
-            title: "Surfaces & Tools",
-            symbol: "sparkles",
-            items: [
-                ("⌘⇧S", "Toggle Paste Sequence rail"),
-                ("⌘T", "Toggle Timeline Scrubber"),
-                ("⌘,", "Open Settings"),
-                ("⌘/", "Toggle this Cheat Sheet"),
-                ("Revolver ⌘P", "Pin / Unpin in Revolver"),
-                ("Revolver ⇧Tab", "Toggle Pinned filter in Revolver")
-            ]
-        )
-    ]
+    private var groups: [ShortcutGroup] {
+        var pasteItems: [(keys: String, label: String)] = [
+            (keys: "↵", label: "Paste / Copy selected clip"),
+            (keys: "⇧↵", label: "Alternate format (Plain / Rich)"),
+            (keys: "⌃↵", label: "Ghost Type into active field")
+        ]
+        if burnCopyEnabled {
+            pasteItems.append((keys: "⌃⌥⌘C", label: "Burn Copy (one-time paste)"))
+        }
+        pasteItems.append(contentsOf: [
+            (keys: "⌘E", label: "Quick Edit & Rename"),
+            (keys: "⌘I", label: "Open Content Lens"),
+            (keys: "Space", label: "Quick Look preview")
+        ])
+
+        var orgItems: [(keys: String, label: String)] = [
+            (keys: "⌘P", label: "Pin / Unpin selected clip")
+        ]
+        if airClipEnabled {
+            orgItems.append((keys: "⇧⌘P", label: "Pin to Air (floating card)"))
+        }
+        orgItems.append(contentsOf: [
+            (keys: "⌘⌫", label: "Move to Trash / Delete"),
+            (keys: "⌘Z", label: "Undo last delete"),
+            (keys: "⌘A", label: "Select all visible clips"),
+            (keys: "⌘N", label: "New reusable snippet")
+        ])
+
+        var surfaceItems: [(keys: String, label: String)] = []
+        if pasteSequenceEnabled {
+            surfaceItems.append((keys: "⌘⇧S", label: "Toggle Paste Sequence rail"))
+        }
+        surfaceItems.append(contentsOf: [
+            (keys: "⌘T", label: "Toggle Timeline Scrubber"),
+            (keys: "⌘,", label: "Open Settings"),
+            (keys: "⌘/", label: "Toggle this Cheat Sheet")
+        ])
+        if revolverEnabled {
+            surfaceItems.append((keys: "Revolver ⌘P", label: "Pin / Unpin in Revolver"))
+            surfaceItems.append((keys: "Revolver ⇧Tab", label: "Toggle Pinned filter in Revolver"))
+        }
+
+        return [
+            ShortcutGroup(
+                id: "nav",
+                title: "Navigation & Search",
+                symbol: "magnifyingglass",
+                items: [
+                    ("↑ / ↓ / ← / →", "Move clip selection"),
+                    ("⌘1 … ⌘9", "Instant paste clip #1–#9"),
+                    ("⌃1 / ⌃2", "Switch to All / Pinned"),
+                    ("⌃3 … ⌃9", "Jump to Pinboards"),
+                    ("⌘F", "Focus search bar"),
+                    ("Esc", "Close overlay or dismiss")
+                ]
+            ),
+            ShortcutGroup(
+                id: "paste",
+                title: "Copy, Paste & Edit",
+                symbol: "doc.on.clipboard",
+                items: pasteItems
+            ),
+            ShortcutGroup(
+                id: "org",
+                title: "Organization & Safety",
+                symbol: "pin.fill",
+                items: orgItems
+            ),
+            ShortcutGroup(
+                id: "surfaces",
+                title: "Surfaces & Tools",
+                symbol: "sparkles",
+                items: surfaceItems
+            )
+        ]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -120,7 +145,7 @@ struct ShortcutsCheatSheetOverlay: View {
                     ],
                     spacing: 14
                 ) {
-                    ForEach(Self.groups) { group in
+                    ForEach(groups) { group in
                         groupCard(group)
                     }
                 }
