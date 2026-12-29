@@ -466,6 +466,7 @@ struct SpotlightLivePreviewPane: View {
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
+                .labelStyle(.titleAndIcon)
                 .fixedSize()
                 .accessibilityLabel("More paste & inspect modes")
                 .help("More paste & inspect modes")

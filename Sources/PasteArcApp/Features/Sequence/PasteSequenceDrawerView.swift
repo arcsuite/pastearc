@@ -367,6 +367,7 @@ struct PasteSequenceDrawerView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
+                .labelStyle(.titleAndIcon)
                 .fixedSize()
                 .help(isAutoAdapted
                       ? "Gap auto-adapted for \(coordinator.activeForegroundAppName ?? "active app")"
@@ -434,6 +435,7 @@ struct PasteSequenceDrawerView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
+                .labelStyle(.titleAndIcon)
                 .fixedSize()
                 .accessibilityLabel("Add control step (Tab, Enter, Delay) or Smart Split")
                 .help("Add control step (Tab, Enter, Delay) or Smart Split")
@@ -796,6 +798,7 @@ struct PasteSequenceDrawerView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
+                .labelStyle(.titleAndIcon)
                 .fixedSize()
                 .accessibilityLabel("Click to override separator after this step")
                 .help("Click to override separator after this step")

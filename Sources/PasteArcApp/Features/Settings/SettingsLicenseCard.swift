@@ -157,6 +157,7 @@ struct SettingsLicenseCard: View {
                         }
                         .menuStyle(.borderlessButton)
                         .menuIndicator(.hidden)
+                        .labelStyle(.titleAndIcon)
                         .fixedSize()
                         .help("License options")
                     } else {

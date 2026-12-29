@@ -56,32 +56,31 @@ extension PasteArcRootView {
                     // Unified Source App Filter (merges menu + active app chip cleanly with 1-click clear)
                     if !coordinator.availableSourceApps.isEmpty || coordinator.sourceAppFilter != nil {
                         HStack(spacing: 0) {
-                            Menu {
-                                Button {
-                                    withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
-                                        coordinator.sourceAppFilter = nil
-                                    }
-                                } label: {
-                                    if coordinator.sourceAppFilter == nil {
-                                        Label("All Apps", systemImage: "checkmark")
-                                    } else {
-                                        Text("All Apps")
-                                    }
-                                }
-                                Divider()
-                                ForEach(coordinator.availableSourceApps, id: \.self) { appName in
-                                    Button {
+                            NativeMenuButton {
+                                var entries: [NativeMenuEntry] = [
+                                    .item(
+                                        title: "All Apps",
+                                        systemImage: "square.grid.2x2",
+                                        isChecked: coordinator.sourceAppFilter == nil
+                                    ) {
+                                        withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
+                                            coordinator.sourceAppFilter = nil
+                                        }
+                                    },
+                                    .separator
+                                ]
+                                for appName in coordinator.availableSourceApps {
+                                    entries.append(.item(
+                                        title: appName,
+                                        systemImage: "app",
+                                        isChecked: coordinator.sourceAppFilter == appName
+                                    ) {
                                         withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
                                             coordinator.sourceAppFilter = appName
                                         }
-                                    } label: {
-                                        if coordinator.sourceAppFilter == appName {
-                                            Label(appName, systemImage: "checkmark")
-                                        } else {
-                                            Text(appName)
-                                        }
-                                    }
+                                    })
                                 }
+                                return entries
                             } label: {
                                 if let appFilter = coordinator.sourceAppFilter {
                                     HStack(spacing: 4.5) {
@@ -111,8 +110,6 @@ extension PasteArcRootView {
                                         .contentShape(Circle())
                                 }
                             }
-                            .menuStyle(.borderlessButton)
-                            .menuIndicator(.hidden)
                             .fixedSize()
 
                             if coordinator.sourceAppFilter != nil {
@@ -141,32 +138,31 @@ extension PasteArcRootView {
 
                     // Unified Content Type Filter with 1-click clear button when active
                     HStack(spacing: 0) {
-                        Menu {
-                            Button {
-                                withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
-                                    coordinator.selectedKind = nil
-                                }
-                            } label: {
-                                if coordinator.selectedKind == nil {
-                                    Label("All Types", systemImage: "checkmark")
-                                } else {
-                                    Text("All Types")
-                                }
-                            }
-                            Divider()
-                            ForEach(ClipContentKind.allCases) { kind in
-                                Button {
+                        NativeMenuButton {
+                            var entries: [NativeMenuEntry] = [
+                                .item(
+                                    title: "All Types",
+                                    systemImage: "square.grid.2x2",
+                                    isChecked: coordinator.selectedKind == nil
+                                ) {
+                                    withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
+                                        coordinator.selectedKind = nil
+                                    }
+                                },
+                                .separator
+                            ]
+                            for kind in ClipContentKind.allCases {
+                                entries.append(.item(
+                                    title: kind.displayName,
+                                    systemImage: kind.symbolName,
+                                    isChecked: coordinator.selectedKind == kind
+                                ) {
                                     withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
                                         coordinator.selectedKind = kind
                                     }
-                                } label: {
-                                    if coordinator.selectedKind == kind {
-                                        Label(kind.displayName, systemImage: "checkmark")
-                                    } else {
-                                        Label(kind.displayName, systemImage: kind.symbolName)
-                                    }
-                                }
+                                })
                             }
+                            return entries
                         } label: {
                             if let activeKind = coordinator.selectedKind {
                                 HStack(spacing: 4) {
@@ -191,8 +187,6 @@ extension PasteArcRootView {
                                     .contentShape(Circle())
                             }
                         }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
                         .fixedSize()
 
                         if coordinator.selectedKind != nil {
@@ -254,16 +248,14 @@ extension PasteArcRootView {
             : (coordinator.isWindowPinned ? ColorTokens.accent : ColorTokens.secondaryText)
         return HStack(spacing: 10) {
             if supportsGroupingInCurrentView {
-                Menu {
-                    ForEach(ClipGroupingMode.allCases) { mode in
-                        Button {
+                NativeMenuButton {
+                    ClipGroupingMode.allCases.map { mode in
+                        .item(
+                            title: mode.rawValue,
+                            systemImage: mode.symbolName,
+                            isChecked: coordinator.groupingMode == mode
+                        ) {
                             coordinator.groupingMode = mode
-                        } label: {
-                            if coordinator.groupingMode == mode {
-                                Label(mode.rawValue, systemImage: "checkmark")
-                            } else {
-                                Text(mode.rawValue)
-                            }
                         }
                     }
                 } label: {
@@ -283,8 +275,6 @@ extension PasteArcRootView {
                     .background(coordinator.groupingMode == .timeline ? Color.primary.opacity(0.055) : ColorTokens.accent.opacity(0.12))
                     .clipShape(Capsule())
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
                 .fixedSize()
                 .accessibilityLabel("Group clips by timeline, usage, day, app, or type")
                 .help("Group clips by timeline, usage, day, app, or type")

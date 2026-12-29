@@ -31,10 +31,11 @@ public extension NSMenu {
     }
 }
 
-/// Shared main-actor state tracking whether a native AppKit context menu is currently open.
+/// Shared main-actor state tracking whether a native AppKit context menu or Full-Screen-safe
+/// floating menu panel is currently open.
 /// Floating `.nonactivatingPanel` controllers (`FloatingPanelController`, `MenuBarController`,
 /// `InlineGhostPanelController`, `AirClipPanelController`) consult this flag so opening a
-/// right-click menu over a Full-Screen Space or secondary Desktop never triggers auto-dismissal.
+/// right-click or dropdown menu over a Full-Screen Space or secondary Desktop never triggers auto-dismissal.
 @MainActor
 public final class NativeContextMenuState {
     public static let shared = NativeContextMenuState()
@@ -42,7 +43,8 @@ public final class NativeContextMenuState {
     private init() {}
 }
 
-/// Declarative item for a 100% native AppKit `NSMenu` context menu.
+/// Declarative item for a 100% native AppKit `NSMenu` (Desktop Spaces) and
+/// Full-Screen-safe floating menu panel (Native Full-Screen & Split View Spaces).
 /// Guarantees crisp, monochrome SF Symbol icons on macOS 14–27 where SwiftUI's
 /// `.contextMenu` bridge and macOS 27's default `.automatic` visibility strip icons.
 @MainActor
@@ -52,6 +54,7 @@ public enum NativeMenuEntry {
         systemImage: String? = nil,
         isEnabled: Bool = true,
         isChecked: Bool = false,
+        isDestructive: Bool = false,
         action: () -> Void
     )
     case submenu(
@@ -59,6 +62,7 @@ public enum NativeMenuEntry {
         systemImage: String? = nil,
         children: [NativeMenuEntry]
     )
+    case sectionHeader(String)
     case separator
 }
 
@@ -90,7 +94,7 @@ public enum NativeMenuBuilder {
         return menu
     }
 
-    private static func makeSymbolImage(_ systemName: String?) -> NSImage? {
+    static func makeSymbolImage(_ systemName: String?) -> NSImage? {
         guard let systemName, !systemName.isEmpty,
               let base = NSImage(systemSymbolName: systemName, accessibilityDescription: nil) else {
             return nil
@@ -109,7 +113,11 @@ public enum NativeMenuBuilder {
                     menu.addItem(.separator())
                     lastWasSeparator = true
                 }
-            case .item(let title, let systemImage, let isEnabled, let isChecked, let action):
+            case .sectionHeader(let title):
+                let header = NSMenuItem.sectionHeader(title: title)
+                menu.addItem(header)
+                lastWasSeparator = true
+            case .item(let title, let systemImage, let isEnabled, let isChecked, let isDestructive, let action):
                 let trampoline = NativeMenuActionTrampoline(action)
                 let item = NSMenuItem(
                     title: title,
@@ -121,6 +129,15 @@ public enum NativeMenuBuilder {
                 item.isEnabled = isEnabled
                 item.state = isChecked ? .on : .off
                 item.image = makeSymbolImage(systemImage)
+                if isDestructive && isEnabled {
+                    item.attributedTitle = NSAttributedString(
+                        string: title,
+                        attributes: [
+                            .font: NSFont.menuFont(ofSize: 13),
+                            .foregroundColor: NSColor.systemRed
+                        ]
+                    )
+                }
                 item.enableMacOS27IconVisibility()
                 menu.addItem(item)
                 lastWasSeparator = false
@@ -145,6 +162,994 @@ public enum NativeMenuBuilder {
         }
     }
 }
+
+// MARK: - Full-Screen Space Detection & Unified Menu Presenter
+
+/// Presents menus reliably across both normal Desktop Spaces (`NSMenu.popUp`) and
+/// Native Full-Screen / Split View Spaces (`FullScreenSafeContextMenuPanel`).
+///
+/// Why this is required:
+/// When PasteArc's `.nonactivatingPanel` floats over another app's Native Full-Screen Space
+/// (`NSApp.isActive == false`), macOS WindowServer does not grant `NSMenu` popup windows
+/// `.fullScreenAuxiliary`, causing `NSMenu.popUp` to open invisibly on the hidden Desktop Space
+/// behind the Full-Screen app. `FullScreenSafeContextMenuPanel` renders a native `.menu`-material
+/// `.nonactivatingPanel` at `.popUpMenu + 2` with `.fullScreenAuxiliary`, keeping menus 100%
+/// visible above Full-Screen apps with zero Space switching.
+@MainActor
+public enum NativeMenuPresenter {
+
+    /// Returns `true` when `window` is a non-activating floating panel displayed over another
+    /// application's Native Full-Screen or Split View Space.
+    public static func isOverFullScreenSpace(window: NSWindow?) -> Bool {
+        guard let window else { return false }
+        guard !NSApp.isActive else { return false }
+        let screen = window.screen ?? NSScreen.main ?? NSScreen.screens.first
+        guard let screen else { return false }
+
+        // Signal 1: Menu bar and Dock are both hidden (standard on Native Full-Screen & Split View Spaces).
+        // Account for MacBook notch (`safeAreaInsets.top`).
+        let notchTop = screen.safeAreaInsets.top
+        let verticalChrome = screen.frame.height - screen.visibleFrame.height
+        if verticalChrome <= (notchTop + 4) {
+            return true
+        }
+
+        // Signal 2: Another app owns an on-screen layer-0 window spanning full usable screen height
+        // (handles Full-Screen Spaces even while the user hovers the top edge to reveal the menu bar).
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let effectiveHeight = screen.frame.height - notchTop
+        if let infoList = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements],
+            kCGNullWindowID
+        ) as? [[String: Any]] {
+            for info in infoList {
+                guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
+                      let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != myPID,
+                      let boundsDict = info[kCGWindowBounds as String] as? [String: Any],
+                      let w = boundsDict["Width"] as? CGFloat,
+                      let h = boundsDict["Height"] as? CGFloat,
+                      let x = boundsDict["X"] as? CGFloat else {
+                    continue
+                }
+                if h >= effectiveHeight - 4 && w >= screen.frame.width * 0.35 {
+                    if x >= screen.frame.minX - 4 && x < screen.frame.maxX {
+                        return true
+                    }
+                }
+            }
+        }
+
+        return false
+    }
+
+    /// Presents declarative `[NativeMenuEntry]` items at `localPoint` inside `hostView`.
+    public static func present(
+        entries: [NativeMenuEntry],
+        at localPoint: NSPoint,
+        in hostView: NSView,
+        anchorScreenRect: NSRect? = nil
+    ) {
+        guard !entries.isEmpty else { return }
+        if isOverFullScreenSpace(window: hostView.window), let window = hostView.window {
+            let winPt = hostView.convert(localPoint, to: nil)
+            let screenPt = window.convertPoint(toScreen: winPt)
+            let rows = FullScreenMenuRow.from(entries: entries)
+            FullScreenSafeContextMenuSession.shared.show(
+                rows: rows,
+                at: screenPt,
+                anchorRect: anchorScreenRect,
+                screen: window.screen ?? NSScreen.main ?? NSScreen.screens.first
+            )
+            return
+        }
+
+        let menu = NativeMenuBuilder.buildMenu(from: entries)
+        NativeContextMenuState.shared.isMenuOpen = true
+        defer { NativeContextMenuState.shared.isMenuOpen = false }
+        menu.popUp(positioning: nil, at: localPoint, in: hostView)
+    }
+
+    /// Presents an existing AppKit `NSMenu` (e.g., Air Clip right-click menu) at `localPoint` inside `hostView`,
+    /// automatically switching to `FullScreenSafeContextMenuPanel` when over a Native Full-Screen Space.
+    public static func present(
+        menu: NSMenu,
+        at localPoint: NSPoint,
+        in hostView: NSView
+    ) {
+        menu.enableMacOS27IconVisibilityRecursively()
+        if isOverFullScreenSpace(window: hostView.window), let window = hostView.window {
+            let winPt = hostView.convert(localPoint, to: nil)
+            let screenPt = window.convertPoint(toScreen: winPt)
+            let rows = FullScreenMenuRow.from(menu: menu)
+            guard !rows.isEmpty else { return }
+            FullScreenSafeContextMenuSession.shared.show(
+                rows: rows,
+                at: screenPt,
+                anchorRect: nil,
+                screen: window.screen ?? NSScreen.main ?? NSScreen.screens.first
+            )
+            return
+        }
+
+        NativeContextMenuState.shared.isMenuOpen = true
+        defer { NativeContextMenuState.shared.isMenuOpen = false }
+        menu.popUp(positioning: nil, at: localPoint, in: hostView)
+    }
+
+    /// Dismisses any currently open Full-Screen-safe floating menu panel.
+    public static func dismissFullScreenMenuIfOpen() {
+        FullScreenSafeContextMenuSession.shared.dismiss()
+    }
+}
+
+// MARK: - Full-Screen-Safe Floating Menu Panel (Native Liquid Glass .menu Material)
+
+@MainActor
+private enum FullScreenMenuRow {
+    case item(
+        title: String,
+        image: NSImage?,
+        isEnabled: Bool,
+        isChecked: Bool,
+        isDestructive: Bool,
+        action: () -> Void
+    )
+    case submenu(
+        title: String,
+        image: NSImage?,
+        children: [FullScreenMenuRow]
+    )
+    case sectionHeader(String)
+    case separator
+
+    var isSelectable: Bool {
+        switch self {
+        case .item(_, _, let isEnabled, _, _, _): return isEnabled
+        case .submenu(_, _, let children): return !children.isEmpty
+        case .sectionHeader, .separator: return false
+        }
+    }
+
+    static func from(entries: [NativeMenuEntry]) -> [FullScreenMenuRow] {
+        var result: [FullScreenMenuRow] = []
+        var lastWasSeparator = true
+        for entry in entries {
+            switch entry {
+            case .separator:
+                if !lastWasSeparator {
+                    result.append(.separator)
+                    lastWasSeparator = true
+                }
+            case .sectionHeader(let title):
+                result.append(.sectionHeader(title))
+                lastWasSeparator = true
+            case .item(let title, let systemImage, let isEnabled, let isChecked, let isDestructive, let action):
+                result.append(.item(
+                    title: title,
+                    image: NativeMenuBuilder.makeSymbolImage(systemImage),
+                    isEnabled: isEnabled,
+                    isChecked: isChecked,
+                    isDestructive: isDestructive,
+                    action: action
+                ))
+                lastWasSeparator = false
+            case .submenu(let title, let systemImage, let children):
+                let subRows = from(entries: children)
+                guard !subRows.isEmpty else { continue }
+                result.append(.submenu(
+                    title: title,
+                    image: NativeMenuBuilder.makeSymbolImage(systemImage),
+                    children: subRows
+                ))
+                lastWasSeparator = false
+            }
+        }
+        while case .separator = result.last {
+            result.removeLast()
+        }
+        return result
+    }
+
+    static func from(menu: NSMenu) -> [FullScreenMenuRow] {
+        var result: [FullScreenMenuRow] = []
+        var lastWasSeparator = true
+        for item in menu.items where !item.isHidden {
+            if item.isSeparatorItem {
+                if !lastWasSeparator {
+                    result.append(.separator)
+                    lastWasSeparator = true
+                }
+                continue
+            }
+            if #available(macOS 14.0, *), item.isSectionHeader {
+                result.append(.sectionHeader(item.title))
+                lastWasSeparator = true
+                continue
+            }
+            if let sub = item.submenu {
+                let subRows = from(menu: sub)
+                guard !subRows.isEmpty else { continue }
+                result.append(.submenu(
+                    title: item.title,
+                    image: item.image,
+                    children: subRows
+                ))
+                lastWasSeparator = false
+                continue
+            }
+            let target = item.target
+            let selector = item.action
+            let enabled = item.isEnabled && selector != nil
+            let isChecked = item.state == .on
+            let image = item.image
+            let capturedItem = item
+            result.append(.item(
+                title: item.title,
+                image: image,
+                isEnabled: enabled,
+                isChecked: isChecked,
+                isDestructive: false,
+                action: {
+                    guard let selector else { return }
+                    _ = NSApp.sendAction(selector, to: target, from: capturedItem)
+                }
+            ))
+            lastWasSeparator = false
+        }
+        while case .separator = result.last {
+            result.removeLast()
+        }
+        return result
+    }
+}
+
+/// Borderless, non-activating `NSPanel` with `.fullScreenAuxiliary` and `.popUpMenu + 2` level
+/// so context and dropdown menus float visibly above Native Full-Screen Spaces without Space switching.
+@MainActor
+public final class FullScreenSafeContextMenuPanel: NSPanel {
+    override public var canBecomeKey: Bool { false }
+    override public var canBecomeMain: Bool { false }
+
+    init(contentRect: NSRect) {
+        super.init(
+            contentRect: contentRect,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        isFloatingPanel = true
+        level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 2)
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+        hidesOnDeactivate = false
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        isMovable = false
+        isReleasedWhenClosed = false
+        animationBehavior = .utilityWindow
+    }
+}
+
+@MainActor
+private final class FullScreenSafeContextMenuSession {
+    static let shared = FullScreenSafeContextMenuSession()
+
+    private var panelStack: [FullScreenMenuLevel] = []
+    private var localMouseMonitor: Any?
+    private var globalMouseMonitor: Any?
+    private var localKeyMonitor: Any?
+    private var activeScreen: NSScreen?
+
+    private init() {}
+
+    func show(
+        rows: [FullScreenMenuRow],
+        at screenPoint: NSPoint,
+        anchorRect: NSRect?,
+        screen: NSScreen?
+    ) {
+        dismiss()
+        guard !rows.isEmpty else { return }
+
+        let targetScreen = screen ?? NSScreen.main ?? NSScreen.screens.first
+        activeScreen = targetScreen
+        NativeContextMenuState.shared.isMenuOpen = true
+
+        let level = makeLevel(rows: rows, depth: 0)
+        let origin = computeRootOrigin(
+            size: level.panel.frame.size,
+            screenPoint: screenPoint,
+            anchorRect: anchorRect,
+            screen: targetScreen
+        )
+        level.panel.setFrameOrigin(origin)
+        panelStack = [level]
+        level.panel.orderFrontRegardless()
+        installMonitors()
+    }
+
+    func dismiss() {
+        removeMonitors()
+        for level in panelStack.reversed() {
+            level.panel.orderOut(nil)
+            level.panel.contentView = nil
+        }
+        panelStack.removeAll()
+        activeScreen = nil
+        NativeContextMenuState.shared.isMenuOpen = false
+    }
+
+    private func makeLevel(rows: [FullScreenMenuRow], depth: Int) -> FullScreenMenuLevel {
+        let level = FullScreenMenuLevel(
+            rows: rows,
+            depth: depth,
+            onHoverRow: { [weak self] rowIndex in
+                self?.handleHover(depth: depth, rowIndex: rowIndex)
+            },
+            onClickRow: { [weak self] rowIndex in
+                self?.handleActivate(depth: depth, rowIndex: rowIndex)
+            }
+        )
+        return level
+    }
+
+    private func handleHover(depth: Int, rowIndex: Int?) {
+        guard panelStack.indices.contains(depth) else { return }
+        let level = panelStack[depth]
+        level.setHighlightedRow(rowIndex)
+
+        // Close any deeper submenus if hovering a non-submenu or a different submenu row
+        if let rowIndex, level.rows.indices.contains(rowIndex),
+           case .submenu(_, _, let children) = level.rows[rowIndex] {
+            if panelStack.count > depth + 1, panelStack[depth + 1].parentRowIndex == rowIndex {
+                return
+            }
+            closeLevels(fromDepth: depth + 1)
+            openSubmenu(children: children, fromDepth: depth, parentRowIndex: rowIndex)
+        } else {
+            closeLevels(fromDepth: depth + 1)
+        }
+    }
+
+    private func handleActivate(depth: Int, rowIndex: Int) {
+        guard panelStack.indices.contains(depth) else { return }
+        let level = panelStack[depth]
+        guard level.rows.indices.contains(rowIndex) else { return }
+        switch level.rows[rowIndex] {
+        case .item(_, _, let isEnabled, _, _, let action):
+            guard isEnabled else { return }
+            dismiss()
+            Task { @MainActor in
+                action()
+            }
+        case .submenu(_, _, let children):
+            if panelStack.count > depth + 1, panelStack[depth + 1].parentRowIndex == rowIndex {
+                return
+            }
+            closeLevels(fromDepth: depth + 1)
+            openSubmenu(children: children, fromDepth: depth, parentRowIndex: rowIndex)
+        case .sectionHeader, .separator:
+            break
+        }
+    }
+
+    private func openSubmenu(children: [FullScreenMenuRow], fromDepth: Int, parentRowIndex: Int) {
+        guard panelStack.indices.contains(fromDepth) else { return }
+        let parentLevel = panelStack[fromDepth]
+        let childLevel = makeLevel(rows: children, depth: fromDepth + 1)
+        childLevel.parentRowIndex = parentRowIndex
+
+        let rowScreenRect = parentLevel.screenRect(forRowAt: parentRowIndex)
+        let origin = computeSubmenuOrigin(
+            size: childLevel.panel.frame.size,
+            parentRowScreenRect: rowScreenRect,
+            parentPanelFrame: parentLevel.panel.frame,
+            screen: activeScreen
+        )
+        childLevel.panel.setFrameOrigin(origin)
+        panelStack.append(childLevel)
+        childLevel.panel.orderFrontRegardless()
+    }
+
+    private func closeLevels(fromDepth: Int) {
+        guard fromDepth < panelStack.count else { return }
+        while panelStack.count > fromDepth {
+            let popped = panelStack.removeLast()
+            popped.panel.orderOut(nil)
+            popped.panel.contentView = nil
+        }
+    }
+
+    private func computeRootOrigin(
+        size: NSSize,
+        screenPoint: NSPoint,
+        anchorRect: NSRect?,
+        screen: NSScreen?
+    ) -> NSPoint {
+        let bounds = (screen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)).insetBy(dx: 8, dy: 8)
+        var x: CGFloat
+        var y: CGFloat
+        if let anchorRect {
+            // Dropdown button menu: align below button (or above if near bottom edge)
+            x = anchorRect.minX
+            y = anchorRect.minY - size.height - 4
+            if y < bounds.minY {
+                y = anchorRect.maxY + 4
+            }
+        } else {
+            // Context menu: top-left at cursor
+            x = screenPoint.x
+            y = screenPoint.y - size.height
+        }
+
+        if x + size.width > bounds.maxX {
+            x = max(bounds.minX, (anchorRect?.maxX ?? screenPoint.x) - size.width)
+        }
+        if x < bounds.minX { x = bounds.minX }
+        if y < bounds.minY { y = bounds.minY }
+        if y + size.height > bounds.maxY {
+            y = max(bounds.minY, bounds.maxY - size.height)
+        }
+        return NSPoint(x: round(x), y: round(y))
+    }
+
+    private func computeSubmenuOrigin(
+        size: NSSize,
+        parentRowScreenRect: NSRect,
+        parentPanelFrame: NSRect,
+        screen: NSScreen?
+    ) -> NSPoint {
+        let bounds = (screen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)).insetBy(dx: 8, dy: 8)
+        var x = parentPanelFrame.maxX - 2
+        if x + size.width > bounds.maxX {
+            x = parentPanelFrame.minX - size.width + 2
+        }
+        var y = parentRowScreenRect.maxY + 5 - size.height
+        if y < bounds.minY { y = bounds.minY }
+        if y + size.height > bounds.maxY {
+            y = max(bounds.minY, bounds.maxY - size.height)
+        }
+        if x < bounds.minX { x = bounds.minX }
+        return NSPoint(x: round(x), y: round(y))
+    }
+
+    private func installMonitors() {
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] event in
+            guard let self else { return event }
+            let screenPt = NSEvent.mouseLocation
+            let insideAnyPanel = self.panelStack.contains { $0.panel.frame.contains(screenPt) }
+            if !insideAnyPanel {
+                self.dismiss()
+            }
+            return event
+        }
+
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.dismiss()
+            }
+        }
+
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, !self.panelStack.isEmpty else { return event }
+            return self.handleKeyDown(event) ? nil : event
+        }
+    }
+
+    private func removeMonitors() {
+        if let localMouseMonitor {
+            NSEvent.removeMonitor(localMouseMonitor)
+            self.localMouseMonitor = nil
+        }
+        if let globalMouseMonitor {
+            NSEvent.removeMonitor(globalMouseMonitor)
+            self.globalMouseMonitor = nil
+        }
+        if let localKeyMonitor {
+            NSEvent.removeMonitor(localKeyMonitor)
+            self.localKeyMonitor = nil
+        }
+    }
+
+    private func handleKeyDown(_ event: NSEvent) -> Bool {
+        guard let top = panelStack.last else { return false }
+        let topDepth = panelStack.count - 1
+        switch event.keyCode {
+        case 53: // Escape
+            dismiss()
+            return true
+        case 125: // Down Arrow
+            if let next = top.nextSelectableIndex(after: top.highlightedRowIndex, delta: 1) {
+                top.setHighlightedRow(next)
+            }
+            return true
+        case 126: // Up Arrow
+            if let prev = top.nextSelectableIndex(after: top.highlightedRowIndex, delta: -1) {
+                top.setHighlightedRow(prev)
+            }
+            return true
+        case 124: // Right Arrow
+            if let idx = top.highlightedRowIndex,
+               top.rows.indices.contains(idx),
+               case .submenu(_, _, let children) = top.rows[idx] {
+                openSubmenu(children: children, fromDepth: topDepth, parentRowIndex: idx)
+                if let child = panelStack.last, let first = child.nextSelectableIndex(after: nil, delta: 1) {
+                    child.setHighlightedRow(first)
+                }
+            }
+            return true
+        case 123: // Left Arrow
+            if panelStack.count > 1 {
+                closeLevels(fromDepth: panelStack.count - 1)
+            }
+            return true
+        case 36, 76: // Return / Keypad Enter
+            if let idx = top.highlightedRowIndex {
+                handleActivate(depth: topDepth, rowIndex: idx)
+            }
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+@MainActor
+private final class FullScreenMenuLevel {
+    let rows: [FullScreenMenuRow]
+    let depth: Int
+    var parentRowIndex: Int?
+    private(set) var highlightedRowIndex: Int?
+    let panel: FullScreenSafeContextMenuPanel
+    private var rowViews: [Int: FullScreenMenuRowView] = [:]
+
+    private static let verticalInset: CGFloat = 5
+    private static let horizontalInset: CGFloat = 5
+    private static let rowHeight: CGFloat = 24
+    private static let separatorHeight: CGFloat = 9
+    private static let headerHeight: CGFloat = 20
+
+    init(
+        rows: [FullScreenMenuRow],
+        depth: Int,
+        onHoverRow: @escaping (Int?) -> Void,
+        onClickRow: @escaping (Int) -> Void
+    ) {
+        self.rows = rows
+        self.depth = depth
+
+        let showCheckColumn = rows.contains {
+            if case .item(_, _, _, let isChecked, _, _) = $0 { return isChecked }
+            return false
+        }
+        let showIconColumn = rows.contains {
+            switch $0 {
+            case .item(_, let img, _, _, _, _): return img != nil
+            case .submenu(_, let img, _): return img != nil
+            default: return false
+            }
+        }
+
+        let font = NSFont.menuFont(ofSize: 13)
+        let headerFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
+        var maxTitleWidth: CGFloat = 110
+        var hasSubmenu = false
+        for row in rows {
+            switch row {
+            case .item(let title, _, _, _, _, _):
+                let w = (title as NSString).size(withAttributes: [.font: font]).width
+                maxTitleWidth = max(maxTitleWidth, w)
+            case .submenu(let title, _, _):
+                hasSubmenu = true
+                let w = (title as NSString).size(withAttributes: [.font: font]).width
+                maxTitleWidth = max(maxTitleWidth, w)
+            case .sectionHeader(let title):
+                let w = (title as NSString).size(withAttributes: [.font: headerFont]).width
+                maxTitleWidth = max(maxTitleWidth, w)
+            case .separator:
+                break
+            }
+        }
+
+        let leadingCols: CGFloat = (showCheckColumn ? 16 : 0) + (showIconColumn ? 22 : 0)
+        let trailingCols: CGFloat = hasSubmenu ? 18 : 6
+        let contentWidth = min(340, max(170, ceil(maxTitleWidth + leadingCols + trailingCols + 24)))
+        let panelWidth = contentWidth + Self.horizontalInset * 2
+
+        let totalContentHeight: CGFloat = rows.reduce(Self.verticalInset * 2) { acc, row in
+            switch row {
+            case .item, .submenu: return acc + Self.rowHeight
+            case .separator: return acc + Self.separatorHeight
+            case .sectionHeader: return acc + Self.headerHeight
+            }
+        }
+        let maxScreenHeight = (NSScreen.main?.frame.height ?? 900) - 32
+        let panelHeight = min(totalContentHeight, maxScreenHeight)
+
+        let panel = FullScreenSafeContextMenuPanel(
+            contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight)
+        )
+        self.panel = panel
+
+        let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: panelWidth, height: panelHeight))
+        effect.material = .menu
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.wantsLayer = true
+        effect.layer?.cornerRadius = 10
+        effect.layer?.masksToBounds = true
+        effect.layer?.borderWidth = 0.5
+        effect.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+
+        let docView = FlippedMenuDocumentView(
+            frame: NSRect(x: 0, y: 0, width: panelWidth, height: totalContentHeight)
+        )
+
+        var y: CGFloat = Self.verticalInset
+        for (idx, row) in rows.enumerated() {
+            switch row {
+            case .separator:
+                let sep = NSView(frame: NSRect(
+                    x: Self.horizontalInset + 8,
+                    y: y + 4,
+                    width: contentWidth - 16,
+                    height: 1
+                ))
+                sep.wantsLayer = true
+                sep.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+                docView.addSubview(sep)
+                y += Self.separatorHeight
+
+            case .sectionHeader(let title):
+                let label = NSTextField(labelWithString: title)
+                label.font = headerFont
+                label.textColor = .secondaryLabelColor
+                label.lineBreakMode = .byTruncatingTail
+                label.frame = NSRect(
+                    x: Self.horizontalInset + 10,
+                    y: y + 3,
+                    width: contentWidth - 20,
+                    height: 15
+                )
+                docView.addSubview(label)
+                y += Self.headerHeight
+
+            case .item(let title, let image, let isEnabled, let isChecked, let isDestructive, _):
+                let rowView = FullScreenMenuRowView(
+                    frame: NSRect(x: Self.horizontalInset, y: y, width: contentWidth, height: Self.rowHeight),
+                    title: title,
+                    image: image,
+                    isEnabled: isEnabled,
+                    isChecked: isChecked,
+                    isDestructive: isDestructive,
+                    hasSubmenu: false,
+                    showCheckColumn: showCheckColumn,
+                    showIconColumn: showIconColumn,
+                    onHoverChanged: { hovering in
+                        if hovering { onHoverRow(idx) }
+                    },
+                    onClick: {
+                        onClickRow(idx)
+                    }
+                )
+                docView.addSubview(rowView)
+                rowViews[idx] = rowView
+                y += Self.rowHeight
+
+            case .submenu(let title, let image, _):
+                let rowView = FullScreenMenuRowView(
+                    frame: NSRect(x: Self.horizontalInset, y: y, width: contentWidth, height: Self.rowHeight),
+                    title: title,
+                    image: image,
+                    isEnabled: true,
+                    isChecked: false,
+                    isDestructive: false,
+                    hasSubmenu: true,
+                    showCheckColumn: showCheckColumn,
+                    showIconColumn: showIconColumn,
+                    onHoverChanged: { hovering in
+                        if hovering { onHoverRow(idx) }
+                    },
+                    onClick: {
+                        onClickRow(idx)
+                    }
+                )
+                docView.addSubview(rowView)
+                rowViews[idx] = rowView
+                y += Self.rowHeight
+            }
+        }
+
+        if totalContentHeight > panelHeight {
+            let scroll = NSScrollView(frame: effect.bounds)
+            scroll.drawsBackground = false
+            scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
+            scroll.borderType = .noBorder
+            scroll.documentView = docView
+            effect.addSubview(scroll)
+        } else {
+            effect.addSubview(docView)
+        }
+
+        panel.contentView = effect
+    }
+
+    func setHighlightedRow(_ newIndex: Int?) {
+        if let old = highlightedRowIndex, old != newIndex {
+            rowViews[old]?.isHighlighted = false
+        }
+        highlightedRowIndex = newIndex
+        if let newIndex {
+            rowViews[newIndex]?.isHighlighted = true
+        }
+    }
+
+    func screenRect(forRowAt index: Int) -> NSRect {
+        guard let view = rowViews[index] else { return panel.frame }
+        let inWindow = view.convert(view.bounds, to: nil)
+        return panel.convertToScreen(inWindow)
+    }
+
+    func nextSelectableIndex(after current: Int?, delta: Int) -> Int? {
+        let count = rows.count
+        guard count > 0 else { return nil }
+        var idx = current ?? (delta > 0 ? -1 : count)
+        for _ in 0..<count {
+            idx = (idx + delta + count) % count
+            if rows[idx].isSelectable {
+                return idx
+            }
+        }
+        return nil
+    }
+}
+
+private final class FlippedMenuDocumentView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+@MainActor
+private final class FullScreenMenuRowView: NSView {
+    override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private let isEnabledRow: Bool
+    private let isDestructiveRow: Bool
+    private let onHoverChanged: (Bool) -> Void
+    private let onClick: () -> Void
+    private let titleField: NSTextField
+    private let iconView: NSImageView?
+    private let checkView: NSImageView?
+    private let chevronView: NSImageView?
+    private var trackingAreaRef: NSTrackingArea?
+
+    var isHighlighted: Bool = false {
+        didSet {
+            guard oldValue != isHighlighted else { return }
+            updateAppearance()
+        }
+    }
+
+    init(
+        frame: NSRect,
+        title: String,
+        image: NSImage?,
+        isEnabled: Bool,
+        isChecked: Bool,
+        isDestructive: Bool,
+        hasSubmenu: Bool,
+        showCheckColumn: Bool,
+        showIconColumn: Bool,
+        onHoverChanged: @escaping (Bool) -> Void,
+        onClick: @escaping () -> Void
+    ) {
+        self.isEnabledRow = isEnabled
+        self.isDestructiveRow = isDestructive
+        self.onHoverChanged = onHoverChanged
+        self.onClick = onClick
+
+        let label = NSTextField(labelWithString: title)
+        label.font = NSFont.menuFont(ofSize: 13)
+        label.lineBreakMode = .byTruncatingTail
+        label.maximumNumberOfLines = 1
+        self.titleField = label
+
+        if showCheckColumn && isChecked,
+           let checkImg = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)) {
+            checkImg.isTemplate = true
+            let iv = NSImageView(image: checkImg)
+            iv.imageScaling = .scaleProportionallyDown
+            self.checkView = iv
+        } else {
+            self.checkView = nil
+        }
+
+        if let image {
+            let iv = NSImageView(image: image)
+            iv.imageScaling = .scaleProportionallyDown
+            self.iconView = iv
+        } else {
+            self.iconView = nil
+        }
+
+        if hasSubmenu,
+           let chevImg = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold)) {
+            chevImg.isTemplate = true
+            let iv = NSImageView(image: chevImg)
+            iv.imageScaling = .scaleProportionallyDown
+            self.chevronView = iv
+        } else {
+            self.chevronView = nil
+        }
+
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 6
+
+        var x: CGFloat = 8
+        if showCheckColumn {
+            if let checkView {
+                checkView.frame = NSRect(x: x, y: (frame.height - 13) / 2, width: 13, height: 13)
+                addSubview(checkView)
+            }
+            x += 16
+        }
+        if showIconColumn {
+            if let iconView {
+                iconView.frame = NSRect(x: x, y: (frame.height - 16) / 2, width: 16, height: 16)
+                addSubview(iconView)
+            }
+            x += 22
+        }
+
+        let trailingPad: CGFloat = hasSubmenu ? 22 : 10
+        titleField.frame = NSRect(
+            x: x,
+            y: (frame.height - 17) / 2,
+            width: max(40, frame.width - x - trailingPad),
+            height: 17
+        )
+        addSubview(titleField)
+
+        if let chevronView {
+            chevronView.frame = NSRect(x: frame.width - 17, y: (frame.height - 12) / 2, width: 10, height: 12)
+            addSubview(chevronView)
+        }
+
+        updateAppearance()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard isEnabledRow else { return }
+        onHoverChanged(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        guard isEnabledRow else { return }
+        onHoverChanged(false)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard isEnabledRow else { return }
+        let pt = convert(event.locationInWindow, from: nil)
+        if bounds.contains(pt) {
+            onClick()
+        }
+    }
+
+    private func updateAppearance() {
+        let activeHighlight = isHighlighted && isEnabledRow
+        layer?.backgroundColor = activeHighlight
+            ? NSColor.controlAccentColor.cgColor
+            : NSColor.clear.cgColor
+
+        let textColor: NSColor
+        if !isEnabledRow {
+            textColor = .tertiaryLabelColor
+        } else if activeHighlight {
+            textColor = .white
+        } else if isDestructiveRow {
+            textColor = .systemRed
+        } else {
+            textColor = .labelColor
+        }
+
+        titleField.textColor = textColor
+        iconView?.contentTintColor = textColor
+        checkView?.contentTintColor = activeHighlight ? .white : .labelColor
+        chevronView?.contentTintColor = activeHighlight ? .white : .secondaryLabelColor
+    }
+}
+
+// MARK: - SwiftUI Full-Screen-Safe Dropdown Menu Button
+
+/// Drop-in replacement for SwiftUI `Menu` inside `.nonactivatingPanel` overlays (e.g. Spotlight Command Bar).
+/// - On normal Desktop Spaces: pops up a 100% native `NSMenu` with macOS 27 `preferredImageVisibility = .visible`.
+/// - Over Native Full-Screen Spaces: pops up `FullScreenSafeContextMenuPanel` directly above the Full-Screen app.
+public struct NativeMenuButton<Label: View>: View {
+    private let entriesBuilder: () -> [NativeMenuEntry]
+    private let labelBuilder: () -> Label
+    @State private var anchorBox = NativeMenuAnchorBox()
+
+    public init(
+        entries: @escaping () -> [NativeMenuEntry],
+        @ViewBuilder label: @escaping () -> Label
+    ) {
+        self.entriesBuilder = entries
+        self.labelBuilder = label
+    }
+
+    public var body: some View {
+        Button {
+            presentMenu()
+        } label: {
+            labelBuilder()
+        }
+        .buttonStyle(.plain)
+        .background(NativeMenuAnchorRepresentable(box: anchorBox))
+    }
+
+    private func presentMenu() {
+        guard let anchorView = anchorBox.view, let window = anchorView.window else { return }
+        let entries = entriesBuilder()
+        guard !entries.isEmpty else { return }
+        let localPt = NSPoint(x: 0, y: anchorView.isFlipped ? anchorView.bounds.maxY + 2 : -2)
+        let rectInWin = anchorView.convert(anchorView.bounds, to: nil)
+        let anchorScreenRect = window.convertToScreen(rectInWin)
+        NativeMenuPresenter.present(
+            entries: entries,
+            at: localPt,
+            in: anchorView,
+            anchorScreenRect: anchorScreenRect
+        )
+    }
+}
+
+@MainActor
+private final class NativeMenuAnchorBox {
+    weak var view: NSView?
+}
+
+private struct NativeMenuAnchorRepresentable: NSViewRepresentable {
+    let box: NativeMenuAnchorBox
+
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView(frame: .zero)
+        box.view = v
+        return v
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        box.view = nsView
+    }
+}
+
+// MARK: - Centralized Right-Click Router for `.nativeContextMenu`
 
 /// Centralized local event router for `.nativeContextMenu` hosts.
 /// Guarantees right-clicks and Control+Clicks are delivered reliably on `.nonactivatingPanel`
@@ -195,6 +1200,13 @@ private final class NativeContextMenuRouter {
         let isContextClick = event.type == .rightMouseDown
             || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
         guard isContextClick, let win = event.window else { return false }
+        guard !(win is FullScreenSafeContextMenuPanel) else { return false }
+
+        // If a Full-Screen menu is already open and the user right-clicks a different item,
+        // dismiss the old menu first and immediately open the new one.
+        if NativeContextMenuState.shared.isMenuOpen {
+            NativeMenuPresenter.dismissFullScreenMenuIfOpen()
+        }
         guard !NativeContextMenuState.shared.isMenuOpen else { return false }
 
         hosts.removeAll { $0.view == nil }
@@ -260,18 +1272,15 @@ private final class NativeContextMenuHostView: NSView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        // Handled directly via `NSMenu.popUp` so Full-Screen non-activating panels
-        // never trigger Space switching or double menus.
+        // Handled directly via `NativeMenuPresenter` so Full-Screen non-activating panels
+        // never trigger Space switching or hidden-behind-FullScreen menus.
         nil
     }
 
     func presentContextMenu(with event: NSEvent) {
         guard let entries = menuBuilder?(), !entries.isEmpty else { return }
-        let menu = NativeMenuBuilder.buildMenu(from: entries)
         let localPoint = convert(event.locationInWindow, from: nil)
-        NativeContextMenuState.shared.isMenuOpen = true
-        defer { NativeContextMenuState.shared.isMenuOpen = false }
-        menu.popUp(positioning: nil, at: localPoint, in: self)
+        NativeMenuPresenter.present(entries: entries, at: localPoint, in: self)
     }
 }
 
@@ -290,9 +1299,9 @@ private struct NativeContextMenuRepresentable: NSViewRepresentable {
 }
 
 public extension View {
-    /// Attaches a 100% native AppKit right-click / Control-click `NSMenu` with guaranteed
+    /// Attaches a 100% native AppKit right-click / Control-click menu with guaranteed
     /// SF Symbol icons (including macOS 27 `preferredImageVisibility = .visible`) and
-    /// Full-Screen `.nonactivatingPanel` reliability while remaining completely transparent
+    /// Full-Screen `.nonactivatingPanel` visibility while remaining completely transparent
     /// to left-clicks, drags, hovers, and scrolling.
     func nativeContextMenu(_ entries: @escaping () -> [NativeMenuEntry]) -> some View {
         overlay(NativeContextMenuRepresentable(menuBuilder: entries))

@@ -184,6 +184,7 @@ extension PasteSequenceDrawerView {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .labelStyle(.titleAndIcon)
         .fixedSize()
         .accessibilityLabel("Paste Sequence Options")
         .accessibilityHint("Opens sequence order, presets, delimiter, pace, and floating HUD settings.")

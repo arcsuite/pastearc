@@ -106,7 +106,39 @@ func runModernFeaturesAndRegressionSuite(check: (Bool, String) -> Void) {
     if let nativeMenuSrc = readSrc("DesignSystem/NativeContextMenu.swift") {
         check(nativeMenuSrc.contains("override func acceptsFirstMouse(for event: NSEvent?) -> Bool"), "Suite21B: NativeContextMenuHostView overrides acceptsFirstMouse for inactive Full-Screen panels")
         check(nativeMenuSrc.contains("override func rightMouseDown(with event: NSEvent)"), "Suite21B: NativeContextMenuHostView handles rightMouseDown directly")
-        check(nativeMenuSrc.contains("menu.popUp(positioning: nil, at: localPoint, in: self)"), "Suite21B: NativeContextMenuHostView presents via NSMenu.popUp for Full-Screen reliability")
+        check(nativeMenuSrc.contains("NativeMenuPresenter.present(entries: entries, at: localPoint, in: self)"), "Suite21B: NativeContextMenuHostView routes through NativeMenuPresenter for Full-Screen Space visibility")
+        check(nativeMenuSrc.contains("final class FullScreenSafeContextMenuPanel: NSPanel"), "Suite21B: FullScreenSafeContextMenuPanel provides .fullScreenAuxiliary floating menu above Full-Screen Spaces")
+        check(nativeMenuSrc.contains("public struct NativeMenuButton"), "Suite21B: NativeMenuButton provides Full-Screen-safe dropdowns with macOS 27 icon visibility")
+    }
+
+    // Verify all Main Stage primary dropdown menus use Full-Screen-safe NativeMenuButton
+    if let cmdBarSrc = readSrc("PasteArcApp/Features/Spotlight/SpotlightCommandBarView.swift"),
+       let rootBarsSrc = readSrc("PasteArcApp/Features/MainStage/PasteArcRootBars.swift"),
+       let pinBarSrc = readSrc("PasteArcApp/Features/MainStage/PinboardBarView.swift") {
+        check(cmdBarSrc.contains("NativeMenuButton {"), "Suite21B: SpotlightCommandBarView 3-dot workspaceOptionsMenu uses NativeMenuButton")
+        check(rootBarsSrc.contains("NativeMenuButton {"), "Suite21B: PasteArcRootBars filter & grouping menus use NativeMenuButton")
+        check(pinBarSrc.contains("NativeMenuButton {"), "Suite21B: PinboardBarView Smart Pinboards menu uses NativeMenuButton")
+    }
+
+    // Verify every remaining SwiftUI Menu file across PasteArcApp opts into .labelStyle(.titleAndIcon) for macOS 27
+    let swiftUIMenuFiles = [
+        "PasteArcApp/Features/MenuBar/MenuBarPopoverView.swift",
+        "PasteArcApp/Features/MainStage/MultiSelectActionBar.swift",
+        "PasteArcApp/Features/MainStage/ContentLensInspectorView.swift",
+        "PasteArcApp/Features/MainStage/PasteArcRootOverlays.swift",
+        "PasteArcApp/Features/Spotlight/SpotlightLivePreviewPane.swift",
+        "PasteArcApp/Features/Spotlight/SpotlightLivePreviewPane+Stages.swift",
+        "PasteArcApp/Features/ShakeWheel/ShakeWheelStudioChrome.swift",
+        "PasteArcApp/Features/Sequence/PasteSequenceDrawerView.swift",
+        "PasteArcApp/Features/Sequence/PasteSequenceOptionsAndEditor.swift",
+        "PasteArcApp/Features/Settings/SettingsLicenseCard.swift"
+    ]
+    for rel in swiftUIMenuFiles {
+        if let src = readSrc(rel) {
+            check(src.contains(".labelStyle(.titleAndIcon)"), "Suite21B: \(rel) applies .labelStyle(.titleAndIcon) for macOS 27 menu icons")
+        } else {
+            check(false, "Suite21B: \(rel) must be readable")
+        }
     }
 
     if let floatSrc = readSrc("PasteArcApp/Features/MainStage/FloatingPanelController.swift") {
@@ -138,7 +170,7 @@ func runModernFeaturesAndRegressionSuite(check: (Bool, String) -> Void) {
     if let airSrc = readSrc("PasteArcApp/Features/AirClips/AirClipPanelController.swift") {
         check(airSrc.contains("level = .statusBar"), "Suite21B: AirClipPanel uses .statusBar level to stay above Full-Screen apps")
         check(airSrc.contains("override func acceptsFirstMouse(for event: NSEvent?) -> Bool"), "Suite21B: AirClipInteractiveHostView overrides acceptsFirstMouse for Full-Screen clicks")
-        check(airSrc.contains("ctxMenu.popUp(positioning: nil, at: localPoint, in: self)"), "Suite21B: AirClip right-click menu uses NSMenu.popUp directly")
+        check(airSrc.contains("NativeMenuPresenter.present(menu: ctxMenu, at: localPoint, in: self)"), "Suite21B: AirClip right-click menu routes through NativeMenuPresenter for Full-Screen visibility")
     }
 
     // MARK: - 21C: App-Wide Accessibility Reset Detection Contracts

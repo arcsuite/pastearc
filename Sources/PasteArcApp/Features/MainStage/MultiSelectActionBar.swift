@@ -159,6 +159,7 @@ struct MultiSelectActionBar: View {
                                 }
                                 .menuStyle(.borderlessButton)
                                 .menuIndicator(.hidden)
+                                .labelStyle(.titleAndIcon)
                                 .fixedSize()
                                 .accessibilityLabel("Assign selected clips to Pinboard")
                                 .help("Assign Selected to Pinboard")
@@ -220,6 +221,7 @@ struct MultiSelectActionBar: View {
                             }
                             .menuStyle(.borderlessButton)
                             .menuIndicator(.hidden)
+                            .labelStyle(.titleAndIcon)
                             .fixedSize()
                             .nativeGlassEffectID("msMerge", in: multiSelectMorphNamespace, transition: .matchedGeometry)
                             .accessibilityLabel("Merge selected text and OCR clips into one")

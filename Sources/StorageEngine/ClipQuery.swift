@@ -10,6 +10,16 @@ public enum ClipGroupingMode: String, CaseIterable, Identifiable, Sendable {
     case mostUsed = "Most Used"
 
     public var id: String { rawValue }
+
+    public var symbolName: String {
+        switch self {
+        case .timeline: return "clock"
+        case .byDay: return "calendar"
+        case .byApp: return "app.badge"
+        case .byKind: return "square.grid.2x2"
+        case .mostUsed: return "flame"
+        }
+    }
 }
 
 /// Structured search & filter query for clipboard history.

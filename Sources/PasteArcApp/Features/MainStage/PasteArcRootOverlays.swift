@@ -304,6 +304,7 @@ private struct NewSnippetEditorView: View {
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
+                    .labelStyle(.titleAndIcon)
                     .fixedSize()
                     .help("Choose which Pinboard stores this snippet")
                     .accessibilityLabel("Destination Pinboard")

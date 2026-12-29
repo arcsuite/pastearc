@@ -603,6 +603,7 @@ extension SpotlightLivePreviewPane {
                     .disabled(isTransformInProgress)
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
+                    .labelStyle(.titleAndIcon)
                     .fixedSize()
                 }
             }

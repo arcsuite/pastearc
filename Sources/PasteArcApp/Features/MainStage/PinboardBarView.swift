@@ -516,29 +516,27 @@ struct PinboardBarView: View {
         let highContrast = colorSchemeContrast == .increased
 
         HStack(spacing: 0) {
-            Menu {
+            NativeMenuButton {
+                var entries: [NativeMenuEntry] = []
                 if activeSmart != nil {
-                    Button {
+                    entries.append(.item(title: "All Clips", systemImage: "rectangle.stack") {
                         coordinator.selectSmartPinboard(nil)
-                    } label: {
-                        Label("All Clips", systemImage: "rectangle.stack")
-                    }
-                    Divider()
+                    })
+                    entries.append(.separator)
                 }
-                ForEach(SmartPinboard.allCases) { smart in
+                for smart in SmartPinboard.allCases {
                     let count = coordinator.smartPinboardCount(for: smart)
-                    Button {
+                    let title = count > 0 ? "\(smart.displayName) (\(count))" : smart.displayName
+                    entries.append(.item(
+                        title: title,
+                        systemImage: smart.symbolName,
+                        isChecked: activeSmart == smart
+                    ) {
                         let next: SmartPinboard? = (activeSmart == smart) ? nil : smart
                         coordinator.selectSmartPinboard(next)
-                    } label: {
-                        let title = count > 0 ? "\(smart.displayName) (\(count))" : smart.displayName
-                        if activeSmart == smart {
-                            Label(title, systemImage: "checkmark")
-                        } else {
-                            Label(title, systemImage: smart.symbolName)
-                        }
-                    }
+                    })
                 }
+                return entries
             } label: {
                 HStack(spacing: 4.5) {
                     Image(systemName: activeSmart?.symbolName ?? "sparkles")
@@ -569,8 +567,6 @@ struct PinboardBarView: View {
                 .frame(height: 28)
                 .contentShape(Capsule())
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(activeSmart.map { "Smart Pinboard: \($0.displayName)" } ?? "Smart Pinboards")
             .accessibilityHint(activeSmart?.accessibilityHintText ?? "Filter clips into automatic smart collections: Today's Links, Code, Images & OCR, or Citations.")

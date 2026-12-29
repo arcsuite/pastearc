@@ -321,161 +321,8 @@ struct SpotlightCommandBarView: View {
     }
 
     private var workspaceOptionsMenu: some View {
-        Menu {
-            Section("Workspace") {
-                Toggle("Show Shortcut Hints", isOn: $coordinator.showShortcutHints)
-                if coordinator.isCapturePaused {
-                    Button {
-                        coordinator.resumeCapture()
-                    } label: {
-                        Label("Resume Capture Now", systemImage: "play.circle.fill")
-                    }
-                } else {
-                    Menu {
-                        Button { coordinator.pauseCapture(for: 15 * 60) } label: { Label("For 15 Minutes", systemImage: "timer") }
-                        Button { coordinator.pauseCapture(for: 60 * 60) } label: { Label("For 1 Hour", systemImage: "clock") }
-                        Divider()
-                        Button { coordinator.pauseCaptureUntilAppSwitch() } label: { Label("Until Switching Apps", systemImage: "app.badge.clock") }
-                        Button { coordinator.pauseCapture(for: nil) } label: { Label("Until Resumed", systemImage: "pause.circle") }
-                    } label: {
-                        Label("Pause Capture", systemImage: "pause.circle")
-                    }
-                }
-            }
-            Divider()
-            Section("Quick Access") {
-                Button {
-                    coordinator.resetTransientOverlays()
-                    coordinator.showNewSnippetSheet = true
-                } label: {
-                    Label(coordinator.showShortcutHints ? "New Snippet (⌘N)" : "New Snippet…", systemImage: "square.and.pencil")
-                }
-                if coordinator.pasteSequenceEnabled {
-                    Button {
-                        withAnimation(ProMotionPhysics.morphFluid(reduceMotion: reduceMotion)) {
-                            coordinator.pasteQueue.isDrawerExpanded.toggle()
-                        }
-                    } label: {
-                        Label(coordinator.showShortcutHints ? "Paste Sequence (⌘⇧S)" : "Paste Sequence", systemImage: "list.number")
-                    }
-                    Button {
-                        coordinator.pasteQueue.isRecording.toggle()
-                        if coordinator.pasteQueue.isRecording {
-                            coordinator.pasteQueue.isPaused = false
-                            coordinator.pasteQueue.isDrawerExpanded = true
-                        }
-                        onSyncQueuePill()
-                    } label: {
-                        Label(
-                            coordinator.pasteQueue.isRecording ? "Stop Recording Sequence" : "Record Paste Sequence",
-                            systemImage: coordinator.pasteQueue.isRecording ? "stop.circle.fill" : "record.circle"
-                        )
-                    }
-                }
-                if coordinator.revolverEnabled {
-                    let revolverKey = coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌃⌥V"
-                    Button {
-                        onOpenRevolver()
-                    } label: {
-                        Label(coordinator.showShortcutHints ? "Revolver (\(revolverKey))" : "Revolver", systemImage: "dial.medium.fill")
-                    }
-                }
-                if coordinator.airClipConfig.isEnabled {
-                    let pinAirKey = coordinator.shortcutConfig.bindings[.pinLatestToAir]?.displayString ?? "⌃⌥⌘A"
-                    Button {
-                        coordinator.pinLatestClipToAir()
-                    } label: {
-                        Label(coordinator.showShortcutHints ? "Pin Latest to Air (\(pinAirKey))" : "Pin Latest to Air", systemImage: "macwindow.on.rectangle")
-                    }
-                    if coordinator.activeAirClipCount > 0 {
-                        Button {
-                            coordinator.toggleAllAirClipsGhostMode()
-                        } label: {
-                            Label(
-                                coordinator.hasGhostAirClips ? "Exit Ghost Mode on Air Clips" : "Ghost Mode on Air Clips",
-                                systemImage: coordinator.hasGhostAirClips ? "eye" : "eye.slash"
-                            )
-                        }
-                        Button {
-                            coordinator.closeAllAirClips()
-                        } label: {
-                            Label("Close All Air Clips (\(coordinator.activeAirClipCount))", systemImage: "xmark.square")
-                        }
-                    }
-                }
-                if coordinator.radialWheelConfig.isEnabled {
-                    Button {
-                        onOpenShakeWheelStudio()
-                    } label: {
-                        Label("Edit Shake Wheel…", systemImage: "circle.hexagongrid.fill")
-                    }
-                }
-                Button {
-                    coordinator.openFeatureGuide()
-                } label: {
-                    Label("Feature & Gesture Guide", systemImage: "sparkles")
-                }
-                #if DIRECT_DISTRIBUTION
-                Button {
-                    SparkleUpdaterController.shared.checkForUpdates {
-                        coordinator.notifyTransientFeedback(SparkleUpdaterController.shared.unconfiguredUserMessage)
-                    }
-                } label: {
-                    Label("Check for Updates…", systemImage: "arrow.triangle.2.circlepath")
-                }
-                #endif
-                Button {
-                    coordinator.showShortcutsSheet.toggle()
-                } label: {
-                    Label(coordinator.showShortcutHints ? "Keyboard Shortcuts (⌘/)" : "Keyboard Shortcuts", systemImage: "keyboard")
-                }
-                Button {
-                    onOpenSettings(.general)
-                } label: {
-                    Label(coordinator.showShortcutHints ? "Settings… (⌘,)" : "Settings…", systemImage: "gearshape")
-                }
-            }
-            Divider()
-            Button {
-                coordinator.clearSystemClipboard()
-            } label: {
-                Label("Clear System Clipboard", systemImage: "xmark.bin")
-            }
-            Divider()
-            let unpinnedCount = coordinator.clearableUnpinnedCount
-            let secretCount = coordinator.ephemeralSecrets.count
-            let totalClearable = coordinator.totalClearableHistoryCount
-            Button(role: .destructive) {
-                let wasPinned = coordinator.isWindowPinned
-                coordinator.isWindowPinned = true
-                NSApp.activate(ignoringOtherApps: true)
-                let alert = NSAlert()
-                if secretCount > 0 && unpinnedCount > 0 {
-                    alert.messageText = "Clear \(unpinnedCount) unpinned clip\(unpinnedCount == 1 ? "" : "s") & \(secretCount) secret\(secretCount == 1 ? "" : "s")?"
-                    alert.informativeText = "Unpinned clips will be moved to Recently Deleted (recoverable for 30 days). Ephemeral RAM secrets will be permanently cleared. Pinned clips and Pinboards stay safe."
-                } else if secretCount > 0 {
-                    alert.messageText = "Clear \(secretCount) ephemeral secret\(secretCount == 1 ? "" : "s")?"
-                    alert.informativeText = "RAM-only secrets will be permanently cleared from memory. Pinned clips and Pinboards stay safe."
-                } else {
-                    alert.messageText = "Clear \(unpinnedCount) unpinned clip\(unpinnedCount == 1 ? "" : "s")?"
-                    alert.informativeText = "Unpinned clips will be moved to Recently Deleted (recoverable for 30 days or via ⌘Z). Pinned clips and Pinboards stay safe."
-                }
-                alert.alertStyle = .warning
-                let confirmButton = alert.addButton(withTitle: unpinnedCount > 0 ? "Move to Trash" : "Clear Secrets")
-                confirmButton.hasDestructiveAction = true
-                alert.addButton(withTitle: "Cancel")
-                let response = alert.runModal()
-                coordinator.isWindowPinned = wasPinned
-                if response == .alertFirstButtonReturn {
-                    coordinator.clearUnpinnedHistory()
-                }
-            } label: {
-                Label(
-                    totalClearable > 0 ? "Clear Unpinned History (\(totalClearable))…" : "Clear Unpinned History…",
-                    systemImage: "trash"
-                )
-            }
-            .disabled(totalClearable == 0)
+        NativeMenuButton {
+            buildWorkspaceOptionsEntries()
         } label: {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 14))
@@ -484,11 +331,179 @@ struct SpotlightCommandBarView: View {
                 .gentlemanHoverIcon(tint: ColorTokens.accent, diameter: 28)
                 .contentShape(Circle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
         .fixedSize()
         .help("Workspace & Quick Actions")
         .accessibilityLabel("Workspace options")
+    }
+
+    private func buildWorkspaceOptionsEntries() -> [NativeMenuEntry] {
+        var entries: [NativeMenuEntry] = [
+            .sectionHeader("Workspace"),
+            .item(
+                title: "Show Shortcut Hints",
+                systemImage: "command",
+                isChecked: coordinator.showShortcutHints
+            ) {
+                coordinator.showShortcutHints.toggle()
+            }
+        ]
+
+        if coordinator.isCapturePaused {
+            entries.append(.item(title: "Resume Capture Now", systemImage: "play.circle.fill") {
+                coordinator.resumeCapture()
+            })
+        } else {
+            entries.append(.submenu(
+                title: "Pause Capture",
+                systemImage: "pause.circle",
+                children: [
+                    .item(title: "For 15 Minutes", systemImage: "timer") { coordinator.pauseCapture(for: 15 * 60) },
+                    .item(title: "For 1 Hour", systemImage: "clock") { coordinator.pauseCapture(for: 60 * 60) },
+                    .separator,
+                    .item(title: "Until Switching Apps", systemImage: "app.badge.clock") { coordinator.pauseCaptureUntilAppSwitch() },
+                    .item(title: "Until Resumed", systemImage: "pause.circle") { coordinator.pauseCapture(for: nil) }
+                ]
+            ))
+        }
+
+        entries.append(.separator)
+        entries.append(.sectionHeader("Quick Access"))
+        entries.append(.item(
+            title: coordinator.showShortcutHints ? "New Snippet (⌘N)" : "New Snippet…",
+            systemImage: "square.and.pencil"
+        ) {
+            coordinator.resetTransientOverlays()
+            coordinator.showNewSnippetSheet = true
+        })
+
+        if coordinator.pasteSequenceEnabled {
+            entries.append(.item(
+                title: coordinator.showShortcutHints ? "Paste Sequence (⌘⇧S)" : "Paste Sequence",
+                systemImage: "list.number"
+            ) {
+                withAnimation(ProMotionPhysics.morphFluid(reduceMotion: reduceMotion)) {
+                    coordinator.pasteQueue.isDrawerExpanded.toggle()
+                }
+            })
+            entries.append(.item(
+                title: coordinator.pasteQueue.isRecording ? "Stop Recording Sequence" : "Record Paste Sequence",
+                systemImage: coordinator.pasteQueue.isRecording ? "stop.circle.fill" : "record.circle"
+            ) {
+                coordinator.pasteQueue.isRecording.toggle()
+                if coordinator.pasteQueue.isRecording {
+                    coordinator.pasteQueue.isPaused = false
+                    coordinator.pasteQueue.isDrawerExpanded = true
+                }
+                onSyncQueuePill()
+            })
+        }
+
+        if coordinator.revolverEnabled {
+            let revolverKey = coordinator.shortcutConfig.bindings[.inlineGhostPaste]?.displayString ?? "⌃⌥V"
+            entries.append(.item(
+                title: coordinator.showShortcutHints ? "Revolver (\(revolverKey))" : "Revolver",
+                systemImage: "dial.medium.fill"
+            ) {
+                onOpenRevolver()
+            })
+        }
+
+        if coordinator.airClipConfig.isEnabled {
+            let pinAirKey = coordinator.shortcutConfig.bindings[.pinLatestToAir]?.displayString ?? "⌃⌥⌘A"
+            entries.append(.item(
+                title: coordinator.showShortcutHints ? "Pin Latest to Air (\(pinAirKey))" : "Pin Latest to Air",
+                systemImage: "macwindow.on.rectangle"
+            ) {
+                coordinator.pinLatestClipToAir()
+            })
+            if coordinator.activeAirClipCount > 0 {
+                entries.append(.item(
+                    title: coordinator.hasGhostAirClips ? "Exit Ghost Mode on Air Clips" : "Ghost Mode on Air Clips",
+                    systemImage: coordinator.hasGhostAirClips ? "eye" : "eye.slash"
+                ) {
+                    coordinator.toggleAllAirClipsGhostMode()
+                })
+                entries.append(.item(
+                    title: "Close All Air Clips (\(coordinator.activeAirClipCount))",
+                    systemImage: "xmark.square"
+                ) {
+                    coordinator.closeAllAirClips()
+                })
+            }
+        }
+
+        if coordinator.radialWheelConfig.isEnabled {
+            entries.append(.item(title: "Edit Shake Wheel…", systemImage: "circle.hexagongrid.fill") {
+                onOpenShakeWheelStudio()
+            })
+        }
+
+        entries.append(.item(title: "Feature & Gesture Guide", systemImage: "sparkles") {
+            coordinator.openFeatureGuide()
+        })
+
+        #if DIRECT_DISTRIBUTION
+        entries.append(.item(title: "Check for Updates…", systemImage: "arrow.triangle.2.circlepath") {
+            SparkleUpdaterController.shared.checkForUpdates {
+                coordinator.notifyTransientFeedback(SparkleUpdaterController.shared.unconfiguredUserMessage)
+            }
+        })
+        #endif
+
+        entries.append(.item(
+            title: coordinator.showShortcutHints ? "Keyboard Shortcuts (⌘/)" : "Keyboard Shortcuts",
+            systemImage: "keyboard"
+        ) {
+            coordinator.showShortcutsSheet.toggle()
+        })
+        entries.append(.item(
+            title: coordinator.showShortcutHints ? "Settings… (⌘,)" : "Settings…",
+            systemImage: "gearshape"
+        ) {
+            onOpenSettings(.general)
+        })
+
+        entries.append(.separator)
+        entries.append(.item(title: "Clear System Clipboard", systemImage: "xmark.bin") {
+            coordinator.clearSystemClipboard()
+        })
+        entries.append(.separator)
+
+        let unpinnedCount = coordinator.clearableUnpinnedCount
+        let secretCount = coordinator.ephemeralSecrets.count
+        let totalClearable = coordinator.totalClearableHistoryCount
+        entries.append(.item(
+            title: totalClearable > 0 ? "Clear Unpinned History (\(totalClearable))…" : "Clear Unpinned History…",
+            systemImage: "trash",
+            isEnabled: totalClearable > 0,
+            isDestructive: true
+        ) {
+            let wasPinned = coordinator.isWindowPinned
+            coordinator.isWindowPinned = true
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            if secretCount > 0 && unpinnedCount > 0 {
+                alert.messageText = "Clear \(unpinnedCount) unpinned clip\(unpinnedCount == 1 ? "" : "s") & \(secretCount) secret\(secretCount == 1 ? "" : "s")?"
+                alert.informativeText = "Unpinned clips will be moved to Recently Deleted (recoverable for 30 days). Ephemeral RAM secrets will be permanently cleared. Pinned clips and Pinboards stay safe."
+            } else if secretCount > 0 {
+                alert.messageText = "Clear \(secretCount) ephemeral secret\(secretCount == 1 ? "" : "s")?"
+                alert.informativeText = "RAM-only secrets will be permanently cleared from memory. Pinned clips and Pinboards stay safe."
+            } else {
+                alert.messageText = "Clear \(unpinnedCount) unpinned clip\(unpinnedCount == 1 ? "" : "s")?"
+                alert.informativeText = "Unpinned clips will be moved to Recently Deleted (recoverable for 30 days or via ⌘Z). Pinned clips and Pinboards stay safe."
+            }
+            alert.alertStyle = .warning
+            let confirmButton = alert.addButton(withTitle: unpinnedCount > 0 ? "Move to Trash" : "Clear Secrets")
+            confirmButton.hasDestructiveAction = true
+            alert.addButton(withTitle: "Cancel")
+            let response = alert.runModal()
+            coordinator.isWindowPinned = wasPinned
+            if response == .alertFirstButtonReturn {
+                coordinator.clearUnpinnedHistory()
+            }
+        })
+
+        return entries
     }
 }
 

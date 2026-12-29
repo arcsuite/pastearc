@@ -159,7 +159,7 @@ func runActionCommitAndContractSuite(
     // MARK: - 20E: Clear System Clipboard & Clear Unpinned History Contracts
     if let cmdSrc = readSrc("PasteArcApp/Features/Spotlight/SpotlightCommandBarView.swift") {
         check(cmdSrc.contains("confirmButton.hasDestructiveAction = true"), "ClearContract 20E: Clear Unpinned confirmation marks destructive action styling")
-        check(cmdSrc.contains(".disabled(totalClearable == 0)"), "ClearContract 20E: Clear Unpinned menu item disables when no unpinned items or secrets exist")
+        check(cmdSrc.contains("isEnabled: totalClearable > 0") || cmdSrc.contains(".disabled(totalClearable == 0)"), "ClearContract 20E: Clear Unpinned menu item disables when no unpinned items or secrets exist")
         check(cmdSrc.contains("Clear Unpinned History (\\(totalClearable))…"), "ClearContract 20E: Clear Unpinned menu shows exact clearable count")
     } else {
         check(false, "ClearContract 20E: SpotlightCommandBarView.swift must be readable")

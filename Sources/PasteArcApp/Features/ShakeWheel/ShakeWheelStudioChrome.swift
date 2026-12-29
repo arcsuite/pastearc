@@ -143,6 +143,7 @@ extension ShakeWheelStudioView {
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
+            .labelStyle(.titleAndIcon)
             .fixedSize()
             .accessibilityLabel("Reset Wheel")
             .help("Reset Wheel")
@@ -178,6 +179,7 @@ extension ShakeWheelStudioView {
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
+            .labelStyle(.titleAndIcon)
             .fixedSize()
             .accessibilityLabel("Shake sensitivity & enable toggle")
             .help("Shake sensitivity & enable toggle")

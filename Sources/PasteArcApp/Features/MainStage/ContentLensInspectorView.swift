@@ -340,6 +340,7 @@ struct ContentLensInspectorView: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .labelStyle(.titleAndIcon)
         .fixedSize()
         .accessibilityLabel("More Tools & Actions")
         .help("More Tools & Actions")

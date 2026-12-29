@@ -866,9 +866,7 @@ private final class AirClipInteractiveHostView: NSView {
     override func rightMouseDown(with event: NSEvent) {
         guard let ctxMenu = buildAirClipContextMenu() else { return }
         let localPoint = convert(event.locationInWindow, from: nil)
-        NativeContextMenuState.shared.isMenuOpen = true
-        defer { NativeContextMenuState.shared.isMenuOpen = false }
-        ctxMenu.popUp(positioning: nil, at: localPoint, in: self)
+        NativeMenuPresenter.present(menu: ctxMenu, at: localPoint, in: self)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
