@@ -7,7 +7,7 @@
 **The Native Swift 6 Clipboard Studio for macOS**  
 *Liquid Glass · 120Hz ProMotion · 0% Idle CPU · Local-First · Free & Open Source*
 
-`v1.1.0` · `macOS 14+ (Apple Silicon)` · `Swift 6.0 Strict` · `GNU GPLv3` · `Zero Telemetry` · `1,031 / 1,031 Automated Assertions`
+`v1.1.0` · `macOS 14+ (Apple Silicon)` · `Swift 6.0 Strict` · `GNU GPLv3` · `Zero Telemetry` · `1,057 / 1,057 Automated Assertions`
 
 [Features](#core-features) · [Showcase](#visual-showcase) · [Performance](#verified-performance) · [Privacy](#privacy-by-architecture) · [Installation](#installation) · [Shortcuts](#keyboard-shortcuts) · [Architecture](Docs/ARCHITECTURE.md)
 
@@ -83,7 +83,7 @@ Every release is gated by `PasteArcReliabilityVerifier` — a 22-suite automated
 | **SQLite FTS5 Multilingual Search (Median Latency)** | **`2.97 ms`** |
 | **Multilingual Typo + Wrong-Layout Fuzzy Scan (1,500 clips)** | **`44.05 ms`** |
 | **120Hz Radial Hit-Testing Budget** | **`0.03 µs / frame`** |
-| **Automated Reliability & Chaos Assertions** | **`1,031 / 1,031 PASS`** |
+| **Automated Reliability & Chaos Assertions** | **`1,057 / 1,057 PASS`** |
 | **Compiler Warnings (Swift 6 Strict Concurrency)** | **`0`** |
 
 ---

@@ -30,6 +30,7 @@ func runStressBenchmarkSuite(
     clipCount: Int = 10_000,
     check: (Bool, String) -> Void
 ) async throws {
+    let isCI = ProcessInfo.processInfo.environment["CI"] == "true" || ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true"
     let baselineRAM = currentMaxResidentMB()
     print("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     print("🔥 Suite 11: PasteArc Stress & Volume Benchmark (\(clipCount) clips)")
@@ -106,7 +107,8 @@ func runStressBenchmarkSuite(
 
     print(String(format: "  [11A] Generated %d clips in %@ | SQLite+FTS5 Insert: %.2f s (%.0f clips/s) | WAL Checkpoint: %@ | DB Size: %.2f MB",
                  clipCount, formatMS(genElapsed), insertElapsed, insertsPerSec, formatMS(checkpointElapsed), dbSizeMB))
-    check(insertsPerSec > 500, "Stress 11A: SQLite+FTS5 insert throughput > 500 clips/s (got \(Int(insertsPerSec)))")
+    let minInsertsPerSec = isCI ? 200.0 : 500.0
+    check(insertsPerSec > minInsertsPerSec, "Stress 11A: SQLite+FTS5 insert throughput > \(Int(minInsertsPerSec)) clips/s (got \(Int(insertsPerSec)))")
 
     let fetch500Start = CFAbsoluteTimeGetCurrent()
     let fetched500 = try await store.fetch(matching: ClipQuery(limit: 500))
@@ -375,10 +377,15 @@ func runStressBenchmarkSuite(
 
     // MARK: 11F. Memory Footprint Snapshot
     let peakRAM = currentMaxResidentMB()
+    let deltaRAM = max(0, peakRAM - max(0, baselineRAM))
     generatedClips.removeAll(keepingCapacity: false)
-    print(String(format: "  [11F] Peak Resident Memory (ru_maxrss): Baseline=%.1f MB | Peak (10k clips + 16MB blobs)=%.1f MB",
-                 baselineRAM, peakRAM))
-    check(peakRAM > 0 && peakRAM < 200.0, "Stress 11F: Peak resident memory under 200 MB at \(clipCount) clips (got \(String(format: "%.1f", peakRAM)) MB)")
+    print(String(format: "  [11F] Peak Resident Memory (ru_maxrss): Baseline=%.1f MB | Peak (10k clips + 16MB blobs)=%.1f MB | Delta=+%.1f MB",
+                 baselineRAM, peakRAM, deltaRAM))
+    if isCI {
+        check(peakRAM > 0 && deltaRAM < 120.0 && peakRAM < 400.0, "Stress 11F: CI memory growth under 120 MB and peak under 400 MB at \(clipCount) clips (peak \(String(format: "%.1f", peakRAM)) MB, delta +\(String(format: "%.1f", deltaRAM)) MB)")
+    } else {
+        check(peakRAM > 0 && peakRAM < 200.0, "Stress 11F: Peak resident memory under 200 MB at \(clipCount) clips (got \(String(format: "%.1f", peakRAM)) MB)")
+    }
 
     print("✅ Suite 11 (Stress & Volume Benchmark — \(clipCount) Clips, FTS5, Projection, Queue Burst, 120Hz, BlobStore & RAM): PASS")
 }

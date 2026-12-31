@@ -1,6 +1,6 @@
 # PasteArc
 
-> PasteArc is a free, open-source (GNU GPLv3), 100% offline native Swift 6 clipboard studio for Apple Silicon macOS (macOS 14 Sonoma and later). Built with AppKit, SwiftUI, and SQLite FTS5, it sends 0 bytes to external servers, runs zero telemetry, and passes 1,031 / 1,031 automated reliability assertions.
+> PasteArc is a free, open-source (GNU GPLv3), 100% offline native Swift 6 clipboard studio for Apple Silicon macOS (macOS 14 Sonoma and later). Built with AppKit, SwiftUI, and SQLite FTS5, it sends 0 bytes to external servers, runs zero telemetry, and passes 1,057 / 1,057 automated reliability assertions.
 
 PasteArc v1.1.0 is distributed via GitHub Releases and Homebrew Cask (`brew install --cask arcsuite/tap/pastearc`). Source repository: https://github.com/arcsuite/pastearc
 

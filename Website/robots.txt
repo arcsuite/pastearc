@@ -35,5 +35,3 @@ Allow: /
 
 User-agent: Applebot-Extended
 Allow: /
-
-Sitemap: /sitemap.xml
