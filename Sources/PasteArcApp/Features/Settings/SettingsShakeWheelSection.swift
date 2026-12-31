@@ -129,10 +129,10 @@ struct SettingsShakeWheelSection: View {
                                 .accessibilityLabel("Preview \(categoryLabel) Shake Wheel")
 
                                 Button("Reset") {
-                                    coordinator.radialWheelConfig.resetCategory(category)
-                                    HapticDetentEngine.deleteSnap()
-                                    RevolverSoundEngine.shared.playUndoShimmer()
-                                    state.showStatus("Reset \(categoryLabel) wheel to defaults.")
+                                    state.confirmAndResetShakeWheel(
+                                        category: category,
+                                        coordinator: coordinator
+                                    )
                                 }
                                 .buttonStyle(.borderless)
                                 .font(.system(size: 11.5 * scale, weight: .medium))

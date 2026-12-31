@@ -33,6 +33,7 @@ final class AirClipPanelController {
     private var configProvider: () -> AirClipConfiguration = { AirClipConfiguration() }
     private var isSolidProvider: () -> Bool = { false }
     private var fontScaleProvider: () -> CGFloat = { 1.0 }
+    private var soundEnabledProvider: () -> Bool = { true }
     private var onCopyClip: (ClipItem) -> Void = { _ in }
     private var onPasteClip: (ClipItem) -> Void = { _ in }
     private var onRevealInMainStage: (ClipItem) -> Void = { _ in }
@@ -60,6 +61,7 @@ final class AirClipPanelController {
         configProvider: @escaping () -> AirClipConfiguration,
         isSolidProvider: @escaping () -> Bool,
         fontScaleProvider: @escaping () -> CGFloat,
+        soundEnabledProvider: @escaping () -> Bool = { true },
         hideInScreenSharing: Bool,
         detectColor: @escaping (String) -> ColorValue?,
         onCopyClip: @escaping (ClipItem) -> Void,
@@ -71,6 +73,7 @@ final class AirClipPanelController {
         self.configProvider = configProvider
         self.isSolidProvider = isSolidProvider
         self.fontScaleProvider = fontScaleProvider
+        self.soundEnabledProvider = soundEnabledProvider
         self.hideInScreenSharing = hideInScreenSharing
         self.detectColor = detectColor
         self.onCopyClip = onCopyClip
@@ -89,7 +92,8 @@ final class AirClipPanelController {
         item: ClipItem,
         fullText: String? = nil,
         imageData: Data? = nil,
-        at screenPoint: NSPoint? = nil
+        at screenPoint: NSPoint? = nil,
+        playSound: Bool = true
     ) {
         let config = configProvider()
         guard config.isEnabled else {
@@ -300,6 +304,9 @@ final class AirClipPanelController {
         }
 
         HapticDetentEngine.dragLift()
+        if playSound {
+            FeedbackSoundPlayer.playPinCue(enabled: soundEnabledProvider())
+        }
         syncGhostFlagsMonitor()
         notifyStateChanged()
     }
@@ -415,7 +422,7 @@ final class AirClipPanelController {
         record: PersistedAirClipRecord
     ) {
         guard configProvider().isEnabled, item.sensitivity != .sensitiveSecret else { return }
-        pin(item: item, fullText: fullText, imageData: imageData, at: NSPoint(x: record.x, y: record.y))
+        pin(item: item, fullText: fullText, imageData: imageData, at: NSPoint(x: record.x, y: record.y), playSound: false)
         guard let instance = core.clips.first(where: { $0.item.id == item.id }),
               var entry = entries[instance.id] else { return }
 
@@ -579,6 +586,9 @@ final class AirClipPanelController {
 
         if reason == .tossGesture || reason == .doubleClick {
             HapticDetentEngine.deleteSnap()
+        }
+        if reason == .tossGesture || reason == .doubleClick || reason == .closeButton || reason == .keyboardShortcut {
+            RevolverSoundEngine.shared.playSnapDissolve()
         }
 
         NSAnimationContext.runAnimationGroup({ ctx in

@@ -57,6 +57,7 @@ struct PasteArcApp: App {
             configProvider: { coord.airClipConfig },
             isSolidProvider: { coord.surfaceAppearance == .solid },
             fontScaleProvider: { coord.userFontScale },
+            soundEnabledProvider: { coord.soundFeedbackEnabled },
             hideInScreenSharing: coord.effectiveHideInScreenSharing,
             detectColor: { coord.analyzer.detectColor(in: $0) },
             onCopyClip: { item in
@@ -109,6 +110,7 @@ struct PasteArcApp: App {
         NativeMenuPresenter.onPanelCreated = { menuPanel in
             PasteArcWindowRegistry.shared.register(menuPanel, role: .transientOverlay)
         }
+        ModalPresentationHelper.hideInScreenSharing = coord.effectiveHideInScreenSharing
         NativeQuickLookController.shared.updateScreenSharingProtection(coord.effectiveHideInScreenSharing)
         UpdateWindowController.shared.updateScreenSharingProtection(coord.effectiveHideInScreenSharing)
         coord.onDisplayEnvironmentChanged = {
@@ -120,6 +122,7 @@ struct PasteArcApp: App {
             burnCopy.updateDisplayEnvironment()
         }
         coord.onScreenSharingChanged = { hide in
+            ModalPresentationHelper.hideInScreenSharing = hide
             panel.updateScreenSharingProtection(hide)
             settings.updateScreenSharingProtection(hide)
             ghost.updateScreenSharingProtection(hide)
@@ -410,6 +413,7 @@ struct PasteArcApp: App {
             hudPositionProvider: { coord.finderCutHUDPosition },
             hudSizeProvider: { coord.finderCutHUDSize },
             hapticEnabledProvider: { coord.finderCutHapticFeedback },
+            soundEnabledProvider: { coord.soundFeedbackEnabled },
             cancelOnEscapeProvider: { coord.finderCutCancelOnEscape },
             skipHistoryProvider: { coord.finderCutSkipHistory },
             isSolidProvider: { coord.surfaceAppearance == .solid },
@@ -438,6 +442,7 @@ struct PasteArcApp: App {
             fontScaleProvider: { coord.userFontScale },
             hideInScreenSharingProvider: { coord.effectiveHideInScreenSharing },
             isAnySurfaceVisibleProvider: isAnyPasteArcSurfaceVisible,
+            soundEnabledProvider: { coord.soundFeedbackEnabled },
             onWillArm: {
                 finderCut.cancelActiveCutFromUI()
             },

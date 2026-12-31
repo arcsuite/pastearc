@@ -171,7 +171,7 @@ struct SettingsGeneralSection: View {
                     "Sound Effects Volume",
                     subtitle: coordinator.soundVolumePercent == 0
                         ? "Muted."
-                        : "Subtle sound effects for clipboard and dial actions.",
+                        : "Subtle sound effects for clipboard, Revolver, Shake Wheel, Air Clips, Burn Copy, and Finder Cut.",
                     fontScale: scale
                 ) {
                     Picker("", selection: Binding(
@@ -190,6 +190,7 @@ struct SettingsGeneralSection: View {
                     .labelsHidden()
                     .pickerStyle(.segmented)
                     .frame(width: 245)
+                    .accessibilityLabel("Sound Effects Volume")
                 }
                 SettingsRowDivider()
                 SettingsControlRow(
@@ -211,6 +212,7 @@ struct SettingsGeneralSection: View {
                     .labelsHidden()
                     .pickerStyle(.segmented)
                     .frame(width: 196)
+                    .accessibilityLabel("Trackpad Haptic Feedback Strength")
                 }
                 SettingsRowDivider()
                 SettingsToggleRow(

@@ -72,6 +72,7 @@ public final class FinderCutController {
     private var hudPositionProvider: (() -> FinderCutHUDPosition)?
     private var hudSizeProvider: (() -> FinderCutHUDSize)?
     private var hapticEnabledProvider: (() -> Bool)?
+    private var soundEnabledProvider: (() -> Bool)?
     private var cancelOnEscapeProvider: (() -> Bool)?
     private var skipHistoryProvider: (() -> Bool)?
     private var isSolidProvider: (() -> Bool)?
@@ -91,6 +92,7 @@ public final class FinderCutController {
         hudPositionProvider: @escaping @MainActor () -> FinderCutHUDPosition,
         hudSizeProvider: @escaping @MainActor () -> FinderCutHUDSize,
         hapticEnabledProvider: @escaping @MainActor () -> Bool,
+        soundEnabledProvider: @escaping @MainActor () -> Bool = { true },
         cancelOnEscapeProvider: @escaping @MainActor () -> Bool,
         skipHistoryProvider: @escaping @MainActor () -> Bool,
         isSolidProvider: @escaping @MainActor () -> Bool,
@@ -107,6 +109,7 @@ public final class FinderCutController {
         self.hudPositionProvider = hudPositionProvider
         self.hudSizeProvider = hudSizeProvider
         self.hapticEnabledProvider = hapticEnabledProvider
+        self.soundEnabledProvider = soundEnabledProvider
         self.cancelOnEscapeProvider = cancelOnEscapeProvider
         self.skipHistoryProvider = skipHistoryProvider
         self.isSolidProvider = isSolidProvider
@@ -432,7 +435,7 @@ public final class FinderCutController {
             ) {
                 cancelCutSession(hideHUD: true)
                 if hapticEnabledProvider?() ?? true {
-                    HapticDetentEngine.scrubTick()
+                    HapticDetentEngine.deleteSnap()
                 }
             }
             return false
@@ -551,7 +554,7 @@ public final class FinderCutController {
             if let destFolder = focusedFinderWindowDocumentURL(),
                FinderCutPolicy.isSameDestinationFolder(sourceURLs: cutFileURLs, destinationFolderURL: destFolder) {
                 if hapticEnabledProvider?() ?? true {
-                    HapticDetentEngine.scrubTick()
+                    HapticDetentEngine.boundaryStop()
                 }
                 if showHUDProvider?() ?? true, let label = stateMachine.activeCutLabel {
                     showHUD(
@@ -575,8 +578,9 @@ public final class FinderCutController {
                 stopPasteboardWatcher()
                 notifyCutStateChanged()
                 if hapticEnabledProvider?() ?? true {
-                    HapticDetentEngine.revolverDetent()
+                    HapticDetentEngine.stampConfirm()
                 }
+                FeedbackSoundPlayer.playCopyCue(enabled: soundEnabledProvider?() ?? false)
                 if showHUDProvider?() ?? true {
                     showHUD(
                         title: "Moving \(movedLabel)…",
@@ -771,7 +775,7 @@ public final class FinderCutController {
                         self.cutFileURLs = []
                         self.notifyCutStateChanged()
                         if self.hapticEnabledProvider?() ?? true {
-                            HapticDetentEngine.scrubTick()
+                            HapticDetentEngine.boundaryStop()
                         }
                         if self.showHUDProvider?() ?? true {
                             self.showHUD(
@@ -798,8 +802,9 @@ public final class FinderCutController {
                         self.cutFileURLs = urls
                         self.notifyCutStateChanged()
                         if self.hapticEnabledProvider?() ?? true {
-                            HapticDetentEngine.scrubTick()
+                            HapticDetentEngine.stampConfirm()
                         }
+                        FeedbackSoundPlayer.playPinCue(enabled: self.soundEnabledProvider?() ?? false)
                         if self.showHUDProvider?() ?? true, let label = self.stateMachine.activeCutLabel {
                             let cancelHint = (self.cancelOnEscapeProvider?() ?? true) ? "⌘V to Move · Esc to Cancel" : "⌘V in Finder to Move"
                             let sticky = self.stickyMiniPillProvider?() ?? true

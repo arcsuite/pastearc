@@ -57,7 +57,9 @@ struct SettingsFinderCutSection: View {
                     SettingsRowDivider()
                     SettingsToggleRow(
                         "Tactile Haptic Feedback",
-                        subtitle: "Subtle Force Touch tick when cutting files and confirming native move.",
+                        subtitle: coordinator.hapticFeedbackStrength == .off
+                            ? "Global Trackpad Haptics are set to Off in General settings."
+                            : "Subtle Force Touch feedback when cutting files and confirming native move.",
                         isOn: $coordinator.finderCutHapticFeedback,
                         fontScale: scale
                     )

@@ -210,18 +210,86 @@ final class SettingsViewState {
         alert.alertStyle = .warning
         alert.messageText = "Reset All Preferences to Defaults?"
         alert.informativeText = """
-        Resets appearance, shortcuts, Revolver, Shake Wheel, Pin to Air, Finder Cut, Privacy toggles, Ignored Apps, and retention limits back to factory defaults.
+        Resets these settings back to factory defaults:
+        • Appearance, layout, sensory feedback, and retention limits
+        • Global shortcuts, Revolver, Shake Wheel, Pin to Air, and Finder Cut
+        • Privacy toggles and Ignored Apps list
 
-        Your clipboard history, Pinned items, Pinboards, media blobs, saved Paste Sequences, and storage folder remain completely untouched.
+        Kept 100% untouched: your clipboard history, Pinned items, Pinboards, media blobs, saved Paste Sequences, and storage folder.
         """
         let resetBtn = alert.addButton(withTitle: "Reset Preferences")
         resetBtn.hasDestructiveAction = true
+        resetBtn.keyEquivalent = ""
         let cancelBtn = alert.addButton(withTitle: "Cancel")
         cancelBtn.keyEquivalent = "\u{1b}"
 
         guard ModalPresentationHelper.runAlert(alert) == .alertFirstButtonReturn else { return }
         coordinator.resetPreferencesOnly()
+        HapticDetentEngine.stampConfirm()
+        RevolverSoundEngine.shared.playUndoShimmer()
         showStatus("Preferences reset to factory defaults. Clipboard history preserved.")
+    }
+
+    func confirmAndResetShortcuts(
+        coordinator: AppCoordinator,
+        onShortcutsUpdated: () -> [ShortcutAction]
+    ) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Reset Global Shortcuts to Defaults?"
+        alert.informativeText = "All customized global hotkeys will be restored to PasteArc's default bindings. Other settings and clipboard history remain untouched."
+        let resetBtn = alert.addButton(withTitle: "Reset Shortcuts")
+        resetBtn.hasDestructiveAction = true
+        resetBtn.keyEquivalent = ""
+        let cancelBtn = alert.addButton(withTitle: "Cancel")
+        cancelBtn.keyEquivalent = "\u{1b}"
+
+        guard ModalPresentationHelper.runAlert(alert) == .alertFirstButtonReturn else { return }
+        coordinator.resetShortcutsToDefaults()
+        _ = onShortcutsUpdated()
+        HapticDetentEngine.stampConfirm()
+        RevolverSoundEngine.shared.playUndoShimmer()
+        showStatus("Global shortcuts reset to defaults.")
+    }
+
+    func confirmAndResetShakeWheel(
+        category: RadialWheelCategory,
+        coordinator: AppCoordinator
+    ) {
+        let categoryLabel = category.displayName
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Reset \(categoryLabel) Shake Wheel?"
+        alert.informativeText = "Restores the 5 main slices and sub-actions for the \(categoryLabel) Shake Wheel back to factory defaults. Other categories remain untouched."
+        let resetBtn = alert.addButton(withTitle: "Reset Wheel")
+        resetBtn.hasDestructiveAction = true
+        resetBtn.keyEquivalent = ""
+        let cancelBtn = alert.addButton(withTitle: "Cancel")
+        cancelBtn.keyEquivalent = "\u{1b}"
+
+        guard ModalPresentationHelper.runAlert(alert) == .alertFirstButtonReturn else { return }
+        coordinator.radialWheelConfig.resetCategory(category)
+        HapticDetentEngine.deleteSnap()
+        RevolverSoundEngine.shared.playUndoShimmer()
+        showStatus("Reset \(categoryLabel) wheel to defaults.")
+    }
+
+    func confirmAndResetIgnoredApps(coordinator: AppCoordinator) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Reset Ignored Apps List?"
+        alert.informativeText = "Removes custom ignored apps and restores PasteArc's default password-manager ignore list. Existing clipboard history remains untouched."
+        let resetBtn = alert.addButton(withTitle: "Reset List")
+        resetBtn.hasDestructiveAction = true
+        resetBtn.keyEquivalent = ""
+        let cancelBtn = alert.addButton(withTitle: "Cancel")
+        cancelBtn.keyEquivalent = "\u{1b}"
+
+        guard ModalPresentationHelper.runAlert(alert) == .alertFirstButtonReturn else { return }
+        coordinator.resetExcludedAppsToDefault()
+        HapticDetentEngine.stampConfirm()
+        RevolverSoundEngine.shared.playUndoShimmer()
+        showStatus("Restored default ignored password managers.")
     }
 
     func confirmAndEraseAllData(coordinator: AppCoordinator) {

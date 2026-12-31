@@ -149,8 +149,7 @@ struct SettingsPrivacySection: View {
                         .controlSize(.small)
 
                         Button("Reset Defaults") {
-                            coordinator.resetExcludedAppsToDefault()
-                            state.showStatus("Restored default ignored password managers.")
+                            state.confirmAndResetIgnoredApps(coordinator: coordinator)
                         }
                         .nativeGlassCapsuleButton()
                         .controlSize(.small)

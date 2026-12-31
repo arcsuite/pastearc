@@ -139,9 +139,10 @@ struct SettingsShortcutsSection: View {
                     fontScale: scale
                 ) {
                     Button("Reset Defaults") {
-                        coordinator.resetShortcutsToDefaults()
-                        _ = onShortcutsUpdated()
-                        state.showStatus("Global shortcuts reset to defaults.")
+                        state.confirmAndResetShortcuts(
+                            coordinator: coordinator,
+                            onShortcutsUpdated: onShortcutsUpdated
+                        )
                     }
                     .nativeGlassCapsuleButton()
                     .controlSize(.small)

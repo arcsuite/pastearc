@@ -59,6 +59,7 @@ public final class BurnCopyController {
     private var fontScaleProvider: (() -> CGFloat)?
     private var hideInScreenSharingProvider: (() -> Bool)?
     private var isAnySurfaceVisibleProvider: (() -> Bool)?
+    private var soundEnabledProvider: (() -> Bool)?
     private var onWillArm: (() -> Void)?
     private var onStateChanged: ((Bool, Int) -> Void)?
     private var onMissingAccessibility: (() -> Void)?
@@ -76,6 +77,7 @@ public final class BurnCopyController {
         fontScaleProvider: @escaping @MainActor () -> CGFloat,
         hideInScreenSharingProvider: @escaping @MainActor () -> Bool,
         isAnySurfaceVisibleProvider: @escaping @MainActor () -> Bool,
+        soundEnabledProvider: @escaping @MainActor () -> Bool = { true },
         onWillArm: (@MainActor () -> Void)? = nil,
         onStateChanged: (@MainActor (Bool, Int) -> Void)? = nil,
         onMissingAccessibility: (@MainActor () -> Void)? = nil
@@ -86,6 +88,7 @@ public final class BurnCopyController {
         self.fontScaleProvider = fontScaleProvider
         self.hideInScreenSharingProvider = hideInScreenSharingProvider
         self.isAnySurfaceVisibleProvider = isAnySurfaceVisibleProvider
+        self.soundEnabledProvider = soundEnabledProvider
         self.onWillArm = onWillArm
         self.onStateChanged = onStateChanged
         self.onMissingAccessibility = onMissingAccessibility
@@ -211,7 +214,8 @@ public final class BurnCopyController {
                     return
                 }
 
-                HapticDetentEngine.scrubTick()
+                HapticDetentEngine.stampConfirm()
+                FeedbackSoundPlayer.playPinCue(enabled: self.soundEnabledProvider?() ?? false)
                 self.installActiveMonitoring()
                 self.notifyStateChanged()
                 self.showArmedHUD()
@@ -236,6 +240,7 @@ public final class BurnCopyController {
         notifyStateChanged()
         if showBurnedHUD && shouldClear {
             HapticDetentEngine.deleteSnap()
+            RevolverSoundEngine.shared.playSnapDissolve()
             showBurnedConfirmationHUD()
         } else {
             hideHUD(immediate: true)
@@ -334,6 +339,7 @@ public final class BurnCopyController {
             if self.stateMachine.finishBurn(currentChangeCount: nowCount) {
                 PasteboardCoordinator.shared.clear()
                 HapticDetentEngine.deleteSnap()
+                RevolverSoundEngine.shared.playSnapDissolve()
                 self.showBurnedConfirmationHUD()
             } else {
                 self.hideHUD(immediate: false)
@@ -361,6 +367,7 @@ public final class BurnCopyController {
             }
             notifyStateChanged()
             HapticDetentEngine.deleteSnap()
+            RevolverSoundEngine.shared.playSnapDissolve()
             showBurnedConfirmationHUD()
             return
         }

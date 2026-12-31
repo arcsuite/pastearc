@@ -142,26 +142,18 @@ extension PasteArcRootView {
                 .controlSize(.mini)
 
                 Button("Empty Trash", role: .destructive) {
-                    entrance.isConfirmingEmptyTrash = true
+                    let count = max(coordinator.storageSummary.trashClips, coordinator.trashItems.count)
+                    let ok = coordinator.confirmDestructiveAlert(
+                        title: "Permanently Empty Trash?",
+                        message: "This permanently deletes \(count) \(count == 1 ? "clip" : "clips") and cannot be undone.",
+                        confirmTitle: "Empty Trash Permanently"
+                    )
+                    if ok {
+                        coordinator.emptyTrash()
+                    }
                 }
                 .nativeGlassCapsuleButton()
                 .controlSize(.mini)
-                .confirmationDialog(
-                    "Permanently empty Trash?",
-                    isPresented: Binding(
-                        get: { entrance.isConfirmingEmptyTrash },
-                        set: { entrance.isConfirmingEmptyTrash = $0 }
-                    ),
-                    titleVisibility: .visible
-                ) {
-                    Button("Empty Trash Permanently", role: .destructive) {
-                        coordinator.emptyTrash()
-                    }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    let count = max(coordinator.storageSummary.trashClips, coordinator.trashItems.count)
-                    Text("This permanently deletes \(count) \(count == 1 ? "clip" : "clips") and cannot be undone.")
-                }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)

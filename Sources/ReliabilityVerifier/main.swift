@@ -1477,7 +1477,60 @@ private func runCrossSurfaceArbitrationSuite(_ v: Verifier) {
         v.check(src.contains(".accessibilityLabel("), "Accessibility: \(path) includes explicit VoiceOver accessibilityLabel")
     }
 
-    print("✅ Suite 18 (Cross-Surface Arbitration, WindowRoleRegistry, GlobalInputArbiter, Phase 3, Phase 4, Settings Audit & Quality Pass): PASS")
+    // 18J. Modals, Confirmations & Sensory Feedback (Sound + Haptics) Parity Audit
+    v.check(modalHelperSrc.contains("static var hideInScreenSharing: Bool = false"), "ModalPresentationHelper exposes hideInScreenSharing flag for Privacy Shield")
+    v.check(modalHelperSrc.contains("window.appearance = NSApp.appearance"), "ModalPresentationHelper syncs NSApp appearance onto alerts and file panels")
+    v.check(modalHelperSrc.contains("applySafetyKeyEquivalents(to: alert)"), "ModalPresentationHelper enforces HIG destructive Return-key disarm and Esc Cancel")
+    v.check(modalHelperSrc.contains("button.hasDestructiveAction && button.keyEquivalent == \"\\r\""), "ModalPresentationHelper disarms Return key on destructive buttons")
+    v.check(modalHelperSrc.contains("DispatchQueue.main.async"), "ModalPresentationHelper re-elevates modal windows on first modal runloop turn")
+    v.check(modalHelperSrc.contains("PasteArcWindowRegistry.shared.unregister("), "ModalPresentationHelper unregisters alerts and file panels upon dismissal")
+
+    let pasteArcAppSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/App/PasteArcApp.swift"), encoding: .utf8)) ?? ""
+    v.check(pasteArcAppSrc.contains("ModalPresentationHelper.hideInScreenSharing = coord.effectiveHideInScreenSharing"), "PasteArcApp initializes ModalPresentationHelper screen-sharing protection")
+    v.check(pasteArcAppSrc.contains("ModalPresentationHelper.hideInScreenSharing = hide"), "PasteArcApp propagates screen-sharing changes to ModalPresentationHelper")
+
+    let settingsViewStateSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsViewState.swift"), encoding: .utf8)) ?? ""
+    v.check(settingsViewStateSrc.contains("resetBtn.keyEquivalent = \"\""), "Reset Preferences Only explicitly disarms Return key on destructive button")
+    v.check(settingsViewStateSrc.contains("func confirmAndResetShortcuts("), "SettingsViewState provides confirmation alert for Reset Shortcuts")
+    v.check(settingsViewStateSrc.contains("func confirmAndResetShakeWheel("), "SettingsViewState provides confirmation alert for Reset Shake Wheel")
+    v.check(settingsViewStateSrc.contains("func confirmAndResetIgnoredApps("), "SettingsViewState provides confirmation alert for Reset Ignored Apps")
+
+    let shortcutsSecSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsShortcutsSection.swift"), encoding: .utf8)) ?? ""
+    v.check(shortcutsSecSrc.contains("state.confirmAndResetShortcuts("), "SettingsShortcutsSection routes Reset Defaults through confirmation alert")
+    let shakeSecSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsShakeWheelSection.swift"), encoding: .utf8)) ?? ""
+    v.check(shakeSecSrc.contains("state.confirmAndResetShakeWheel("), "SettingsShakeWheelSection routes category Reset through confirmation alert")
+    let privacySecSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsPrivacySection.swift"), encoding: .utf8)) ?? ""
+    v.check(privacySecSrc.contains("state.confirmAndResetIgnoredApps("), "SettingsPrivacySection routes Ignored Apps Reset Defaults through confirmation alert")
+
+    let bannersSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/MainStage/PasteArcRootView+Banners.swift"), encoding: .utf8)) ?? ""
+    v.check(!bannersSrc.contains(".confirmationDialog("), "Empty Trash banner uses native ModalPresentationHelper alert instead of floating-panel confirmationDialog")
+    v.check(bannersSrc.contains("coordinator.confirmDestructiveAlert("), "Empty Trash banner invokes coordinator.confirmDestructiveAlert")
+
+    let finderCutCtrlSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/FinderCut/FinderCutController.swift"), encoding: .utf8)) ?? ""
+    v.check(finderCutCtrlSrc.contains("soundEnabledProvider: @escaping @MainActor () -> Bool"), "FinderCutController accepts soundEnabledProvider")
+    v.check(finderCutCtrlSrc.contains("HapticDetentEngine.stampConfirm()"), "FinderCutController uses Subtle-compatible stampConfirm haptic for cut/move")
+    v.check(finderCutCtrlSrc.contains("HapticDetentEngine.deleteSnap()"), "FinderCutController uses Subtle-compatible deleteSnap haptic for Escape cancel")
+    v.check(finderCutCtrlSrc.contains("HapticDetentEngine.boundaryStop()"), "FinderCutController uses Subtle-compatible boundaryStop haptic for same-folder/read-only notices")
+    v.check(finderCutCtrlSrc.contains("FeedbackSoundPlayer.playPinCue(") && finderCutCtrlSrc.contains("FeedbackSoundPlayer.playCopyCue("), "FinderCutController plays audio cues on Cut arm and native Move")
+
+    let finderCutSecSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsFinderCutSection.swift"), encoding: .utf8)) ?? ""
+    v.check(finderCutSecSrc.contains("Global Trackpad Haptics are set to Off in General settings."), "SettingsFinderCutSection clarifies when global Trackpad Haptics are Off")
+
+    let burnCopyCtrlSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/BurnCopy/BurnCopyController.swift"), encoding: .utf8)) ?? ""
+    v.check(burnCopyCtrlSrc.contains("soundEnabledProvider: @escaping @MainActor () -> Bool"), "BurnCopyController accepts soundEnabledProvider")
+    v.check(burnCopyCtrlSrc.contains("HapticDetentEngine.stampConfirm()"), "BurnCopyController uses Subtle-compatible stampConfirm haptic on arm")
+    v.check(burnCopyCtrlSrc.contains("FeedbackSoundPlayer.playPinCue(") && burnCopyCtrlSrc.contains("RevolverSoundEngine.shared.playSnapDissolve()"), "BurnCopyController plays sound cues on arm and burn dissolve")
+
+    let airClipCtrlSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/AirClips/AirClipPanelController.swift"), encoding: .utf8)) ?? ""
+    v.check(airClipCtrlSrc.contains("soundEnabledProvider: @escaping () -> Bool"), "AirClipPanelController accepts soundEnabledProvider")
+    v.check(airClipCtrlSrc.contains("playSound: Bool = true") && airClipCtrlSrc.contains("playSound: false"), "AirClipPanelController plays pin sound on user pin while keeping startup restore silent")
+    v.check(airClipCtrlSrc.contains("RevolverSoundEngine.shared.playSnapDissolve()"), "AirClipPanelController plays dissolve sound on user-initiated dismiss")
+
+    let generalSecSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsGeneralSection.swift"), encoding: .utf8)) ?? ""
+    v.check(generalSecSrc.contains(".accessibilityLabel(\"Sound Effects Volume\")"), "SettingsGeneralSection labels Sound Effects Volume segmented picker for VoiceOver")
+    v.check(generalSecSrc.contains(".accessibilityLabel(\"Trackpad Haptic Feedback Strength\")"), "SettingsGeneralSection labels Trackpad Haptic Feedback picker for VoiceOver")
+
+    print("✅ Suite 18 (Cross-Surface Arbitration, WindowRoleRegistry, GlobalInputArbiter, Phase 3, Phase 4, Settings Audit, Modals & Sensory Parity): PASS")
 }
 
 Task { @MainActor in

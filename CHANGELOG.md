@@ -13,16 +13,18 @@ The format follows Keep a Changelog and Semantic Versioning (`MAJOR.MINOR.PATCH`
 ### Global Multilingual Search
 - **Automatic Wrong-Keyboard-Layout Recovery:** Expanded `FuzzySearchEngine` beyond Persian ↔ English to cover **Arabic ↔ English**, **Russian (ЙЦУКЕН) ↔ English**, and **Hebrew ↔ English** with script-gated matching (zero cross-script false positives; `44.05 ms` multilingual scan across 1,500 clips).
 
-### Settings, Data Safety & Onboarding
+### Settings, Modals, Sensory Feedback & Onboarding
 - **Full Settings Audit:** Audited and hardened every section across General, Appearance, Revolver, Shake Wheel, Pin to Air, Finder Cut, Shortcuts, Privacy, Storage, Backup, and Accessibility.
 - **Reset Preferences Only (Keep Clips & Pinboards):** Added a non-destructive reset in **Settings → Storage → Reset & Clean Uninstall** that restores all preferences, shortcuts, rules, and visual settings to factory defaults while preserving clipboard history, Pinned items, Pinboards, media blobs, saved Sequences, and custom storage paths.
+- **Modal, Confirmation & HIG Safety Hardening:** Upgraded `ModalPresentationHelper` to re-elevate alerts/file panels after `runModal()` starts, disarm accidental Return-key triggers on destructive buttons, guarantee `Esc` on `Cancel`, sync Light/Dark appearance, respect Screen Sharing Protection, and clean up window registry entries. Added missing confirmations for Shortcuts `Reset Defaults`, Shake Wheel category `Reset`, and Ignored Apps `Reset Defaults`, and migrated Trash `Empty Trash` from a floating `.confirmationDialog` to a native elevated alert.
+- **Cross-Surface Sound & Haptic Parity:** Fixed Subtle-mode Force Touch haptics across **Finder Cut** and **Burn Copy** (`stampConfirm`, `deleteSnap`, `boundaryStop`), wired global **Sound Effects** into **Finder Cut**, **Burn Copy**, and **Pin to Air** (keeping persisted Air Clip startup restore silent), and clarified Finder Cut's haptic subtitle when global haptics are Off.
 - **First-Run Experience (FRE) Polish:** Aligned Step 5 messaging to **Local-First** (reflecting optional daily `ETag`-cached GitHub update checks), added an optional **Launch PasteArc at login** toggle synced with `SMAppService`, and added a quick note on customizing Dock & Menu Bar icon visibility in Settings.
 
 ### Native macOS Accessibility
-- **VoiceOver Pass Across 10 Interactive Views:** Added native `.accessibilityLabel`, `.accessibilityHint`, and `.accessibilityAddTraits` across Settings sections, `UpdateSheetView`, `MarkdownPreviewView`, and `RichCodePreviewView`.
+- **VoiceOver Pass Across 10 Interactive Views:** Added native `.accessibilityLabel`, `.accessibilityHint`, and `.accessibilityAddTraits` across Settings sections (including Sound Effects Volume and Trackpad Haptic Feedback pickers), `UpdateSheetView`, `MarkdownPreviewView`, and `RichCodePreviewView`.
 
 ### Quality Assurance
-- **Expanded Automated Quality Gate:** Added Section `18I` regression assertions covering multilingual keyboard fallback, `ResetPreferencesOnly`, FRE alignment, Content Lens sheet reset, and VoiceOver labels — reaching **997 / 997 assertions PASS** with **0 Swift 6 compiler warnings**.
+- **Expanded Automated Quality Gate:** Added Sections `18I` and `18J` regression assertions covering multilingual keyboard fallback, `ResetPreferencesOnly`, FRE alignment, Content Lens sheet reset, modal HIG safety, sensory parity, and VoiceOver labels — reaching **1,028 / 1,028 assertions PASS** with **0 Swift 6 compiler warnings**.
 
 ## [1.0.0] - Open-Source Release (ArcSuite / GNU GPLv3)
 
