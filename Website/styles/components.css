@@ -478,180 +478,6 @@ html[dir="rtl"] .section-kicker {
   font-size: 15.5px;
 }
 
-/* Interactive Micro-Playground (Caret Revolver + Shake Wheel) */
-.playground-grid {
-  display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 18px;
-}
-
-.playground-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  box-shadow: var(--shadow-sm);
-}
-
-.playground-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.playground-badge {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--emerald);
-  background: var(--emerald-soft);
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-}
-
-.revolver-editor {
-  background: var(--bg-inset);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 16px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.65;
-  direction: ltr;
-  text-align: left;
-}
-
-.revolver-line {
-  color: var(--ink-2);
-}
-
-.revolver-caret {
-  display: inline-block;
-  width: 2px;
-  height: 15px;
-  background: var(--accent);
-  vertical-align: -2px;
-  margin-inline: 2px;
-  animation: blink-caret 1.1s step-end infinite;
-}
-
-@keyframes blink-caret {
-  50% { opacity: 0; }
-}
-
-.revolver-pasted {
-  background: var(--accent-soft);
-  color: var(--accent);
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-weight: 600;
-}
-
-.revolver-list {
-  display: grid;
-  gap: 6px;
-}
-
-.revolver-item {
-  width: 100%;
-  text-align: left;
-  direction: ltr;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  cursor: pointer;
-  font-size: 12.5px;
-  transition: border-color var(--t-fast) ease, background var(--t-fast) ease;
-}
-
-.revolver-item:hover { border-color: var(--border-strong); }
-
-.revolver-item.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.revolver-item code {
-  font-size: 12px;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.revolver-item-tag {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--ink-3);
-  flex-shrink: 0;
-}
-
-/* Radial Shake Wheel Interactive Preview */
-.wheel-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-
-.wheel-ring {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  width: 100%;
-}
-
-.wheel-slice {
-  text-align: start;
-  padding: 11px 13px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  transition: border-color var(--t-fast) ease, background var(--t-fast) ease;
-}
-
-.wheel-slice:hover { border-color: var(--border-strong); }
-
-.wheel-slice.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.wheel-slice strong {
-  font-size: 13px;
-}
-
-.wheel-slice span {
-  font-size: 11.5px;
-  color: var(--ink-2);
-}
-
-.wheel-output {
-  width: 100%;
-  background: var(--bg-inset);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 12px 14px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--ink);
-  direction: ltr;
-  text-align: left;
-  word-break: break-all;
-}
 
 /* 20-Feature Explorer */
 .pillar-tabs {
@@ -781,6 +607,8 @@ html[dir="rtl"] .section-kicker {
   font-size: 11px;
   color: var(--ink-3);
 }
+
+
 
 /* Engineering Proof Ledger */
 .ledger {
@@ -1016,7 +844,6 @@ details p {
 
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
-  .playground-grid,
   .install-grid {
     grid-template-columns: 1fr;
   }
@@ -1044,8 +871,7 @@ details p {
     padding: 52px 0;
   }
   .feature-grid,
-  .chapter-bar,
-  .wheel-ring {
+  .chapter-bar {
     grid-template-columns: 1fr;
   }
   .showcase-frame {

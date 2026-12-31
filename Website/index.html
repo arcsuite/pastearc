@@ -20,7 +20,7 @@
   <link rel="icon" type="image/png" href="assets/app-icon.png" />
   <link rel="stylesheet" href="styles/tokens.css?v=3" />
   <link rel="stylesheet" href="styles/base.css?v=3" />
-  <link rel="stylesheet" href="styles/components.css?v=3" />
+  <link rel="stylesheet" href="styles/components.css?v=5" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -97,7 +97,6 @@
           <span class="brand-tag" data-release-version>v1.1.0</span>
         </a>
         <div class="nav-links">
-          <a href="#playground">Try Live</a>
           <a href="#features">20 Tools</a>
           <a href="#compare">Compare</a>
           <a href="install/">Install</a>
@@ -115,7 +114,6 @@
         </div>
       </div>
       <div class="mobile-drawer" id="mobile-drawer">
-        <a href="#playground">Try Live Demo</a>
         <a href="#features">All 20 Flagship Tools</a>
         <a href="#compare">Compare vs Paste &amp; Maccy</a>
         <a href="install/">Install &amp; Gatekeeper Guide</a>
@@ -214,66 +212,6 @@
         </div>
       </header>
 
-      <!-- Interactive Micro-Playground -->
-      <section id="playground" class="section-border">
-        <div class="container">
-          <div class="section-head">
-            <span class="section-kicker">Interactive Preview</span>
-            <h2>Feel the mechanics before you download.</h2>
-            <p>Click or use <kbd>↑</kbd> <kbd>↓</kbd> arrow keys to test Caret Revolver inline pasting and Shake Wheel offline transforms right in your browser.</p>
-          </div>
-
-          <div class="playground-grid">
-            <div class="playground-card">
-              <div class="playground-head">
-                <h3>Caret Revolver Simulator</h3>
-                <span class="playground-badge">Zero Focus Loss</span>
-              </div>
-              <div class="revolver-editor" aria-live="polite">
-                <div class="revolver-line">// Active editor caret in Xcode / Safari</div>
-                <div>const target = "<span class="revolver-pasted" id="revolver-demo-pasted">brew install --cask arcsuite/tap/pastearc</span>"<span class="revolver-caret" aria-hidden="true"></span>;</div>
-              </div>
-              <div class="revolver-list" id="revolver-demo-list" role="listbox" aria-label="Select a clip to paste inline"></div>
-            </div>
-
-            <div class="playground-card">
-              <div class="playground-head">
-                <h3>Shake Wheel Transforms</h3>
-                <span class="playground-badge">100% Local</span>
-              </div>
-              <div class="wheel-stage">
-                <div class="wheel-ring" id="wheel-demo-ring" role="group" aria-label="Select a Shake Wheel transform">
-                  <button type="button" class="wheel-slice active" data-slice="cleanUrl" aria-pressed="true">
-                    <strong>Strip Trackers</strong>
-                    <span>Clean UTM &amp; fbclid</span>
-                  </button>
-                  <button type="button" class="wheel-slice" data-slice="sha256" aria-pressed="false">
-                    <strong>SHA-256 Hash</strong>
-                    <span>Instant CryptoKit digest</span>
-                  </button>
-                  <button type="button" class="wheel-slice" data-slice="json" aria-pressed="false">
-                    <strong>Format JSON</strong>
-                    <span>Pretty-print minified</span>
-                  </button>
-                  <button type="button" class="wheel-slice" data-slice="ocr" aria-pressed="false">
-                    <strong>Vision OCR</strong>
-                    <span>Extract text offline</span>
-                  </button>
-                  <button type="button" class="wheel-slice" data-slice="pinAir" aria-pressed="false">
-                    <strong>Pin to Air</strong>
-                    <span>Float with Ghost Mode</span>
-                  </button>
-                  <button type="button" class="wheel-slice" data-slice="copyBurn" aria-pressed="false">
-                    <strong>Copy Burn</strong>
-                    <span>Auto-vaporize secret</span>
-                  </button>
-                </div>
-                <pre class="wheel-output" id="wheel-demo-output" aria-live="polite"></pre>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
 
       <!-- 20-Feature Modular Explorer -->
       <section id="features" class="section-border">
@@ -478,7 +416,6 @@
   <script defer src="data/features-data.js"></script>
   <script defer src="scripts/cursor-field.js?v=3"></script>
   <script defer src="scripts/release-sync.js"></script>
-  <script defer src="scripts/interactive-demos.js"></script>
-  <script defer src="scripts/main.js?v=3"></script>
+  <script defer src="scripts/main.js?v=5"></script>
 </body>
 </html>

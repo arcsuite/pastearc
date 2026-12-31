@@ -140,10 +140,10 @@ struct ContentIntelligenceTests {
         let fixedDate = Date(timeIntervalSince1970: 1_767_225_600) // 2026-01-01
         let rendered = TemplateEngine.render(
             template: template,
-            values: ["Name": "Alireza", "Project": "PasteArc"],
+            values: ["Name": "Alex", "Project": "PasteArc"],
             now: fixedDate
         )
-        #expect(rendered.contains("Hi Alireza, report for PasteArc on 2026-01-01"))
+        #expect(rendered.contains("Hi Alex, report for PasteArc on 2026-01-01"))
         #expect(!rendered.contains("{{uuid}}"))
     }
 
@@ -258,10 +258,10 @@ struct ContentIntelligenceTests {
 
     @Test("TabularConverter handles semicolon-delimited CSV and converts HTML to Markdown")
     func semicolonCSVAndHTMLToMarkdown() {
-        let semi = "Name;Role\nAlireza;Architect\nPasteArc;Clipboard"
+        let semi = "Name;Role\nAlex;Architect\nPasteArc;Clipboard"
         let mdTable = TabularConverter.delimitedToMarkdown(semi)
         #expect(mdTable?.contains("| Name | Role |") == true)
-        #expect(mdTable?.contains("| Alireza | Architect |") == true)
+        #expect(mdTable?.contains("| Alex | Architect |") == true)
 
         let html = "<h1>Release Notes</h1><p>Visit <a href=\"https://localhost/docs\">Docs</a> for <strong>details</strong>.</p><ul><li>Fast</li><li>Offline</li></ul>"
         let md = TabularConverter.htmlToMarkdown(html)

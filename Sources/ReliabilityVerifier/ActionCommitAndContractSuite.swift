@@ -403,7 +403,7 @@ func runActionCommitAndContractSuite(
         check(settingsStorageSrc.contains("await coordinator.clearUnpinnedHistoryAndWait()"), "EdgeCase 20G: SettingsStorageSection awaits clearUnpinnedHistoryAndWait before refreshing disk stats")
     }
     if let settingsStateSrc = readSrc("PasteArcApp/Features/Settings/SettingsViewState.swift") {
-        check(settingsStateSrc.contains("quitBtn.hasDestructiveAction = true"), "StorageLocation 20F: Erase All Data confirmation marks destructive action")
+        check(settingsStateSrc.contains("func executeEraseAllData("), "StorageLocation 20F: Erase All Data uses unified inline confirmation execution")
         check(settingsStateSrc.contains("StorageLocationEngine.isCloudSyncedPath("), "StorageLocation 20F: Move Folder warns on cloud-synced destinations")
     }
 

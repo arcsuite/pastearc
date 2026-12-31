@@ -428,7 +428,7 @@ func runCrossFeatureInteractionSuite(
     let issued = Date(timeIntervalSince1970: 1_766_000_000)
     let samplePayload = LicensePayload(
         edition: "lifetime",
-        licensee: "Alireza Test",
+        licensee: "Alex Test",
         email: "test@example.com",
         issuedAt: issued,
         keyID: "LIC-001"

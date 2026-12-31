@@ -40,11 +40,9 @@ enum ModalPresentationHelper {
 
     static func runAlert(_ alert: NSAlert) -> NSApplication.ModalResponse {
         applySafetyKeyEquivalents(to: alert)
-        alert.layout()
         let alertWindow = alert.window
-        elevate(alertWindow)
-        // AppKit internally resets `alert.window.level` when `runModal()` starts; re-elevate on the
-        // first modal runloop turn so the alert stays strictly above `.statusBar` / `.popUpMenu` panels.
+        // Elevate on the first modal runloop turn (never call pre-modal layout before runModal(),
+        // which can clip or hide `hasDestructiveAction` buttons on macOS 26 Liquid Glass).
         DispatchQueue.main.async { [weak alertWindow] in
             guard let alertWindow, alertWindow.isVisible else { return }
             elevate(alertWindow)

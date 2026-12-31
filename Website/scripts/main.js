@@ -257,7 +257,6 @@ document.addEventListener("DOMContentLoaded", () => {
   initCopyButtons();
   window.PasteArc?.initCursorField?.();
   initShowcase();
-  window.PasteArc?.initInteractiveDemos?.();
   initFeatureExplorer();
   window.PasteArc?.initDeviceHandoff?.();
   window.PasteArc?.initReleaseSync?.();

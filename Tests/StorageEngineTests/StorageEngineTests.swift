@@ -52,7 +52,7 @@ struct StorageEngineTests {
             kind: .image,
             plainTextPreview: "Image 1920x1080",
             sourceAppName: "Preview",
-            ocrText: "Quarterly Anesthesia Curriculum Schedule"
+            ocrText: "Quarterly Engineering Curriculum Schedule"
         ))
         try await store.save(ClipItem(
             contentHash: "h2",
@@ -61,7 +61,7 @@ struct StorageEngineTests {
             sourceAppName: "Xcode"
         ))
 
-        let ocrHits = try await store.fetch(matching: ClipQuery(searchText: "Anesthesia"))
+        let ocrHits = try await store.fetch(matching: ClipQuery(searchText: "Engineering"))
         #expect(ocrHits.count == 1)
         #expect(ocrHits.first?.contentHash == "h1")
 
@@ -393,9 +393,9 @@ struct StorageEngineTests {
         try Data("file".utf8).write(to: regularFile)
         try Data("doc".utf8).write(to: nonEmpty.appendingPathComponent("Report.pdf"))
 
-        #expect(StorageLocationEngine.isCloudSyncedPath(URL(fileURLWithPath: "/Users/a/Library/Mobile Documents/com~apple~CloudDocs/PasteArc")))
-        #expect(StorageLocationEngine.isCloudSyncedPath(URL(fileURLWithPath: "/Users/a/Dropbox/PasteArc")))
-        #expect(StorageLocationEngine.isCloudSyncedPath(URL(fileURLWithPath: "/Users/a/Library/CloudStorage/OneDrive-Personal/PasteArc")))
+        #expect(StorageLocationEngine.isCloudSyncedPath(URL(fileURLWithPath: "/Users/example/Library/Mobile Documents/com~apple~CloudDocs/PasteArc")))
+        #expect(StorageLocationEngine.isCloudSyncedPath(URL(fileURLWithPath: "/Users/example/Dropbox/PasteArc")))
+        #expect(StorageLocationEngine.isCloudSyncedPath(URL(fileURLWithPath: "/Users/example/Library/CloudStorage/OneDrive-Personal/PasteArc")))
         #expect(!StorageLocationEngine.isCloudSyncedPath(URL(fileURLWithPath: "/Volumes/WorkSSD/PasteArc")))
 
         #expect(StorageLocationEngine.resolveTargetRootDirectory(selectedFolder: nonEmpty).lastPathComponent == "PasteArc")

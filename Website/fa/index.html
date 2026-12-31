@@ -19,7 +19,7 @@
   <link rel="preload" href="../assets/fonts/Vazirmatn-Bold.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="../styles/tokens.css?v=3" />
   <link rel="stylesheet" href="../styles/base.css?v=3" />
-  <link rel="stylesheet" href="../styles/components.css?v=3" />
+  <link rel="stylesheet" href="../styles/components.css?v=5" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -55,7 +55,6 @@
           <span class="brand-tag" data-release-version>v1.1.0</span>
         </a>
         <div class="nav-links">
-          <a href="#playground">تست زنده</a>
           <a href="#features">۲۰ ابزار</a>
           <a href="#compare">مقایسه</a>
           <a href="../install/">نصب و امنیت</a>
@@ -73,7 +72,6 @@
         </div>
       </div>
       <div class="mobile-drawer" id="mobile-drawer">
-        <a href="#playground">تست زنده ریوالور و شیک‌ویل</a>
         <a href="#features">همه ۲۰ ابزار کلیدی</a>
         <a href="#compare">مقایسه با Paste و Maccy</a>
         <a href="../install/">راهنمای نصب و Gatekeeper</a>
@@ -171,64 +169,6 @@
         </div>
       </header>
 
-      <section id="playground" class="section-border">
-        <div class="container">
-          <div class="section-head">
-            <span class="section-kicker">تجربه زنده قبل از نصب</span>
-            <h2>دقت مکانیکی را همین‌جا امتحان کنید.</h2>
-            <p>با کلیک یا کلیدهای <kbd>↑</kbd> <kbd>↓</kbd> روی ریوالور حرکت کنید یا یکی از اسلایس‌های Shake Wheel را انتخاب کنید.</p>
-          </div>
-          <div class="playground-grid">
-            <div class="playground-card">
-              <div class="playground-head">
-                <h3>شبیه‌ساز Caret Revolver</h3>
-                <span class="playground-badge">بدون خروج از فوکوس</span>
-              </div>
-              <div class="revolver-editor" aria-live="polite">
-                <div class="revolver-line">// Active editor caret in Xcode / Safari</div>
-                <div>const target = "<span class="revolver-pasted" id="revolver-demo-pasted">brew install --cask arcsuite/tap/pastearc</span>"<span class="revolver-caret" aria-hidden="true"></span>;</div>
-              </div>
-              <div class="revolver-list" id="revolver-demo-list" role="listbox" aria-label="انتخاب کلیپ برای پیست"></div>
-            </div>
-
-            <div class="playground-card">
-              <div class="playground-head">
-                <h3>تبدیل‌های آفلاین Shake Wheel</h3>
-                <span class="playground-badge">۱۰۰٪ محلی</span>
-              </div>
-              <div class="wheel-stage">
-                <div class="wheel-ring" id="wheel-demo-ring" role="group" aria-label="انتخاب ابزار شیک‌ویل">
-                  <button type="button" class="wheel-slice active" data-slice="cleanUrl" aria-pressed="true">
-                    <strong>حذف ردیاب لینک</strong>
-                    <span>پاکسازی پارامترهای UTM</span>
-                  </button>
-                  <button type="button" class="wheel-slice" data-slice="sha256" aria-pressed="false">
-                    <strong>هش SHA-256</strong>
-                    <span>محاسبه آنی با CryptoKit</span>
-                  </button>
-                  <button type="button" class="wheel-slice" data-slice="json" aria-pressed="false">
-                    <strong>مرتب‌سازی JSON</strong>
-                    <span>خواناسازی فوری کد</span>
-                  </button>
-                  <button type="button" class="wheel-slice" data-slice="ocr" aria-pressed="false">
-                    <strong>OCR آفلاین</strong>
-                    <span>استخراج متن با Vision</span>
-                  </button>
-                  <button type="button" class="wheel-slice" data-slice="pinAir" aria-pressed="false">
-                    <strong>پین روی هوا</strong>
-                    <span>شناور با حالت شبح</span>
-                  </button>
-                  <button type="button" class="wheel-slice" data-slice="copyBurn" aria-pressed="false">
-                    <strong>کپی خودنابودگر</strong>
-                    <span>محو خودکار پس از پیست</span>
-                  </button>
-                </div>
-                <pre class="wheel-output" id="wheel-demo-output" aria-live="polite"></pre>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
 
       <section id="features" class="section-border">
         <div class="container">
@@ -379,7 +319,6 @@
   <script defer src="../data/features-data.js"></script>
   <script defer src="../scripts/cursor-field.js?v=3"></script>
   <script defer src="../scripts/release-sync.js"></script>
-  <script defer src="../scripts/interactive-demos.js"></script>
-  <script defer src="../scripts/main.js?v=3"></script>
+  <script defer src="../scripts/main.js?v=5"></script>
 </body>
 </html>

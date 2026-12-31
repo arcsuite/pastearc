@@ -45,11 +45,36 @@ struct SettingsWindowView: View {
             if let status = state.statusMessage {
                 FloatingGlassToast(
                     message: status,
-                    fontScale: coordinator.userFontScale
+                    fontScale: coordinator.userFontScale,
+                    actionTitle: state.statusUndoAction != nil ? "Undo" : nil,
+                    actionSymbol: state.statusUndoAction != nil ? "arrow.uturn.backward" : nil,
+                    actionShortcut: state.statusUndoAction != nil ? "⌘Z" : nil,
+                    onAction: state.statusUndoAction
                 )
                 .padding(.bottom, 18)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+        }
+        .background {
+            // Enable ⌘Z Undo directly inside the Settings window (matches Clear History / Prune Missing Files copy)
+            Button("") {
+                if let undoAction = state.statusUndoAction {
+                    undoAction()
+                } else if coordinator.canUndoAction {
+                    coordinator.undoLastAction()
+                    Task {
+                        state.actualDiskBytes = await coordinator.computeActualStorageDirectoryBytes()
+                    }
+                    state.showStatus("Undid last deletion.")
+                }
+            }
+            .keyboardShortcut("z", modifiers: .command)
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+        }
+        .onChange(of: coordinator.selectedSettingsSection) { _, _ in
+            state.clearInlineConfirmations()
         }
         .animation(ProMotionPhysics.morphFluid(reduceMotion: reduceMotion), value: isSolid)
         .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: state.statusMessage)

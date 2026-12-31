@@ -148,11 +148,26 @@ struct SettingsPrivacySection: View {
                         .nativeProminentCapsuleButton()
                         .controlSize(.small)
 
-                        Button("Reset Defaults") {
-                            state.confirmAndResetIgnoredApps(coordinator: coordinator)
+                        if state.confirmingResetIgnoredApps {
+                            Button("Cancel") {
+                                state.confirmingResetIgnoredApps = false
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
+
+                            Button("Confirm Reset", role: .destructive) {
+                                state.executeResetIgnoredApps(coordinator: coordinator)
+                            }
+                            .nativeProminentCapsuleButton()
+                            .controlSize(.small)
+                        } else {
+                            Button("Reset Defaults", role: .destructive) {
+                                state.clearInlineConfirmations()
+                                state.confirmingResetIgnoredApps = true
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
                         }
-                        .nativeGlassCapsuleButton()
-                        .controlSize(.small)
 
                         Spacer()
                     }

@@ -138,15 +138,33 @@ struct SettingsShortcutsSection: View {
                     subtitle: "Restore PasteArc's ergonomic global hotkeys.",
                     fontScale: scale
                 ) {
-                    Button("Reset Defaults") {
-                        state.confirmAndResetShortcuts(
-                            coordinator: coordinator,
-                            onShortcutsUpdated: onShortcutsUpdated
-                        )
+                    HStack(spacing: 6) {
+                        if state.confirmingResetShortcuts {
+                            Button("Cancel") {
+                                state.confirmingResetShortcuts = false
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
+
+                            Button("Confirm Reset", role: .destructive) {
+                                state.executeResetShortcuts(
+                                    coordinator: coordinator,
+                                    onShortcutsUpdated: onShortcutsUpdated
+                                )
+                            }
+                            .nativeProminentCapsuleButton()
+                            .controlSize(.small)
+                        } else {
+                            Button("Reset Defaults", role: .destructive) {
+                                state.clearInlineConfirmations()
+                                state.confirmingResetShortcuts = true
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
+                            .accessibilityLabel("Reset all global shortcuts to defaults")
+                        }
                     }
-                    .nativeGlassCapsuleButton()
-                    .controlSize(.small)
-                    .accessibilityLabel("Reset all global shortcuts to defaults")
+                    .fixedSize()
                 }
             }
 

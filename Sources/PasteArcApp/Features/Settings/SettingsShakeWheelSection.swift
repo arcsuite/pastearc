@@ -128,16 +128,31 @@ struct SettingsShakeWheelSection: View {
                                 .controlSize(.small)
                                 .accessibilityLabel("Preview \(categoryLabel) Shake Wheel")
 
-                                Button("Reset") {
-                                    state.confirmAndResetShakeWheel(
-                                        category: category,
-                                        coordinator: coordinator
-                                    )
+                                if state.confirmingResetShakeWheel {
+                                    Button("Cancel") {
+                                        state.confirmingResetShakeWheel = false
+                                    }
+                                    .nativeGlassCapsuleButton()
+                                    .controlSize(.small)
+
+                                    Button("Confirm Reset", role: .destructive) {
+                                        state.executeResetShakeWheel(
+                                            category: category,
+                                            coordinator: coordinator
+                                        )
+                                    }
+                                    .nativeProminentCapsuleButton()
+                                    .controlSize(.small)
+                                } else {
+                                    Button("Reset", role: .destructive) {
+                                        state.clearInlineConfirmations()
+                                        state.confirmingResetShakeWheel = true
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .font(.system(size: 11.5 * scale, weight: .medium))
+                                    .foregroundStyle(ColorTokens.secondaryText)
+                                    .accessibilityLabel("Reset \(categoryLabel) Shake Wheel to defaults")
                                 }
-                                .buttonStyle(.borderless)
-                                .font(.system(size: 11.5 * scale, weight: .medium))
-                                .foregroundStyle(ColorTokens.secondaryText)
-                                .accessibilityLabel("Reset \(categoryLabel) Shake Wheel to defaults")
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

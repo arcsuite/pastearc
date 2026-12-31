@@ -52,7 +52,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2026 ArcSuite (Alireza Mehrayin). Licensed under GNU GPLv3.</string>
+	<string>Copyright © 2026 ArcSuite. Licensed under GNU GPLv3.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSServices</key>

@@ -334,7 +334,18 @@ struct SettingsStorageSection: View {
                         Task {
                             let pruned = await coordinator.pruneMissingFileLinksAndWait()
                             await refreshLiveDiskStats()
-                            state.showStatus(pruned > 0 ? "Moved \(pruned) broken file \(pruned == 1 ? "link" : "links") to Trash." : "All file clips are valid.")
+                            if pruned > 0 {
+                                state.showStatus(
+                                    "Moved \(pruned) broken file \(pruned == 1 ? "link" : "links") to Trash.",
+                                    undoAction: {
+                                        coordinator.undoLastAction()
+                                        Task { await refreshLiveDiskStats() }
+                                        state.showStatus("Restored \(pruned) file \(pruned == 1 ? "link" : "links").")
+                                    }
+                                )
+                            } else {
+                                state.showStatus("All file clips are valid.")
+                            }
                         }
                     }
                     .nativeGlassCapsuleButton()
@@ -348,7 +359,7 @@ struct SettingsStorageSection: View {
                     "Recently Deleted Trash",
                     subtitle: trashCount == 0
                         ? "Trash is currently empty."
-                        : "\(trashCount) \(trashCount == 1 ? "item" : "items") waiting for permanent removal.",
+                        : "\(trashCount) \(trashCount == 1 ? "item" : "items") waiting for permanent removal (cannot be undone).",
                     fontScale: scale
                 ) {
                     HStack(spacing: 6) {
@@ -371,7 +382,7 @@ struct SettingsStorageSection: View {
                             .controlSize(.small)
                         } else {
                             Button("Empty Trash", role: .destructive) {
-                                state.confirmingClearUnpinned = false
+                                state.clearInlineConfirmations()
                                 state.confirmingEmptyTrash = true
                             }
                             .nativeGlassCapsuleButton()
@@ -398,18 +409,30 @@ struct SettingsStorageSection: View {
                             .controlSize(.small)
 
                             Button(coordinator.clearableUnpinnedCount > 0 ? "Move to Trash" : "Clear Secrets", role: .destructive) {
+                                let hadPersistent = coordinator.clearableUnpinnedCount > 0
                                 state.confirmingClearUnpinned = false
                                 Task {
                                     await coordinator.clearUnpinnedHistoryAndWait()
                                     await refreshLiveDiskStats()
-                                    state.showStatus("Cleared unpinned history.")
+                                    if hadPersistent && coordinator.canUndoAction {
+                                        state.showStatus(
+                                            "Moved unpinned history to Trash.",
+                                            undoAction: {
+                                                coordinator.undoLastAction()
+                                                Task { await refreshLiveDiskStats() }
+                                                state.showStatus("Restored unpinned history.")
+                                            }
+                                        )
+                                    } else {
+                                        state.showStatus("Cleared unpinned history.")
+                                    }
                                 }
                             }
                             .nativeProminentCapsuleButton()
                             .controlSize(.small)
                         } else {
                             Button("Clear History…", role: .destructive) {
-                                state.confirmingEmptyTrash = false
+                                state.clearInlineConfirmations()
                                 state.confirmingClearUnpinned = true
                             }
                             .nativeGlassCapsuleButton()
@@ -432,41 +455,108 @@ struct SettingsStorageSection: View {
                     subtitle: "Restore all settings, shortcuts, and wheel defaults while keeping your clipboard history, Pinboards, and storage folder intact.",
                     fontScale: scale
                 ) {
-                    Button("Reset Preferences…", role: .destructive) {
-                        state.confirmingEmptyTrash = false
-                        state.confirmingClearUnpinned = false
-                        state.confirmAndResetPreferencesOnly(coordinator: coordinator)
+                    HStack(spacing: 6) {
+                        if state.confirmingResetPreferences {
+                            Button("Cancel") {
+                                state.confirmingResetPreferences = false
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
+
+                            Button("Confirm Reset", role: .destructive) {
+                                state.executeResetPreferencesOnly(coordinator: coordinator)
+                            }
+                            .nativeProminentCapsuleButton()
+                            .controlSize(.small)
+                        } else {
+                            Button("Reset Preferences…", role: .destructive) {
+                                state.clearInlineConfirmations()
+                                state.confirmingResetPreferences = true
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
+                            .disabled(state.isMigratingStorage || state.isErasingAllData)
+                            .accessibilityLabel("Reset All Preferences to Defaults")
+                            .accessibilityHint("Restores settings to factory defaults without deleting your clipboard history or Pinboards.")
+                        }
                     }
-                    .nativeGlassCapsuleButton()
-                    .controlSize(.small)
-                    .disabled(state.isMigratingStorage || state.isErasingAllData)
-                    .accessibilityLabel("Reset All Preferences to Defaults")
-                    .accessibilityHint("Restores settings to factory defaults without deleting your clipboard history or Pinboards.")
+                    .fixedSize()
                 }
 
                 SettingsRowDivider()
 
-                SettingsControlRow(
-                    "Erase All Local Data & Reset",
-                    subtitle: "Permanently deletes all history, pinned clips, Pinboards, blobs, and preferences on this Mac.",
-                    fontScale: scale
-                ) {
-                    Button(state.isErasingAllData ? "Erasing…" : "Erase All Data…", role: .destructive) {
-                        state.confirmingEmptyTrash = false
-                        state.confirmingClearUnpinned = false
-                        state.confirmAndEraseAllData(coordinator: coordinator)
+                VStack(alignment: .leading, spacing: 0) {
+                    SettingsControlRow(
+                        "Erase All Local Data & Reset",
+                        subtitle: "Permanently deletes all history, pinned clips, Pinboards, blobs, and preferences on this Mac (cannot be undone).",
+                        fontScale: scale
+                    ) {
+                        if state.confirmingEraseAllData {
+                            Button("Cancel") {
+                                state.confirmingEraseAllData = false
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
+                            .fixedSize()
+                        } else {
+                            Button(state.isErasingAllData ? "Erasing…" : "Erase All Data…", role: .destructive) {
+                                state.clearInlineConfirmations()
+                                state.confirmingEraseAllData = true
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
+                            .disabled(state.isMigratingStorage || state.isErasingAllData)
+                            .accessibilityLabel("Erase All Local Data and Reset")
+                            .accessibilityHint("Permanently deletes all clipboard history, Pinboards, media files, and preferences.")
+                            .fixedSize()
+                        }
                     }
-                    .nativeGlassCapsuleButton()
-                    .controlSize(.small)
-                    .disabled(state.isMigratingStorage || state.isErasingAllData)
-                    .accessibilityLabel("Erase All Local Data and Reset")
-                    .accessibilityHint("Permanently deletes all clipboard history, Pinboards, media files, and preferences.")
+
+                    if state.confirmingEraseAllData {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(Color(nsColor: .systemRed))
+
+                            Text("Permanent action — cannot be undone.")
+                                .font(.system(size: 11 * scale, weight: .medium))
+                                .foregroundStyle(ColorTokens.secondaryText)
+
+                            Spacer(minLength: 8)
+
+                            Button("Erase & Restart", role: .destructive) {
+                                state.executeEraseAllData(coordinator: coordinator, quitAfterReset: false)
+                            }
+                            .nativeGlassCapsuleButton()
+                            .controlSize(.small)
+
+                            Button("Erase & Quit", role: .destructive) {
+                                state.executeEraseAllData(coordinator: coordinator, quitAfterReset: true)
+                            }
+                            .nativeProminentCapsuleButton()
+                            .controlSize(.small)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(Color(nsColor: .systemRed).opacity(colorScheme == .dark ? 0.14 : 0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Color(nsColor: .systemRed).opacity(0.28), lineWidth: 0.75)
+                        )
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 12)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
                 }
             }
         }
+        .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: state.confirmingEmptyTrash)
+        .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: state.confirmingClearUnpinned)
+        .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: state.confirmingResetPreferences)
+        .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: state.confirmingEraseAllData)
         .onAppear {
-            state.confirmingEmptyTrash = false
-            state.confirmingClearUnpinned = false
+            state.clearInlineConfirmations()
             Task { await refreshLiveDiskStats() }
         }
     }

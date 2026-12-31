@@ -1093,7 +1093,7 @@ private func runUnifiedUXUpgradesSuite(_ v: Verifier) throws {
     let inspectedTS = analyzer.inspect("1700000000")
     v.check(inspectedTS.detectedTimestamp != nil, "ContentLensReport: populates detectedTimestamp during inspect(_:)")
 
-    let nameClip = ClipItem(contentHash: "ff-name", kind: .plainText, plainTextPreview: "Dr. Alireza")
+    let nameClip = ClipItem(contentHash: "ff-name", kind: .plainText, plainTextPreview: "Alex Rivera")
     let formPreset = SavedSequencePreset(
         name: "Clinic Registration",
         symbolName: "person.text.rectangle",
@@ -1442,8 +1442,9 @@ private func runCrossSurfaceArbitrationSuite(_ v: Verifier) {
         lifecycleSrc.contains("public func resetPreferencesOnly()")
             && lifecycleSrc.contains("pasteQueue.resetPreferencesToDefaults()")
             && storageSectionSrc.contains("Reset Preferences Only")
-            && storageSectionSrc.contains("confirmAndResetPreferencesOnly"),
-        "ResetPreferencesOnly: AppCoordinator & SettingsStorageSection wire non-destructive preference reset"
+            && storageSectionSrc.contains("confirmingResetPreferences")
+            && storageSectionSrc.contains("executeResetPreferencesOnly"),
+        "ResetPreferencesOnly: AppCoordinator & SettingsStorageSection wire non-destructive inline preference reset"
     )
 
     let onboardingSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Onboarding/OnboardingView.swift"), encoding: .utf8)) ?? ""
@@ -1489,18 +1490,23 @@ private func runCrossSurfaceArbitrationSuite(_ v: Verifier) {
     v.check(pasteArcAppSrc.contains("ModalPresentationHelper.hideInScreenSharing = coord.effectiveHideInScreenSharing"), "PasteArcApp initializes ModalPresentationHelper screen-sharing protection")
     v.check(pasteArcAppSrc.contains("ModalPresentationHelper.hideInScreenSharing = hide"), "PasteArcApp propagates screen-sharing changes to ModalPresentationHelper")
 
+    v.check(!modalHelperSrc.contains("alert.layout()"), "ModalPresentationHelper avoids premature alert.layout() before runModal (macOS 26 Tahoe button clip guard)")
+
     let settingsViewStateSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsViewState.swift"), encoding: .utf8)) ?? ""
-    v.check(settingsViewStateSrc.contains("resetBtn.keyEquivalent = \"\""), "Reset Preferences Only explicitly disarms Return key on destructive button")
-    v.check(settingsViewStateSrc.contains("func confirmAndResetShortcuts("), "SettingsViewState provides confirmation alert for Reset Shortcuts")
-    v.check(settingsViewStateSrc.contains("func confirmAndResetShakeWheel("), "SettingsViewState provides confirmation alert for Reset Shake Wheel")
-    v.check(settingsViewStateSrc.contains("func confirmAndResetIgnoredApps("), "SettingsViewState provides confirmation alert for Reset Ignored Apps")
+    v.check(settingsViewStateSrc.contains("var confirmingResetPreferences") && settingsViewStateSrc.contains("var confirmingEraseAllData"), "SettingsViewState provides unified inline two-step confirmation state for Reset Preferences and Erase All Data")
+    v.check(settingsViewStateSrc.contains("var confirmingResetShortcuts") && settingsViewStateSrc.contains("func executeResetShortcuts("), "SettingsViewState provides unified inline confirmation for Reset Shortcuts")
+    v.check(settingsViewStateSrc.contains("var confirmingResetShakeWheel") && settingsViewStateSrc.contains("func executeResetShakeWheel("), "SettingsViewState provides unified inline confirmation for Reset Shake Wheel")
+    v.check(settingsViewStateSrc.contains("var confirmingResetIgnoredApps") && settingsViewStateSrc.contains("func executeResetIgnoredApps("), "SettingsViewState provides unified inline confirmation for Reset Ignored Apps")
 
     let shortcutsSecSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsShortcutsSection.swift"), encoding: .utf8)) ?? ""
-    v.check(shortcutsSecSrc.contains("state.confirmAndResetShortcuts("), "SettingsShortcutsSection routes Reset Defaults through confirmation alert")
+    v.check(shortcutsSecSrc.contains("state.confirmingResetShortcuts") && shortcutsSecSrc.contains("state.executeResetShortcuts("), "SettingsShortcutsSection routes Reset Defaults through inline two-step confirmation")
     let shakeSecSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsShakeWheelSection.swift"), encoding: .utf8)) ?? ""
-    v.check(shakeSecSrc.contains("state.confirmAndResetShakeWheel("), "SettingsShakeWheelSection routes category Reset through confirmation alert")
+    v.check(shakeSecSrc.contains("state.confirmingResetShakeWheel") && shakeSecSrc.contains("state.executeResetShakeWheel("), "SettingsShakeWheelSection routes category Reset through inline two-step confirmation")
     let privacySecSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsPrivacySection.swift"), encoding: .utf8)) ?? ""
-    v.check(privacySecSrc.contains("state.confirmAndResetIgnoredApps("), "SettingsPrivacySection routes Ignored Apps Reset Defaults through confirmation alert")
+    v.check(privacySecSrc.contains("state.confirmingResetIgnoredApps") && privacySecSrc.contains("state.executeResetIgnoredApps("), "SettingsPrivacySection routes Ignored Apps Reset Defaults through inline two-step confirmation")
+
+    let settingsWinSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsWindowView.swift"), encoding: .utf8)) ?? ""
+    v.check(settingsWinSrc.contains(".keyboardShortcut(\"z\", modifiers: .command)") && settingsWinSrc.contains("actionTitle: state.statusUndoAction != nil ? \"Undo\" : nil"), "SettingsWindowView wires ⌘Z shortcut and interactive Undo toast button")
 
     let bannersSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/MainStage/PasteArcRootView+Banners.swift"), encoding: .utf8)) ?? ""
     v.check(!bannersSrc.contains(".confirmationDialog("), "Empty Trash banner uses native ModalPresentationHelper alert instead of floating-panel confirmationDialog")
