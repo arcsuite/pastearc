@@ -76,10 +76,8 @@ struct ContentIntelligenceTests {
         let report = analyzer.inspect(swiftCode)
         #expect(report.detectedLanguage == .swift)
         #expect(report.lineCount == 4)
-
-        let tokens = CodeLanguageDetector.tokenize("let count = 42 // items")
-        #expect(tokens.contains(where: { $0.kind == .keyword && $0.text == "let" }))
-        #expect(tokens.contains(where: { $0.kind == .number && $0.text == "42" }))
+        #expect(CodeLanguageDetector.detect(in: swiftCode) == .swift)
+        #expect(CodeLanguageDetector.stripComments(from: "let count = 42 // items").trimmingCharacters(in: .whitespaces) == "let count = 42")
     }
 
     @Test("Performs on-device Apple Vision OCR on a rendered image")

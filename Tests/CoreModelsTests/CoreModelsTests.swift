@@ -57,7 +57,7 @@ struct CoreModelsTests {
         #expect(config.conflictingAction(for: validDefault, excluding: .togglePanel) == nil)
 
         let ghostDefault = KeyCombo.defaultCombo(for: .inlineGhostPaste)
-        #expect(ghostDefault.displayString == "⌥⌘V")
+        #expect(ghostDefault.displayString == "⌃⌥V")
         #expect(ghostDefault.isRestrictedOnModernMacOS == false)
         #expect(config.conflictingAction(for: ghostDefault, excluding: .inlineGhostPaste) == nil)
     }
@@ -65,19 +65,19 @@ struct CoreModelsTests {
     @Test("RadialWheelConfiguration supports per-kind customization, bounds, reordering, and reset")
     func radialWheelCustomization() {
         var config = RadialWheelConfiguration()
-        let initialImages = config.slices(for: .image)
+        let initialImages = config.slices(for: RadialWheelCategory.image)
         #expect(initialImages.count >= 2 && initialImages.count <= RadialWheelConfiguration.maxSlices)
         #expect(initialImages.contains(.imageResize50))
         #expect(initialImages.contains(.imageConvertPNG))
 
-        config.addAction(.imageExtractPalette, to: .image)
-        #expect(config.slices(for: .image).contains(.imageExtractPalette))
+        config.addAction(.imageExtractPalette, to: RadialWheelCategory.image)
+        #expect(config.slices(for: RadialWheelCategory.image).contains(.imageExtractPalette))
 
-        let firstBefore = config.slices(for: .image)[0]
-        let secondBefore = config.slices(for: .image)[1]
-        config.moveAction(in: .image, fromIndex: 0, toIndex: 1)
-        #expect(config.slices(for: .image)[0] == secondBefore)
-        #expect(config.slices(for: .image)[1] == firstBefore)
+        let firstBefore = config.slices(for: RadialWheelCategory.image)[0]
+        let secondBefore = config.slices(for: RadialWheelCategory.image)[1]
+        config.moveAction(in: RadialWheelCategory.image, fromIndex: 0, toIndex: 1)
+        #expect(config.slices(for: RadialWheelCategory.image)[0] == secondBefore)
+        #expect(config.slices(for: RadialWheelCategory.image)[1] == firstBefore)
 
         for action in config.slices(for: RadialWheelCategory.color) {
             config.removeAction(action, from: RadialWheelCategory.color)

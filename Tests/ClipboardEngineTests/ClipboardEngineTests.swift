@@ -128,7 +128,7 @@ struct ClipboardEngineTests {
         #expect(extracted?.binaryData != nil)
     }
 
-    @Test("AppCompatibilityDefaults maps Adobe & Excel to Safe Mode and VMs/JetBrains to 75ms auto-paste delay")
+    @Test("AppCompatibilityDefaults maps Adobe & Excel to Safe Mode and VMs/JetBrains to 65ms auto-paste delay")
     func compatibilityProfilesWorkCorrectly() {
         #expect(AppCompatibilityDefaults.defaultCaptureMode(forBundleID: "com.adobe.illustrator", safeModeForCreativeApps: true) == .safeTextOnly)
         #expect(AppCompatibilityDefaults.defaultCaptureMode(forBundleID: "com.adobe.Photoshop", safeModeForCreativeApps: true) == .safeTextOnly)
@@ -136,10 +136,10 @@ struct ClipboardEngineTests {
         #expect(AppCompatibilityDefaults.defaultCaptureMode(forBundleID: "com.adobe.illustrator", safeModeForCreativeApps: false) == .full)
         #expect(AppCompatibilityDefaults.defaultCaptureMode(forBundleID: "com.apple.Notes", safeModeForCreativeApps: true) == .full)
 
-        #expect(AppCompatibilityDefaults.recommendedAutoPasteDelayMs(forBundleID: "com.parallels.desktop.console") == 75)
-        #expect(AppCompatibilityDefaults.recommendedAutoPasteDelayMs(forBundleID: "com.jetbrains.intellij") == 75)
-        #expect(AppCompatibilityDefaults.recommendedAutoPasteDelayMs(forBundleID: "com.utmapp.UTM") == 75)
-        #expect(AppCompatibilityDefaults.recommendedAutoPasteDelayMs(forBundleID: "com.apple.Safari") == 25)
+        #expect(AppCompatibilityDefaults.recommendedAutoPasteDelayMs(forBundleID: "com.parallels.desktop.console") == 65)
+        #expect(AppCompatibilityDefaults.recommendedAutoPasteDelayMs(forBundleID: "com.jetbrains.intellij") == 65)
+        #expect(AppCompatibilityDefaults.recommendedAutoPasteDelayMs(forBundleID: "com.utmapp.UTM") == 65)
+        #expect(AppCompatibilityDefaults.recommendedAutoPasteDelayMs(forBundleID: "com.apple.Safari") == 18)
     }
 
     @Test("Safe Mode for Adobe & Excel never materializes lazy PDF/TIFF/PNG/AICB representations")

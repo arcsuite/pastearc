@@ -42,17 +42,17 @@ struct AirClipCoreTests {
         let config = AirClipConfiguration()
 
         var ids: [UUID] = []
-        for idx in 0..<AirClipConfiguration.maxConcurrentClips {
+        for idx in 0..<config.maxConcurrentClips {
             let outcome = core.pin(item: makeClip("Clip \(idx)"), config: config)
             #expect(outcome.evictedID == nil)
             ids.append(outcome.instance.id)
         }
-        #expect(core.activeCount == AirClipConfiguration.maxConcurrentClips)
+        #expect(core.activeCount == config.maxConcurrentClips)
 
         let overflow = core.pin(item: makeClip("Overflow Clip"), config: config)
         #expect(overflow.isNew)
         #expect(overflow.evictedID == ids.first)
-        #expect(core.activeCount == AirClipConfiguration.maxConcurrentClips)
+        #expect(core.activeCount == config.maxConcurrentClips)
         #expect(core.instance(for: ids[0]) == nil)
     }
 
