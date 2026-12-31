@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Install &amp; Verify PasteArc for macOS — Homebrew, DMG, Gatekeeper &amp; SHA-256</title>
+  <meta name="description" content="Install PasteArc v1.1.0 on Apple Silicon macOS via Homebrew Cask or GitHub Releases DMG, verify SHA-256 checksums, and open cleanly past macOS Gatekeeper." />
+  <meta name="robots" content="index, follow" />
+  <link rel="icon" type="image/png" href="../assets/app-icon.png" />
+  <link rel="stylesheet" href="../styles/tokens.css" />
+  <link rel="stylesheet" href="../styles/base.css" />
+  <link rel="stylesheet" href="../styles/components.css" />
+</head>
+<body data-asset-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <canvas id="cursor-field" aria-hidden="true"></canvas>
+  <div id="a11y-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="site-shell">
+    <nav class="site-nav" aria-label="Primary">
+      <div class="container nav-inner">
+        <a class="brand" href="../">
+          <img src="../assets/app-icon.png" alt="PasteArc" width="28" height="28" />
+          <span>PasteArc</span>
+          <span class="brand-tag" data-release-version>v1.1.0</span>
+        </a>
+        <div class="nav-links">
+          <a href="../">Overview</a>
+          <a href="../compare/paste-alternative/">vs. Paste</a>
+          <a href="../compare/pastearc-vs-maccy/">vs. Maccy</a>
+          <a href="./" aria-current="page">Install</a>
+        </div>
+        <div class="nav-controls">
+          <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme"><span id="theme-icon" aria-hidden="true">☾</span></button>
+          <a class="btn btn-primary btn-sm nav-cta-desktop" href="https://github.com/arcsuite/pastearc/releases/latest" data-release-download>Download DMG</a>
+        </div>
+      </div>
+    </nav>
+
+    <main id="main-content">
+      <header class="hero" style="padding-bottom: 24px;">
+        <div class="container container-narrow hero-inner">
+          <div class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span>Apple Silicon · macOS 14+ · GNU GPLv3</span></div>
+          <h1>Install &amp; Verify PasteArc</h1>
+          <p class="hero-sub">Every release is built directly from public Swift 6 source via GitHub Actions, paired with a SHA-256 checksum manifest and 1,031 / 1,031 passing reliability assertions.</p>
+        </div>
+      </header>
+
+      <section class="section-border" style="padding-top: 44px;">
+        <div class="container container-narrow">
+          <div class="install-grid" style="grid-template-columns: 1fr;">
+            <div class="install-card featured">
+              <span class="install-badge">Method 1 · Recommended</span>
+              <h2>Install via Homebrew Cask</h2>
+              <div class="brew-bar" style="width:100%;justify-content:space-between;margin:0;">
+                <code>brew install --cask arcsuite/tap/pastearc</code>
+                <button type="button" class="copy-pill" data-copy-text="brew install --cask arcsuite/tap/pastearc" data-copied-label="Copied ✓">Copy</button>
+              </div>
+              <p style="font-size:13.5px;color:var(--ink-2);">To update to future releases anytime, run <code>brew upgrade --cask arcsuite/tap/pastearc</code>.</p>
+            </div>
+
+            <div class="install-card">
+              <span class="install-badge" style="background:var(--accent-soft);color:var(--accent);">Method 2 · Direct DMG</span>
+              <h2>Download &amp; Verify SHA-256</h2>
+              <a class="btn btn-primary" style="align-self:flex-start;" href="https://github.com/arcsuite/pastearc/releases/latest" data-release-download>
+                Download Latest Apple Silicon DMG (<span data-release-version>v1.1.0</span>)
+              </a>
+              <div class="brew-bar" style="width:100%;justify-content:space-between;margin:0;">
+                <code>shasum -a 256 PasteArc-*.dmg</code>
+                <button type="button" class="copy-pill" data-copy-text="shasum -a 256 PasteArc-*.dmg" data-copied-label="Copied ✓">Copy</button>
+              </div>
+              <p style="font-size:13.5px;color:var(--ink-2);">Compare the output against <code>SHA256SUMS.txt</code> attached to the GitHub Release, then drag <code>PasteArc.app</code> into <code>/Applications</code>.</p>
+            </div>
+
+            <div class="install-card">
+              <span class="install-badge" style="background:var(--amber-soft);color:var(--amber);">First Launch</span>
+              <h2>Opening Past macOS Gatekeeper</h2>
+              <ul class="install-steps">
+                <li>Attempt to open <strong>PasteArc.app</strong> once from <code>/Applications</code>.</li>
+                <li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll to Security, and click <strong>Open Anyway</strong>.</li>
+                <li>Grant <strong>Accessibility</strong> permission when prompted so Caret Revolver, Ghost Type, and Finder Cut can interact with your active cursor.</li>
+              </ul>
+            </div>
+
+            <div class="install-card">
+              <span class="install-badge">Method 3 · Build From Source</span>
+              <h2>Compile Locally with Swift 6</h2>
+              <div class="brew-bar" style="width:100%;justify-content:space-between;margin:0;">
+                <code>git clone https://github.com/arcsuite/pastearc.git &amp;&amp; cd pastearc &amp;&amp; bash Scripts/bundle_app.sh</code>
+                <button type="button" class="copy-pill" data-copy-text="git clone https://github.com/arcsuite/pastearc.git && cd pastearc && bash Scripts/bundle_app.sh" data-copied-label="Copied ✓">Copy</button>
+              </div>
+              <p style="font-size:13.5px;color:var(--ink-2);">Requires Xcode 16+ / Swift 6 on Apple Silicon. Builds and signs <code>PasteArc.app</code> completely offline.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-grid">
+        <div>© 2026 PasteArc · Free &amp; Open Source (GNU GPLv3)</div>
+        <div class="footer-links">
+          <a href="../">Home</a>
+          <a href="../compare/paste-alternative/">vs. Paste</a>
+          <a href="../compare/pastearc-vs-maccy/">vs. Maccy</a>
+          <a href="https://github.com/arcsuite/pastearc" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+  <script type="module" src="../scripts/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PasteArc vs. Maccy (2026) — Open-Source macOS Clipboard Managers Compared</title>
+  <meta name="description" content="Honest 2026 comparison of two free, open-source, native Swift 6 offline macOS clipboard managers: Maccy (MIT minimalist popup) vs. PasteArc (GNU GPLv3 20-tool spatial studio)." />
+  <meta name="robots" content="index, follow" />
+  <link rel="icon" type="image/png" href="../../assets/app-icon.png" />
+  <link rel="stylesheet" href="../../styles/tokens.css" />
+  <link rel="stylesheet" href="../../styles/base.css" />
+  <link rel="stylesheet" href="../../styles/components.css" />
+</head>
+<body data-asset-prefix="../../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <canvas id="cursor-field" aria-hidden="true"></canvas>
+  <div id="a11y-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="site-shell">
+    <nav class="site-nav" aria-label="Primary">
+      <div class="container nav-inner">
+        <a class="brand" href="../../">
+          <img src="../../assets/app-icon.png" alt="PasteArc" width="28" height="28" />
+          <span>PasteArc</span>
+          <span class="brand-tag" data-release-version>v1.1.0</span>
+        </a>
+        <div class="nav-links">
+          <a href="../../">Overview</a>
+          <a href="../paste-alternative/">vs. Paste</a>
+          <a href="./" aria-current="page">vs. Maccy</a>
+          <a href="../../install/">Install</a>
+        </div>
+        <div class="nav-controls">
+          <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme"><span id="theme-icon" aria-hidden="true">☾</span></button>
+          <a class="btn btn-primary btn-sm nav-cta-desktop" href="https://github.com/arcsuite/pastearc/releases/latest" data-release-download>Download Free</a>
+        </div>
+      </div>
+    </nav>
+
+    <main id="main-content">
+      <header class="hero" style="padding-bottom: 24px;">
+        <div class="container container-narrow hero-inner">
+          <div class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span>Open-Source Comparison (2026)</span></div>
+          <h1>PasteArc vs. Maccy for macOS</h1>
+          <p class="hero-sub">
+            Both PasteArc and Maccy are free, open-source, 100% offline Swift 6 apps with zero telemetry and built-in offline OCR. Maccy excels as an ultra-minimalist popup list; PasteArc expands that foundation into a 20-tool spatial studio for power workflows.
+          </p>
+        </div>
+      </header>
+
+      <section class="section-border" style="padding-top: 44px;">
+        <div class="container">
+          <div class="table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th scope="col">Dimension</th>
+                  <th scope="col" class="col-pastearc">PasteArc (v1.1.0)</th>
+                  <th scope="col">Maccy (v2.8.0)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Price &amp; License</td>
+                  <td class="col-pastearc">Free · GNU GPLv3 (GitHub &amp; Homebrew)</td>
+                  <td>Free · MIT License (GitHub &amp; Homebrew; optional $9.99 Mac App Store support build)</td>
+                </tr>
+                <tr>
+                  <td>Privacy &amp; Telemetry</td>
+                  <td class="col-pastearc">100% local · 0 bytes sent</td>
+                  <td>100% local · Data Not Collected</td>
+                </tr>
+                <tr>
+                  <td>Native Tech Stack</td>
+                  <td class="col-pastearc">Swift 6 / AppKit + SwiftUI + SQLite FTS5 (Apple Silicon, macOS 14+)</td>
+                  <td>Swift 6 / SwiftUI + NSPanel + SwiftData (2.7 MB, macOS 14+)</td>
+                </tr>
+                <tr>
+                  <td>Offline Image OCR</td>
+                  <td class="col-pastearc">Yes (Apple Vision + Shake Wheel + Smart Merge)</td>
+                  <td>Yes (image text search &amp; OCR copy since v2.4–v2.8)</td>
+                </tr>
+                <tr>
+                  <td>Spatial Tools (Air Clip / Ghost Air / Shake Wheel)</td>
+                  <td class="col-pastearc">Yes — Caret Revolver, 120Hz Shake Wheel, floating click-through Ghost Air</td>
+                  <td>No — focused strictly on popup list + pinned shortcuts</td>
+                </tr>
+                <tr>
+                  <td>Power Workflow &amp; Privacy Extras</td>
+                  <td class="col-pastearc">Paste Sequence, Ghost Type, Copy Burn, RAM-only Vault, Presenting Mode, Native Finder Cut (⌘X→⌘V)</td>
+                  <td>Ignored apps, plain-text paste, minimal keyboard-first menu</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="install-grid" style="margin-top: 32px;">
+            <div class="install-card">
+              <h3>Choose Maccy if…</h3>
+              <ul class="install-steps">
+                <li>You want the smallest possible (~2.7 MB) minimalist clipboard list and nothing else.</li>
+                <li>You prefer an MIT-licensed popup menu with macOS App Store distribution.</li>
+              </ul>
+            </div>
+            <div class="install-card featured">
+              <h3>Choose PasteArc if…</h3>
+              <ul class="install-steps">
+                <li>You want floating click-through reference cards (Pin to Air / Ghost Air) and 120Hz radial Shake Wheel transforms.</li>
+                <li>You need Paste Sequence, Ghost Type, Presenting Mode (hide from Zoom/Meet), Copy Burn, RAM-only Vault, or Finder Cut.</li>
+              </ul>
+              <a class="btn btn-primary" href="https://github.com/arcsuite/pastearc/releases/latest" data-release-download>Download PasteArc Free</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-grid">
+        <div>© 2026 PasteArc · Free &amp; Open Source (GNU GPLv3)</div>
+        <div class="footer-links">
+          <a href="../../">Home</a>
+          <a href="../paste-alternative/">vs. Paste</a>
+          <a href="../../install/">Install</a>
+          <a href="https://github.com/arcsuite/pastearc" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+  <script type="module" src="../../scripts/main.js"></script>
+</body>
+</html>

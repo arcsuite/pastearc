@@ -1,0 +1,74 @@
+# PasteArc — Complete Technical & Product Reference (v1.1.0)
+
+> PasteArc is a free, open-source (GNU GPLv3), 100% offline native Swift 6 clipboard studio for Apple Silicon Macs running macOS 14 Sonoma or later. Zero accounts, zero cloud sync, zero telemetry (0 bytes sent to external servers), and 1,031 / 1,031 passing automated reliability assertions.
+
+## Quick Facts
+
+- **Name:** PasteArc
+- **Version:** 1.1.0
+- **License:** Free & Open Source (GNU GPLv3)
+- **Platform:** macOS 14.0+ (Sonoma, Sequoia, Tahoe) on Apple Silicon (M1, M2, M3, M4 and newer)
+- **Architecture:** Native Swift 6.0 Strict Concurrency, AppKit, SwiftUI, SQLite FTS5, Apple Vision OCR
+- **Telemetry / Network Calls:** 0 bytes sent to external servers; 100% local-first
+- **Verified Performance (10,000-clip Apple Silicon benchmark):** 2.5 ms median FTS5 search, ~72 MB peak RAM, 0% idle CPU
+- **Automated Quality Gate:** 1,031 / 1,031 passing assertions
+- **Repository:** https://github.com/arcsuite/pastearc
+- **Latest Release:** https://github.com/arcsuite/pastearc/releases/latest
+- **Homebrew Install:** `brew install --cask arcsuite/tap/pastearc`
+- **Contact:** hello.arcsuite@gmail.com
+
+## The 20 Flagship Tools (Organized in 4 Pillars)
+
+### Pillar I — Spatial Speed & Cursor Flow
+1. **Caret Revolver:** Cycle and paste recent clips directly beside the active text cursor without losing focus or moving your eyes across the screen.
+2. **120Hz Shake Wheel:** Drag and gently shake any text, image, or file to open a native radial menu for instant offline OCR, SHA-256 hashing, JSON formatting, URL tracker stripping, shell paths, and image conversion.
+3. **Air Clip (Pin to Air):** Detach screenshots, code snippets, or hex colors into floating reference cards that hover persistently above full-screen apps and macOS Spaces.
+4. **Ghost Air (Click-Through + Option-Peek):** Make floating Air Clips click-through so you can interact with windows beneath them; hold Option to snap them opaque for instant reading or copying.
+5. **Paste Sequence:** Queue multiple copied fields and paste them in exact order by tapping ⌘V repeatedly with a single app switch.
+
+### Pillar II — Capture, Recall & Visual Context
+6. **Timeline:** Chronological clipboard browsing grouped by Today, Yesterday, and Earlier with source application badges and thumbnails.
+7. **Fuzzy Search (FTS5 + Multilingual):** Sub-3ms SQLite FTS5 search with typo tolerance and full Unicode support for English, Persian, Arabic, CJK, and European languages.
+8. **Clipboard Views:** Instant switching between compact code lists, detailed preview cards, and visual screenshot grids.
+9. **Open Content Lens:** Focused floating inspector for long JSON payloads, regexes, rich text, and high-resolution images with metadata.
+10. **Groups:** Separate projects, clients, design tokens, and release notes into organized collections.
+
+### Pillar III — Reusable Power & Frictionless Input
+11. **New Snippet:** Capture recurring replies, terminal commands, or templates once and reuse them anywhere without formatting drift.
+12. **Inline Hook:** Run offline text transforms and URL cleaning directly at the text caret before pasting.
+13. **Pin Board:** Keep daily essentials permanently pinned above rolling clipboard history.
+14. **Ghost Type:** Synthesize clean keystrokes into banking forms, VNC consoles, or locked fields that block standard ⌘V pasting.
+15. **Backup & Restore:** Export Pin Boards, Groups, and Snippets to a portable local archive and restore cleanly on any Mac.
+
+### Pillar IV — Privacy, Ephemerality & Live Control
+16. **Copy Burn:** Copy sensitive tokens or 2FA codes with an ephemeral countdown fuse that automatically vaporizes the clip from both history and the system pasteboard.
+17. **Secure Vault (RAM-Only):** Store high-sensitivity passwords and tokens exclusively in RAM—never written to disk, purged immediately on lock or quit.
+18. **Presenting Mode:** Keep PasteArc visible on your screen while hiding it completely from Zoom, Google Meet, Microsoft Teams, and screen recordings.
+19. **Pause & Play:** One-click clipboard monitoring pause and resume from the menu bar.
+20. **Ignored Apps:** Exclude password managers (such as 1Password, Bitwarden, Keychain Access) while preserving normal ⌘V functionality.
+
+*Plus:* Native **Finder Cut (`⌘X → ⌘V`)** for moving files in Finder with automatic safety disarming when the clipboard changes, and offline academic **DOI citation formatting** (APA, Vancouver, BibTeX, RIS).
+
+## Installation & First Launch
+
+### Option 1: Homebrew Cask (Recommended)
+```bash
+brew install --cask arcsuite/tap/pastearc
+```
+To update later:
+```bash
+brew upgrade --cask arcsuite/tap/pastearc
+```
+
+### Option 2: Direct DMG from GitHub Releases
+1. Download the latest Apple Silicon `.dmg` from https://github.com/arcsuite/pastearc/releases/latest
+2. Verify integrity against `SHA256SUMS.txt` using `shasum -a 256 PasteArc-*.dmg`
+3. Drag `PasteArc.app` into `/Applications`
+4. On first launch (if macOS Gatekeeper prompts for an ad-hoc signed open-source build), open **System Settings → Privacy & Security** and click **Open Anyway**.
+
+## Factual Competitive Positioning (2026)
+
+- **vs. Paste (pasteapp.io):** Paste is closed-source commercial software ($3.99/mo, $29.99/yr, or $89.99 lifetime) with iCloud sync and in-app usage analytics, using a bottom horizontal bar. PasteArc is free & open-source (GNU GPLv3), 100% offline with zero telemetry, and adds Caret Revolver, 120Hz Shake Wheel, Ghost Air click-through pins, Ghost Type, Presenting Mode, and Finder Cut.
+- **vs. Maccy (maccy.app):** Both PasteArc and Maccy are free, open-source, native Swift 6, offline-first macOS apps with offline OCR. Maccy (MIT) excels as a minimalist 2.7 MB popup list. PasteArc (GNU GPLv3) is a full 20-tool spatial clipboard studio adding Caret Revolver, 120Hz Shake Wheel transforms, Pin to Air + Ghost Air, Paste Sequence, Ghost Type, Presenting Mode, RAM-only Secure Vault, and Finder Cut.
+- **vs. Raycast Clipboard History:** Raycast's free tier limits clipboard history to 3 months (unlimited retention requires Raycast Pro at $10/mo or $96/yr), uses a hybrid Swift + React/WKWebView + Node.js + Rust stack (~350–450 MB RAM), and opens in a centered launcher. PasteArc is a dedicated native AppKit/SwiftUI studio (~72 MB peak RAM under 10k clips) with unlimited local history at $0.
+- **vs. macOS 26 Tahoe Built-In Spotlight Clipboard:** Apple's built-in Spotlight clipboard retains up to 7 days with no permanent pins, no OCR, no caret revolver, and no RAM vault. PasteArc gives unlimited local retention, 20 power tools, and full privacy control.

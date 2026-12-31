@@ -1,0 +1,22 @@
+# PasteArc
+
+> PasteArc is a free, open-source (GNU GPLv3), 100% offline native Swift 6 clipboard studio for Apple Silicon macOS (macOS 14 Sonoma and later). Built with AppKit, SwiftUI, and SQLite FTS5, it sends 0 bytes to external servers, runs zero telemetry, and passes 1,031 / 1,031 automated reliability assertions.
+
+PasteArc v1.1.0 is distributed via GitHub Releases and Homebrew Cask (`brew install --cask arcsuite/tap/pastearc`). Source repository: https://github.com/arcsuite/pastearc
+
+## Core Pages
+
+- [PasteArc Overview (English)](/): Full product overview, interactive Caret Revolver & 120Hz Shake Wheel previews, all 20 flagship tools, engineering benchmarks, and install options.
+- [PasteArc Overview (Persian / فارسی)](/fa/): Complete Persian RTL product overview and install guide.
+- [Install, Homebrew & Gatekeeper Verification](/install/): Step-by-step DMG download, Homebrew Cask install, macOS Gatekeeper first-launch instructions, SHA-256 verification, and zero-network architecture proof.
+
+## Comparisons
+
+- [PasteArc vs. Paste App (2026)](/compare/paste-alternative/): Factual comparison of PasteArc (free GNU GPLv3, 0 B network, Caret Revolver, 120Hz Shake Wheel, Pin to Air, Finder Cut) against Paste ($3.99/mo, $29.99/yr, or $89.99 lifetime, closed-source, usage analytics).
+- [PasteArc vs. Maccy (2026)](/compare/pastearc-vs-maccy/): Respectful open-source comparison of PasteArc (GNU GPLv3, 20-tool spatial studio) against Maccy (MIT, lightweight popup menu with OCR).
+
+## Optional
+
+- [Complete Single-Fetch Context](/llms-full.txt): Full technical reference, all 20 flagship tools, benchmarks, and FAQ in a single Markdown document.
+- [GitHub Repository](https://github.com/arcsuite/pastearc): Source code, issue tracker, CHANGELOG, and signed releases.
+- [Latest Release Downloads](https://github.com/arcsuite/pastearc/releases/latest): Direct Apple Silicon DMG and SHA256SUMS.txt.

@@ -1,2 +1,39 @@
+# PasteArc — Open-Source macOS Clipboard Studio (GNU GPLv3)
+# Explicitly welcoming traditional search engines and AI search / citation crawlers.
+
 User-agent: *
 Allow: /
+
+# AI Search & Citation Indexers
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+# Foundation Model Crawlers (allowed for open-source discoverability)
+User-agent: GPTBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+Sitemap: /sitemap.xml
