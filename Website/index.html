@@ -148,7 +148,7 @@
 
           <div class="hero-actions">
             <a class="btn btn-primary" href="https://github.com/arcsuite/pastearc/releases/latest" data-release-download>
-              Download for macOS (<span data-release-version>v1.1.0</span>)
+              <span>Download for macOS (<span data-release-version>v1.1.0</span>)</span>
             </a>
             <a class="btn btn-outline" href="https://github.com/arcsuite/pastearc" target="_blank" rel="noopener noreferrer">
               View Source on GitHub <span data-github-stars></span>
@@ -172,7 +172,7 @@
           <div class="showcase-wrap" id="showcase">
             <div class="showcase-frame">
               <video class="showcase-media" id="showcase-video" muted loop playsinline autoplay preload="metadata"></video>
-              <img class="showcase-media" id="showcase-img" alt="PasteArc native macOS interface preview" width="1600" height="1000" />
+              <img class="showcase-media ready" id="showcase-img" src="assets/showcase/shake-wheel.png" alt="PasteArc native macOS interface preview" width="1600" height="1000" />
               <div class="showcase-caption-bar">
                 <span class="showcase-caption-text" id="showcase-caption">Drag and shake any text, image, or file for 120Hz offline transforms.</span>
                 <kbd id="showcase-shortcut">Drag + Shake</kbd>
@@ -475,6 +475,10 @@
     </footer>
   </div>
 
-  <script type="module" src="scripts/main.js"></script>
+  <script defer src="data/features-data.js"></script>
+  <script defer src="scripts/cursor-field.js"></script>
+  <script defer src="scripts/release-sync.js"></script>
+  <script defer src="scripts/interactive-demos.js"></script>
+  <script defer src="scripts/main.js"></script>
 </body>
 </html>

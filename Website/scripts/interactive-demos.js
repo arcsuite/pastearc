@@ -1,3 +1,5 @@
+(function () {
+  window.PasteArc = window.PasteArc || {};
 /**
  * PasteArc Interactive Browser Micro-Demos
  * Lets visitors feel Caret Revolver & 120Hz Shake Wheel right inside the page
@@ -38,7 +40,7 @@ const WHEEL_TRANSFORMS = {
   }
 };
 
-export function initInteractiveDemos() {
+function initInteractiveDemos() {
   initRevolverDemo();
   initWheelDemo();
 }
@@ -118,3 +120,6 @@ function initWheelDemo() {
 function escapeHtml(str) {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+
+  window.PasteArc.initInteractiveDemos = initInteractiveDemos;
+})();

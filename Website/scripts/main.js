@@ -1,3 +1,4 @@
+(function () {
 /**
  * PasteArc Main Controller
  * Coordinates Theme Toggle, Precision Cursor Field, Showcase Stage,
@@ -5,9 +6,6 @@
  * Copy-to-Clipboard pills (with WCAG aria-live), and Mobile Navigation Drawer.
  */
 
-import { initCursorField } from "./cursor-field.js";
-import { initReleaseSync, initDeviceHandoff } from "./release-sync.js";
-import { initInteractiveDemos } from "./interactive-demos.js";
 
 const root = document.documentElement;
 const lang = root.lang === "fa" ? "fa" : "en";
@@ -105,22 +103,18 @@ function initShowcase() {
     if (shortcutEl) shortcutEl.textContent = btn.dataset.shortcut || "";
 
     videoEl.classList.remove("ready");
-    imgEl.classList.remove("ready");
+    imgEl.src = `${base}.png`;
+    imgEl.classList.add("ready");
 
     videoEl.onloadeddata = () => {
       if (activeKey !== key) return;
       videoEl.classList.add("ready");
     };
-    videoEl.onerror = () => {
-      if (activeKey !== key) return;
-      imgEl.onload = () => {
-        if (activeKey !== key) return;
-        imgEl.classList.add("ready");
-      };
-      imgEl.src = `${base}.png`;
-    };
-    videoEl.src = `${base}.mp4`;
-    videoEl.load();
+    videoEl.onerror = () => {};
+    if (window.location.protocol !== "file:") {
+      videoEl.src = `${base}.mp4`;
+      videoEl.load();
+    }
   }
 
   buttons.forEach((btn) => {
@@ -136,9 +130,12 @@ async function initFeatureExplorer() {
   if (!tabsEl || !gridEl) return;
 
   try {
-    const res = await fetch(`${assetPrefix}data/features.json`);
-    if (!res.ok) return;
-    const catalog = await res.json();
+    let catalog = window.PASTE_ARC_FEATURES;
+    if (!catalog) {
+      const res = await fetch(`${assetPrefix}data/features.json`);
+      if (!res.ok) return;
+      catalog = await res.json();
+    }
     const pillarNames = Object.fromEntries(catalog.pillars.map((p) => [p.id, p[lang] || p.en]));
 
     let activePillar = "all";
@@ -203,10 +200,12 @@ document.addEventListener("DOMContentLoaded", () => {
   initTheme();
   initMobileMenu();
   initCopyButtons();
-  initCursorField();
+  window.PasteArc?.initCursorField?.();
   initShowcase();
-  initInteractiveDemos();
+  window.PasteArc?.initInteractiveDemos?.();
   initFeatureExplorer();
-  initDeviceHandoff();
-  initReleaseSync();
+  window.PasteArc?.initDeviceHandoff?.();
+  window.PasteArc?.initReleaseSync?.();
 });
+
+})();

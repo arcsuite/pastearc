@@ -1,3 +1,5 @@
+(function () {
+  window.PasteArc = window.PasteArc || {};
 /**
  * PasteArc Live Release Sync & Device-Aware Conversion Funnel
  * 1. Fetches latest version, direct .dmg URL, and GitHub stars from arcsuite/pastearc
@@ -11,7 +13,7 @@ const FALLBACK_RELEASE_URL = `https://github.com/${REPO}/releases/latest`;
 const CACHE_KEY = "pastearc_release_cache_v1";
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
-export function initDeviceHandoff() {
+function initDeviceHandoff() {
   const ua = navigator.userAgent || "";
   const isMobileOrTablet = /iPhone|iPad|iPod|Android|Mobile/i.test(ua) ||
     (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua));
@@ -62,7 +64,7 @@ export function initDeviceHandoff() {
   }
 }
 
-export async function initReleaseSync() {
+async function initReleaseSync() {
   let cached = null;
   try {
     const raw = sessionStorage.getItem(CACHE_KEY);
@@ -151,3 +153,7 @@ function announce(msg) {
   const live = document.getElementById("a11y-live");
   if (live) live.textContent = msg;
 }
+
+  window.PasteArc.initReleaseSync = initReleaseSync;
+  window.PasteArc.initDeviceHandoff = initDeviceHandoff;
+})();

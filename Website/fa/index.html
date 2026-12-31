@@ -104,7 +104,7 @@
 
           <div class="hero-actions">
             <a class="btn btn-primary" href="https://github.com/arcsuite/pastearc/releases/latest" data-release-download>
-              دانلود رایگان برای مک (<span data-release-version>v1.1.0</span>)
+              <span>دانلود رایگان برای مک (<span dir="ltr" style="font-feature-settings:normal;" data-release-version>v1.1.0</span>)</span>
             </a>
             <a class="btn btn-outline" href="https://github.com/arcsuite/pastearc" target="_blank" rel="noopener noreferrer">
               کد منبع در گیت‌هاب <span data-github-stars></span>
@@ -117,7 +117,7 @@
           </div>
 
           <div class="hero-meta">
-            <span><strong>macOS 14+</strong> (اپل سیلیکون)</span>
+            <span><strong dir="ltr" style="font-feature-settings:normal;">macOS 14+</strong> (اپل سیلیکون)</span>
             <span aria-hidden="true">·</span>
             <span><strong>۱٬۰۳۱ / ۱٬۰۳۱</strong> تست خودکار پاس‌شده</span>
             <span aria-hidden="true">·</span>
@@ -127,7 +127,7 @@
           <div class="showcase-wrap" id="showcase">
             <div class="showcase-frame">
               <video class="showcase-media" id="showcase-video" muted loop playsinline autoplay preload="metadata"></video>
-              <img class="showcase-media" id="showcase-img" alt="پیش‌نمایش محیط بومی PasteArc در macOS" width="1600" height="1000" />
+              <img class="showcase-media ready" id="showcase-img" src="../assets/showcase/shake-wheel.png" alt="پیش‌نمایش محیط بومی PasteArc در macOS" width="1600" height="1000" />
               <div class="showcase-caption-bar">
                 <span class="showcase-caption-text" id="showcase-caption">هر متن، تصویر یا فایلی را بکشید و تکان دهید تا تبدیل آفلاین اجرا شود.</span>
                 <kbd id="showcase-shortcut">Drag + Shake</kbd>
@@ -343,7 +343,7 @@
 
             <div class="install-card">
               <span class="install-badge" style="background:var(--accent-soft);color:var(--accent);">دانلود مستقیم</span>
-              <h3>فایل DMG از GitHub Releases (<span data-release-version>v1.1.0</span>)</h3>
+              <h3>فایل DMG از GitHub Releases (<span dir="ltr" style="font-feature-settings:normal;" data-release-version>v1.1.0</span>)</h3>
               <a class="btn btn-primary" style="width:100%;" href="https://github.com/arcsuite/pastearc/releases/latest" data-release-download>
                 دانلود DMG اپل سیلیکون <span data-release-size></span>
               </a>
@@ -374,6 +374,10 @@
     </footer>
   </div>
 
-  <script type="module" src="../scripts/main.js"></script>
+  <script defer src="../data/features-data.js"></script>
+  <script defer src="../scripts/cursor-field.js"></script>
+  <script defer src="../scripts/release-sync.js"></script>
+  <script defer src="../scripts/interactive-demos.js"></script>
+  <script defer src="../scripts/main.js"></script>
 </body>
 </html>

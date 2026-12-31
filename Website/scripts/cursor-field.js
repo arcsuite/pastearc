@@ -1,3 +1,5 @@
+(function () {
+  window.PasteArc = window.PasteArc || {};
 /**
  * PasteArc Precision Drafting Cursor Field (Zero Glow / Zero Shining)
  * Renders an architectural grid of hairline dots and micro-crosshairs (+).
@@ -6,7 +8,7 @@
  * Automatically sleeps at 0% CPU when idle, and disables on touch or reduced-motion.
  */
 
-export function initCursorField() {
+function initCursorField() {
   const canvas = document.getElementById("cursor-field");
   if (!canvas) return;
 
@@ -176,3 +178,6 @@ export function initCursorField() {
 
   resize();
 }
+
+  window.PasteArc.initCursorField = initCursorField;
+})();
