@@ -1,12 +1,22 @@
 (function () {
   window.PasteArc = window.PasteArc || {};
 /**
- * PasteArc Precision Drafting Cursor Field (Zero Glow / Zero Shining)
- * Renders an architectural grid of hairline dots and micro-crosshairs (+).
- * Points within the pointer radius subtly rotate and sharpen in contrast like
- * a precision drafting instrument—never a glowing orb or spotlight.
- * Automatically sleeps at 0% CPU when idle, and disables on touch or reduced-motion.
+ * ArcSuite Icon Dot Matrix Cursor Field (Zero Glow / Zero Shining)
+ * Inspired directly by the geometric circular dot pattern behind the PasteArc
+ * & Arc-family app icons, paired with the icon's cobalt-blue clipboard bars
+ * and warm-gold bezel compass ticks.
+ * Sleeps at 0% CPU when idle, and disables on touch or prefers-reduced-motion.
  */
+
+function parseRGB(str, fallback) {
+  const parts = (str || "").split(",").map((s) => parseFloat(s.trim()));
+  if (parts.length === 3 && parts.every((n) => !Number.isNaN(n))) return parts;
+  return fallback;
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
 
 function initCursorField() {
   const canvas = document.getElementById("cursor-field");
@@ -22,9 +32,10 @@ function initCursorField() {
   const ctx = canvas.getContext("2d", { alpha: true });
   if (!ctx) return;
 
-  const SPACING = 38;
-  const RADIUS = 155;
-  const LERP = 0.16;
+  const SPACING = 34;
+  const RADIUS = 168;
+  const LERP_POS = 0.16;
+  const TWO_PI = Math.PI * 2;
 
   let width = 0;
   let height = 0;
@@ -37,15 +48,18 @@ function initCursorField() {
   let active = false;
   let rafId = null;
 
-  let dotColor = "rgba(17, 19, 24, 0.11)";
-  let crossColor = "rgba(17, 19, 24, 0.24)";
-  let activeColor = "rgba(0, 87, 217, 0.42)";
+  let baseRGB = [22, 46, 32];
+  let baseAlpha = 0.15;
+  let blueRGB = [0, 99, 184];
+  let goldRGB = [204, 148, 20];
 
   function readColors() {
     const styles = getComputedStyle(document.documentElement);
-    dotColor = styles.getPropertyValue("--field-dot").trim() || dotColor;
-    crossColor = styles.getPropertyValue("--field-cross").trim() || crossColor;
-    activeColor = styles.getPropertyValue("--field-active").trim() || activeColor;
+    baseRGB = parseRGB(styles.getPropertyValue("--field-dot"), baseRGB);
+    const parsedAlpha = parseFloat(styles.getPropertyValue("--field-dot-alpha"));
+    if (!Number.isNaN(parsedAlpha)) baseAlpha = parsedAlpha;
+    blueRGB = parseRGB(styles.getPropertyValue("--field-active"), blueRGB);
+    goldRGB = parseRGB(styles.getPropertyValue("--field-gold"), goldRGB);
   }
 
   function resize() {
@@ -61,6 +75,19 @@ function initCursorField() {
     drawFrame();
   }
 
+  function drawRoundedTick(cx, cy, w, h, angle) {
+    const r = h * 0.5;
+    const hw = w * 0.5;
+    const hh = h * 0.5;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.roundRect(-hw, -hh, w, h, r);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawFrame() {
     ctx.clearRect(0, 0, width, height);
 
@@ -69,11 +96,14 @@ function initCursorField() {
     const offsetX = ((width % SPACING) * 0.5) | 0;
     const offsetY = ((height % SPACING) * 0.5) | 0;
 
+    const restFill = `rgba(${baseRGB[0]}, ${baseRGB[1]}, ${baseRGB[2]}, ${baseAlpha})`;
+    const anchorRestFill = `rgba(${baseRGB[0]}, ${baseRGB[1]}, ${baseRGB[2]}, ${(baseAlpha * 1.45).toFixed(3)})`;
+
     for (let r = 0; r < rows; r++) {
       const y = offsetY + r * SPACING;
       for (let c = 0; c < cols; c++) {
         const x = offsetX + c * SPACING;
-        const isMajor = (r % 4 === 0) && (c % 4 === 0);
+        const isAnchor = (r % 4 === 0) && (c % 4 === 0);
 
         let influence = 0;
         let angle = 0;
@@ -82,46 +112,45 @@ function initCursorField() {
           const dy = curY - y;
           const dist = Math.hypot(dx, dy);
           if (dist < RADIUS) {
-            // Smooth cubic falloff
             const t = 1 - dist / RADIUS;
-            influence = t * t * (3 - 2 * t);
+            influence = t * t * (3 - 2 * t); // smoothstep falloff
             angle = Math.atan2(dy, dx);
           }
         }
 
-        if (influence > 0.04) {
-          // Precision compass tick / rotated micro-crosshair (no glow)
-          const arm = (isMajor ? 4.2 : 2.6) + influence * 2.2;
-          const shift = influence * 2.5;
-          const px = x + Math.cos(angle) * shift;
-          const py = y + Math.sin(angle) * shift;
+        if (influence > 0.03) {
+          const accent = isAnchor ? goldRGB : blueRGB;
+          const cr = Math.round(lerp(baseRGB[0], accent[0], influence));
+          const cg = Math.round(lerp(baseRGB[1], accent[1], influence));
+          const cb = Math.round(lerp(baseRGB[2], accent[2], influence));
+          const ca = lerp(isAnchor ? baseAlpha * 1.45 : baseAlpha, isAnchor ? 0.72 : 0.52, influence);
 
-          ctx.save();
-          ctx.translate(px, py);
-          ctx.rotate(angle * 0.25);
-          ctx.strokeStyle = influence > 0.45 ? activeColor : crossColor;
-          ctx.lineWidth = isMajor ? 1.15 : 0.9;
-          ctx.beginPath();
-          ctx.moveTo(-arm, 0);
-          ctx.lineTo(arm, 0);
-          ctx.moveTo(0, -arm);
-          ctx.lineTo(0, arm);
-          ctx.stroke();
-          ctx.restore();
-        } else if (isMajor) {
-          // Resting architectural micro-crosshair
-          ctx.strokeStyle = dotColor;
-          ctx.lineWidth = 0.85;
-          ctx.beginPath();
-          ctx.moveTo(x - 2.5, y);
-          ctx.lineTo(x + 2.5, y);
-          ctx.moveTo(x, y - 2.5);
-          ctx.lineTo(x, y + 2.5);
-          ctx.stroke();
+          // Gentle magnetic shift away from pointer for tactile depth (no glow)
+          const shift = influence * 2.4;
+          const px = x - Math.cos(angle) * shift;
+          const py = y - Math.sin(angle) * shift;
+
+          ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${ca.toFixed(3)})`;
+
+          if (isAnchor && influence > 0.25) {
+            // Subtle gold compass bezel tick (echoing the PasteArc icon's 4 gold ticks)
+            const tickW = lerp(3.4, 7.2, influence);
+            const tickH = lerp(2.0, 2.3, influence);
+            const snappedAngle = ((r + c) % 8 === 0) ? 0 : Math.PI * 0.5;
+            drawRoundedTick(px, py, tickW, tickH, snappedAngle);
+          } else {
+            // Signature circular Arc-family icon dot scaling crisply under cursor
+            const dotRadius = (isAnchor ? 2.0 : 1.45) + influence * (isAnchor ? 1.65 : 1.55);
+            ctx.beginPath();
+            ctx.arc(px, py, dotRadius, 0, TWO_PI);
+            ctx.fill();
+          }
         } else {
-          // Resting crisp drafting dot
-          ctx.fillStyle = dotColor;
-          ctx.fillRect(x - 0.65, y - 0.65, 1.3, 1.3);
+          // Resting crisp circular dot matching the PasteArc app icon dot matrix
+          ctx.fillStyle = isAnchor ? anchorRestFill : restFill;
+          ctx.beginPath();
+          ctx.arc(x, y, isAnchor ? 1.85 : 1.4, 0, TWO_PI);
+          ctx.fill();
         }
       }
     }
@@ -130,8 +159,8 @@ function initCursorField() {
   function tick() {
     const dx = targetX - curX;
     const dy = targetY - curY;
-    curX += dx * LERP;
-    curY += dy * LERP;
+    curX += dx * LERP_POS;
+    curY += dy * LERP_POS;
 
     drawFrame();
 
@@ -169,7 +198,6 @@ function initCursorField() {
 
   window.addEventListener("resize", resize, { passive: true });
 
-  // Re-read tokens whenever light/dark theme flips
   const observer = new MutationObserver(() => {
     readColors();
     drawFrame();

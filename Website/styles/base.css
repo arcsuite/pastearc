@@ -25,8 +25,21 @@ body {
   transition: background-color var(--t-med) var(--ease-out), color var(--t-med) var(--ease-out);
 }
 
-html[dir="rtl"] body {
+html[lang="fa"],
+html[dir="rtl"],
+html[dir="rtl"] body,
+html[dir="rtl"] button,
+html[dir="rtl"] input,
+html[dir="rtl"] select,
+html[dir="rtl"] textarea,
+html[dir="rtl"] h1,
+html[dir="rtl"] h2,
+html[dir="rtl"] h3,
+html[dir="rtl"] h4 {
   font-family: var(--font-fa);
+}
+
+html[dir="rtl"] body {
   font-feature-settings: "ss01" 1;
   line-height: 1.8;
 }
