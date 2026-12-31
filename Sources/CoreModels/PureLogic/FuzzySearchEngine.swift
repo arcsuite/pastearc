@@ -37,6 +37,87 @@ public enum FuzzySearchEngine {
         return map
     }()
 
+    // Standard Arabic (PC/Mac) <-> QWERTY English keyboard layout mapping
+    private static let enToArKeyMap: [Character: String] = [
+        "q": "ض", "w": "ص", "e": "ث", "r": "ق", "t": "ف", "y": "غ", "u": "ع", "i": "ه", "o": "خ", "p": "ح",
+        "[": "ج", "]": "د",
+        "a": "ش", "s": "س", "d": "ي", "f": "ب", "g": "ل", "h": "ا", "j": "ت", "k": "ن", "l": "م", ";": "ك", "'": "ط",
+        "z": "ئ", "x": "ء", "c": "ؤ", "v": "ر", "b": "لا", "n": "ى", "m": "ة", ",": "و", ".": "ز", "/": "ظ"
+    ]
+
+    private static let arToEnKeyMap: [Character: Character] = {
+        var map: [Character: Character] = [:]
+        for (en, ar) in enToArKeyMap where ar.count == 1 {
+            if let ch = ar.first {
+                map[ch] = en
+            }
+        }
+        map["آ"] = "h"
+        map["أ"] = "h"
+        map["إ"] = "h"
+        map["ی"] = "d"
+        map["ک"] = ";"
+        return map
+    }()
+
+    // Standard Russian (ЙЦУКЕН) <-> QWERTY English keyboard layout mapping
+    private static let enToRuKeyMap: [Character: Character] = [
+        "q": "й", "w": "ц", "e": "у", "r": "к", "t": "е", "y": "н", "u": "г", "i": "ш", "o": "щ", "p": "з",
+        "[": "х", "]": "ъ",
+        "a": "ф", "s": "ы", "d": "в", "f": "а", "g": "п", "h": "р", "j": "о", "k": "л", "l": "д", ";": "ж", "'": "э",
+        "z": "я", "x": "ч", "c": "с", "v": "м", "b": "и", "n": "т", "m": "ь", ",": "б", ".": "ю"
+    ]
+
+    private static let ruToEnKeyMap: [Character: Character] = {
+        var map: [Character: Character] = [:]
+        for (en, ru) in enToRuKeyMap {
+            map[ru] = en
+        }
+        map["ё"] = "`"
+        return map
+    }()
+
+    // Standard Hebrew <-> QWERTY English keyboard layout mapping
+    private static let enToHeKeyMap: [Character: Character] = [
+        "e": "ק", "r": "ר", "t": "א", "y": "ט", "u": "ו", "i": "ן", "o": "ם", "p": "פ",
+        "a": "ש", "s": "ד", "d": "ג", "f": "כ", "g": "ע", "h": "י", "j": "ח", "k": "ל", "l": "ך", ";": "ף",
+        "z": "ז", "x": "ס", "c": "ב", "v": "ה", "b": "נ", "n": "מ", "m": "צ", ",": "ת", ".": "ץ"
+    ]
+
+    private static let heToEnKeyMap: [Character: Character] = {
+        var map: [Character: Character] = [:]
+        for (en, he) in enToHeKeyMap {
+            map[he] = en
+        }
+        return map
+    }()
+
+    private enum LayoutTargetScript {
+        case latin
+        case arabicPersian
+        case cyrillic
+        case hebrew
+
+        func matches(_ text: String) -> Bool {
+            switch self {
+            case .latin:
+                return text.unicodeScalars.contains { ($0.value >= 0x41 && $0.value <= 0x7A) }
+            case .arabicPersian:
+                return text.unicodeScalars.contains { ($0.value >= 0x0600 && $0.value <= 0x06FF) }
+            case .cyrillic:
+                return text.unicodeScalars.contains { ($0.value >= 0x0400 && $0.value <= 0x04FF) }
+            case .hebrew:
+                return text.unicodeScalars.contains { ($0.value >= 0x0590 && $0.value <= 0x05FF) }
+            }
+        }
+    }
+
+    private struct AlternateLayoutCandidate {
+        let normalized: String
+        let tokens: [String]
+        let targetScript: LayoutTargetScript
+    }
+
     /// Maximum edit distance permitted for a single normalized token of length `length`.
     @inline(__always)
     public static func maxAllowedEdits(for length: Int) -> Int {
@@ -118,43 +199,120 @@ public enum FuzzySearchEngine {
         return result <= maxEdits ? result : nil
     }
 
-    /// Converts a query typed on the wrong keyboard layout (English <-> Persian) into the alternate layout.
-    /// Returns `nil` if the input does not predominantly map cleanly to the opposite layout.
+    private static func mapCharacters(_ input: String, using table: [Character: Character]) -> String {
+        var out = String()
+        out.reserveCapacity(input.count)
+        for ch in input {
+            out.append(table[ch] ?? ch)
+        }
+        return out
+    }
+
+    private static func mapStrings(_ input: String, using table: [Character: String]) -> String {
+        var out = String()
+        out.reserveCapacity(input.count)
+        for ch in input {
+            if let mapped = table[ch] {
+                out.append(mapped)
+            } else {
+                out.append(ch)
+            }
+        }
+        return out
+    }
+
+    /// Converts a query typed on the wrong keyboard layout into its primary alternate layout
+    /// (backwards-compatible single-result entry point; supports Persian, Arabic, Russian, and Hebrew <-> English).
     public static func alternateKeyboardLayout(for rawQuery: String) -> String? {
+        alternateKeyboardLayouts(for: rawQuery).first
+    }
+
+    /// Converts a query typed on the wrong keyboard layout into all plausible alternate layouts
+    /// across English QWERTY <-> Persian, Arabic, Russian (ЙЦУКЕН), and Hebrew.
+    public static func alternateKeyboardLayouts(for rawQuery: String) -> [String] {
+        buildAlternateLayoutCandidates(for: rawQuery).map(\.raw)
+    }
+
+    private static func buildAlternateLayoutCandidates(for rawQuery: String) -> [(raw: String, script: LayoutTargetScript)] {
         let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 2, trimmed.count <= 80 else { return nil }
+        guard trimmed.count >= 2, trimmed.count <= 80 else { return [] }
 
         let lowered = trimmed.lowercased()
         var enMappable = 0
         var faMappable = 0
+        var arMappable = 0
+        var ruMappable = 0
+        var heMappable = 0
         var totalNonSpace = 0
 
         for ch in lowered where !ch.isWhitespace {
             totalNonSpace += 1
-            if enToFaKeyMap[ch] != nil { enMappable += 1 }
+            if enToFaKeyMap[ch] != nil || enToRuKeyMap[ch] != nil { enMappable += 1 }
             if faToEnKeyMap[ch] != nil { faMappable += 1 }
+            if arToEnKeyMap[ch] != nil { arMappable += 1 }
+            if ruToEnKeyMap[ch] != nil { ruMappable += 1 }
+            if heToEnKeyMap[ch] != nil { heMappable += 1 }
         }
-        guard totalNonSpace >= 2 else { return nil }
+        guard totalNonSpace >= 2 else { return [] }
 
-        if enMappable * 5 >= totalNonSpace * 4 && faMappable == 0 {
-            var out = String()
-            out.reserveCapacity(lowered.count)
-            for ch in lowered {
-                out.append(enToFaKeyMap[ch] ?? ch)
+        let threshold = totalNonSpace * 4
+
+        // Non-Latin -> English QWERTY
+        if ruMappable * 5 >= threshold && enMappable == 0 {
+            return [(mapCharacters(lowered, using: ruToEnKeyMap), .latin)]
+        }
+        if heMappable * 5 >= threshold && enMappable == 0 {
+            return [(mapCharacters(lowered, using: heToEnKeyMap), .latin)]
+        }
+        if (faMappable * 5 >= threshold || arMappable * 5 >= threshold) && enMappable == 0 {
+            var results: [(String, LayoutTargetScript)] = []
+            if faMappable * 5 >= threshold {
+                results.append((mapCharacters(lowered, using: faToEnKeyMap), .latin))
             }
-            return out
-        }
-
-        if faMappable * 5 >= totalNonSpace * 4 && enMappable == 0 {
-            var out = String()
-            out.reserveCapacity(lowered.count)
-            for ch in lowered {
-                out.append(faToEnKeyMap[ch] ?? ch)
+            if arMappable * 5 >= threshold {
+                let arOut = mapCharacters(lowered, using: arToEnKeyMap)
+                if !results.contains(where: { $0.0 == arOut }) {
+                    results.append((arOut, .latin))
+                }
             }
-            return out
+            return results
         }
 
-        return nil
+        // English QWERTY -> Persian, Arabic (when distinct), Russian, Hebrew
+        if enMappable * 5 >= threshold && faMappable == 0 && ruMappable == 0 && heMappable == 0 {
+            var results: [(String, LayoutTargetScript)] = []
+            let faOut = mapCharacters(lowered, using: enToFaKeyMap)
+            results.append((faOut, .arabicPersian))
+
+            let arOut = mapStrings(lowered, using: enToArKeyMap)
+            if SearchTextNormalizer.normalize(arOut) != SearchTextNormalizer.normalize(faOut) {
+                results.append((arOut, .arabicPersian))
+            }
+
+            let ruOut = mapCharacters(lowered, using: enToRuKeyMap)
+            results.append((ruOut, .cyrillic))
+
+            var heMapped = 0
+            for ch in lowered where !ch.isWhitespace {
+                if enToHeKeyMap[ch] != nil { heMapped += 1 }
+            }
+            if heMapped * 5 >= threshold {
+                results.append((mapCharacters(lowered, using: enToHeKeyMap), .hebrew))
+            }
+            return results
+        }
+
+        return []
+    }
+
+    private static func preparedAlternateCandidates(for rawQuery: String) -> [AlternateLayoutCandidate] {
+        buildAlternateLayoutCandidates(for: rawQuery).compactMap { entry in
+            let norm = SearchTextNormalizer.normalize(entry.raw)
+            guard !norm.isEmpty else { return nil }
+            let tokens = tokenize(norm)
+            guard !tokens.isEmpty else { return nil }
+            return AlternateLayoutCandidate(normalized: norm, tokens: tokens, targetScript: entry.script)
+        }
     }
 
     /// Tokenizes a normalized string into searchable words across both segmented and unsegmented scripts.
@@ -223,16 +381,14 @@ public enum FuzzySearchEngine {
             return direct
         }
 
-        // Keyboard layout fallback (Persian <-> English) when direct score fails
-        if let altRaw = alternateKeyboardLayout(for: remainingQuery) {
-            let altNormalized = SearchTextNormalizer.normalize(altRaw)
-            let altTokens = tokenize(altNormalized)
-            if !altTokens.isEmpty,
-               let altScore = scoreNormalized(
-                   normalizedQuery: altNormalized,
-                   queryTokens: altTokens,
-                   combinedNormalized: combinedNormalized
-               ) {
+        // Keyboard layout fallback (English <-> Persian / Arabic / Russian / Hebrew) when direct score fails
+        for alt in preparedAlternateCandidates(for: remainingQuery) {
+            guard alt.targetScript.matches(combinedNormalized) else { continue }
+            if let altScore = scoreNormalized(
+                normalizedQuery: alt.normalized,
+                queryTokens: alt.tokens,
+                combinedNormalized: combinedNormalized
+            ) {
                 return altScore * 0.78
             }
         }
@@ -254,17 +410,8 @@ public enum FuzzySearchEngine {
         let normalizedQuery = SearchTextNormalizer.normalize(remainingQuery)
         let queryTokens = tokenize(normalizedQuery)
 
-        // Precompute optional keyboard-layout fallback once per search rather than per clip
-        let altQueryNormalized: String?
-        let altQueryTokens: [String]
-        if let altRaw = alternateKeyboardLayout(for: remainingQuery) {
-            let norm = SearchTextNormalizer.normalize(altRaw)
-            altQueryNormalized = norm.isEmpty ? nil : norm
-            altQueryTokens = tokenize(norm)
-        } else {
-            altQueryNormalized = nil
-            altQueryTokens = []
-        }
+        // Precompute optional keyboard-layout fallbacks once per search rather than per clip
+        let altCandidates = preparedAlternateCandidates(for: remainingQuery)
 
         var scored: [ScoredClip] = []
         scored.reserveCapacity(min(candidates.count, maxResults))
@@ -309,13 +456,24 @@ public enum FuzzySearchEngine {
                 combinedNormalized: combinedNormalized
             ) {
                 scored.append(ScoredClip(item: item, score: s))
-            } else if let altNorm = altQueryNormalized, !altQueryTokens.isEmpty,
-                      let altS = scoreNormalized(
-                          normalizedQuery: altNorm,
-                          queryTokens: altQueryTokens,
-                          combinedNormalized: combinedNormalized
-                      ) {
-                scored.append(ScoredClip(item: item, score: altS * 0.78))
+            } else if !altCandidates.isEmpty {
+                var bestAlt: Double? = nil
+                for alt in altCandidates {
+                    guard alt.targetScript.matches(combinedNormalized) else { continue }
+                    if let altS = scoreNormalized(
+                        normalizedQuery: alt.normalized,
+                        queryTokens: alt.tokens,
+                        combinedNormalized: combinedNormalized
+                    ) {
+                        let weighted = altS * 0.78
+                        if bestAlt == nil || weighted > bestAlt! {
+                            bestAlt = weighted
+                        }
+                    }
+                }
+                if let bestAlt {
+                    scored.append(ScoredClip(item: item, score: bestAlt))
+                }
             }
         }
 

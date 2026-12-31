@@ -1,12 +1,13 @@
 import AppKit
 import Foundation
 import QuickLookUI
+import AppCore
 import CoreModels
 import StorageEngine
 
 /// Native macOS Quick Look (`QLPreviewPanel`) controller for PasteArc.
 /// Supports multi-page PDFs, videos, audio, Keynote/Pages/Word docs, 3D USDZ models, images, and text/code clips
-/// with zero extra RAM overhead.
+/// with zero extra RAM overhead. Always elevates cleanly above PasteArc's `.statusBar` / `.popUpMenu` floating panels.
 @MainActor
 public final class NativeQuickLookController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     public static let shared = NativeQuickLookController()
@@ -15,22 +16,36 @@ public final class NativeQuickLookController: NSObject, QLPreviewPanelDataSource
     private var temporaryPreviewURL: URL?
     private var currentItemID: UUID?
     private var panelCloseObserver: (any NSObjectProtocol)?
+    private var hideInScreenSharing: Bool = false
 
     public var isVisible: Bool {
         QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible
     }
 
-    public func togglePreview(for item: ClipItem, blobStore: ContentAddressedBlobStore?) {
+    public func updateScreenSharingProtection(_ hide: Bool) {
+        hideInScreenSharing = hide
+        if QLPreviewPanel.sharedPreviewPanelExists() {
+            QLPreviewPanel.shared().sharingType = hide ? .none : .readOnly
+        }
+    }
+
+    public func togglePreview(for item: ClipItem, blobStore: ContentAddressedBlobStore?, hideInScreenSharing: Bool? = nil) {
+        if let hideInScreenSharing {
+            self.hideInScreenSharing = hideInScreenSharing
+        }
         if isVisible && currentItemID == item.id {
             close()
             return
         }
-        showPreview(for: item, blobStore: blobStore)
+        showPreview(for: item, blobStore: blobStore, hideInScreenSharing: hideInScreenSharing)
     }
 
     private static let maxQuickLookTextBytes = 10_000_000 // 10 MB cap for offloaded text preview
 
-    public func showPreview(for item: ClipItem, blobStore: ContentAddressedBlobStore?) {
+    public func showPreview(for item: ClipItem, blobStore: ContentAddressedBlobStore?, hideInScreenSharing: Bool? = nil) {
+        if let hideInScreenSharing {
+            self.hideInScreenSharing = hideInScreenSharing
+        }
         cleanupTempFile()
         Self.pruneStaleTempFiles()
         let urls = resolvePreviewURLs(for: item, blobStore: blobStore)
@@ -44,7 +59,26 @@ public final class NativeQuickLookController: NSObject, QLPreviewPanelDataSource
         panel.delegate = self
         panel.currentPreviewItemIndex = 0
         panel.reloadData()
+
+        // Elevate strictly above Main Stage (.statusBar), Menu Bar (.statusBar), and Revolver (.popUpMenu)
+        // across all Spaces & Full-Screen apps, and re-assert level after makeKeyAndOrderFront
+        // because QuickLookUI can reset QLPreviewPanel's window level back to .normal during activation.
+        let targetLevel = PasteArcWindowRegistry.shared.elevateAuxiliaryWindow(
+            panel,
+            role: .transientOverlay,
+            hideInScreenSharing: self.hideInScreenSharing,
+            activateApp: true
+        )
         panel.makeKeyAndOrderFront(nil)
+        panel.level = targetLevel
+        panel.orderFrontRegardless()
+        DispatchQueue.main.async { [weak panel] in
+            guard let panel, panel.isVisible else { return }
+            if panel.level.rawValue < targetLevel.rawValue {
+                panel.level = targetLevel
+            }
+            panel.orderFrontRegardless()
+        }
     }
 
     public func closeIfPreviewing(anyOf ids: Set<UUID>) {
@@ -54,7 +88,8 @@ public final class NativeQuickLookController: NSObject, QLPreviewPanelDataSource
 
     public func close() {
         if QLPreviewPanel.sharedPreviewPanelExists() {
-            QLPreviewPanel.shared().orderOut(nil)
+            let panel = QLPreviewPanel.shared()
+            panel?.orderOut(nil)
         }
         currentItemID = nil
         cleanupTempFile()

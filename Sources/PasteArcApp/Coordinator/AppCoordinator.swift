@@ -55,8 +55,37 @@ public final class AppCoordinator {
     @ObservationIgnored public let feedbackStore = TransientFeedbackStore()
     @ObservationIgnored public let selectionStore = SelectionStateStore()
     @ObservationIgnored public let overlayStore = OverlayStateStore()
-    @ObservationIgnored public var onCatalogMutated: (() -> Void)?
-    @ObservationIgnored public var onInitialCatalogLoaded: (() -> Void)?
+    @ObservationIgnored public var events = CoordinatorEvents()
+
+    // MARK: - Domain Event Forwarding (backed by @ObservationIgnored `events`)
+    public var onCatalogMutated: (() -> Void)? { get { events.catalog.onMutated } set { events.catalog.onMutated = newValue } }
+    public var onInitialCatalogLoaded: (() -> Void)? { get { events.catalog.onInitialLoaded } set { events.catalog.onInitialLoaded = newValue } }
+    public var onCaptureStatusChanged: (() -> Void)? { get { events.catalog.onCaptureStatusChanged } set { events.catalog.onCaptureStatusChanged = newValue } }
+    public var onScreenSharingChanged: ((Bool) -> Void)? { get { events.stage.onScreenSharingChanged } set { events.stage.onScreenSharingChanged = newValue } }
+    public var onAutoPasteRequested: (() -> Void)? { get { events.stage.onAutoPasteRequested } set { events.stage.onAutoPasteRequested = newValue } }
+    public var onResetWindowPosition: (() -> Void)? { get { events.stage.onResetWindowPosition } set { events.stage.onResetWindowPosition = newValue } }
+    public var onFocusSearchRequested: (() -> Void)? { get { events.stage.onFocusSearchRequested } set { events.stage.onFocusSearchRequested = newValue } }
+    public var onLayoutContextChanged: (() -> Void)? { get { events.stage.onLayoutContextChanged } set { events.stage.onLayoutContextChanged = newValue } }
+    public var onSequenceStateChanged: (() -> Void)? { get { events.stage.onSequenceStateChanged } set { events.stage.onSequenceStateChanged = newValue } }
+    public var onMenuBarVisibilityChanged: ((Bool) -> Void)? { get { events.stage.onMenuBarVisibilityChanged } set { events.stage.onMenuBarVisibilityChanged = newValue } }
+    public var onDisplayEnvironmentChanged: (() -> Void)? { get { events.stage.onDisplayEnvironmentChanged } set { events.stage.onDisplayEnvironmentChanged = newValue } }
+    public var onDockTransition: ((@escaping () -> Void) -> Void)? { get { events.stage.onDockTransition } set { events.stage.onDockTransition = newValue } }
+    public var onIdleMemoryTrim: (() -> Void)? { get { events.stage.onIdleMemoryTrim } set { events.stage.onIdleMemoryTrim = newValue } }
+    public var onAirClipConfigChanged: ((AirClipConfiguration) -> Void)? { get { events.airClips.onConfigChanged } set { events.airClips.onConfigChanged = newValue } }
+    public var onPinToAirRequested: ((ClipItem, String?, Data?, NSPoint?) -> Void)? { get { events.airClips.onPinRequested } set { events.airClips.onPinRequested = newValue } }
+    public var onToggleAllAirGhostRequested: (() -> Void)? { get { events.airClips.onToggleAllGhostRequested } set { events.airClips.onToggleAllGhostRequested = newValue } }
+    public var onCloseAllAirClipsRequested: (() -> Void)? { get { events.airClips.onCloseAllRequested } set { events.airClips.onCloseAllRequested = newValue } }
+    public var onDismissAirClipForClipID: ((UUID) -> Void)? { get { events.airClips.onDismissForClipID } set { events.airClips.onDismissForClipID = newValue } }
+    public var onFinderCutConfigChanged: (() -> Void)? { get { events.tools.onFinderCutConfigChanged } set { events.tools.onFinderCutConfigChanged = newValue } }
+    public var onCancelFinderCutRequested: (() -> Void)? { get { events.tools.onCancelFinderCutRequested } set { events.tools.onCancelFinderCutRequested = newValue } }
+    public var onPreviewFinderCutHUDRequested: (() -> Void)? { get { events.tools.onPreviewFinderCutHUDRequested } set { events.tools.onPreviewFinderCutHUDRequested = newValue } }
+    public var onBurnCopyConfigChanged: (() -> Void)? { get { events.tools.onBurnCopyConfigChanged } set { events.tools.onBurnCopyConfigChanged = newValue } }
+    public var onTriggerBurnCopyRequested: (() -> Void)? { get { events.tools.onTriggerBurnCopyRequested } set { events.tools.onTriggerBurnCopyRequested = newValue } }
+    public var onBurnCopyNowRequested: (() -> Void)? { get { events.tools.onBurnCopyNowRequested } set { events.tools.onBurnCopyNowRequested = newValue } }
+    public var onInlineHookConfigChanged: (() -> Void)? { get { events.tools.onInlineHookConfigChanged } set { events.tools.onInlineHookConfigChanged = newValue } }
+    public var onRevolverEnabledChanged: ((Bool) -> Void)? { get { events.tools.onRevolverEnabledChanged } set { events.tools.onRevolverEnabledChanged = newValue } }
+    public var onPasteSequenceEnabledChanged: ((Bool) -> Void)? { get { events.tools.onPasteSequenceEnabledChanged } set { events.tools.onPasteSequenceEnabledChanged = newValue } }
+    public var onRadialWheelConfigChanged: (() -> Void)? { get { events.tools.onRadialWheelConfigChanged } set { events.tools.onRadialWheelConfigChanged = newValue } }
 
     // Search, Advanced Filters, Grouping, Pagination & Time Machine (atomic value-typed filter state)
     public private(set) var filterState = CollectionFilterState()
@@ -352,27 +381,9 @@ public final class AppCoordinator {
     }
     public var isBurnCopyArmed: Bool = false
     public var burnCopyRemainingSeconds: Int = 0
-    public var shouldSuppressClipboardChangeCount: (@MainActor (Int) -> Bool)? {
+    @ObservationIgnored public var shouldSuppressClipboardChangeCount: (@MainActor (Int) -> Bool)? {
         didSet { (monitor as? PasteboardMonitor)?.shouldIgnoreChangeCount = shouldSuppressClipboardChangeCount }
     }
-    @ObservationIgnored public var onFinderCutConfigChanged: (() -> Void)?
-    @ObservationIgnored public var onCancelFinderCutRequested: (() -> Void)?
-    @ObservationIgnored public var onPreviewFinderCutHUDRequested: (() -> Void)?
-    @ObservationIgnored public var onBurnCopyConfigChanged: (() -> Void)?
-    @ObservationIgnored public var onTriggerBurnCopyRequested: (() -> Void)?
-    @ObservationIgnored public var onBurnCopyNowRequested: (() -> Void)?
-    @ObservationIgnored public var onInlineHookConfigChanged: (() -> Void)?
-    @ObservationIgnored public var onRevolverEnabledChanged: ((Bool) -> Void)?
-    @ObservationIgnored public var onPasteSequenceEnabledChanged: ((Bool) -> Void)?
-    @ObservationIgnored public var onAirClipConfigChanged: ((AirClipConfiguration) -> Void)?
-    @ObservationIgnored public var onRadialWheelConfigChanged: (() -> Void)?
-    @ObservationIgnored public var onPinToAirRequested: ((ClipItem, String?, Data?, NSPoint?) -> Void)?
-    @ObservationIgnored public var onToggleAllAirGhostRequested: (() -> Void)?
-    @ObservationIgnored public var onCloseAllAirClipsRequested: (() -> Void)?
-    @ObservationIgnored public var onDismissAirClipForClipID: ((UUID) -> Void)?
-    @ObservationIgnored public var onDisplayEnvironmentChanged: (() -> Void)?
-    @ObservationIgnored public var onDockTransition: ((@escaping () -> Void) -> Void)?
-    @ObservationIgnored public var onIdleMemoryTrim: (() -> Void)?
     public var airClipConfig: AirClipConfiguration {
         get { preferences.airClipConfig }
         set {
@@ -451,7 +462,7 @@ public final class AppCoordinator {
         get { feedbackStore.lastCaptureTint }
         set { feedbackStore.lastCaptureTint = newValue }
     }
-    var capturePulseResetTask: Task<Void, Never>?
+    @ObservationIgnored var capturePulseResetTask: Task<Void, Never>?
     public var dissolvingClipIDs: Set<UUID> { feedbackStore.dissolvingClipIDs }
     public var dissolvingClipStartDates: [UUID: Date] { feedbackStore.dissolvingClipStartDates }
     public var reassemblingClipIDs: Set<UUID> { feedbackStore.reassemblingClipIDs }
@@ -752,28 +763,28 @@ public final class AppCoordinator {
             snapshot.save()
         }
     }
-    /// One-click Presentation / Privacy Mode: pauses capture, enables screen-sharing protection, closes Air Clips, and clears ephemeral RAM secrets.
+    /// One-click Presentation / Privacy Mode: pauses capture, temporarily hides PasteArc in screen sharing/recording, closes Air Clips, and clears ephemeral RAM secrets.
+    /// Deliberately decoupled from `preferences.hideInScreenSharing` so Presentation Mode never leaves the persistent setting stuck ON after relaunch.
     public var isPresentationModeActive: Bool = false
-    var wasCapturePausedBeforePresentationMode: Bool = false
-    var wasHideInScreenSharingBeforePresentationMode: Bool = false
+    @ObservationIgnored var wasCapturePausedBeforePresentationMode: Bool = false
+
+    /// Effective screen-sharing/recording invisibility across all PasteArc windows.
+    public var effectiveHideInScreenSharing: Bool {
+        preferences.hideInScreenSharing || isPresentationModeActive
+    }
 
     public func togglePresentationMode() {
         if isPresentationModeActive {
             isPresentationModeActive = false
-            if hideInScreenSharing != wasHideInScreenSharingBeforePresentationMode {
-                hideInScreenSharing = wasHideInScreenSharingBeforePresentationMode
-            }
+            onScreenSharingChanged?(effectiveHideInScreenSharing)
             if !wasCapturePausedBeforePresentationMode {
                 resumeCapture(showToast: false)
             }
             showTransientFeedback("Presentation Mode Off")
         } else {
             wasCapturePausedBeforePresentationMode = isCapturePaused
-            wasHideInScreenSharingBeforePresentationMode = hideInScreenSharing
             isPresentationModeActive = true
-            if !hideInScreenSharing {
-                hideInScreenSharing = true
-            }
+            onScreenSharingChanged?(effectiveHideInScreenSharing)
             pauseCapture(for: nil)
             onCloseAllAirClipsRequested?()
             if !ephemeralSecrets.isEmpty {
@@ -790,37 +801,38 @@ public final class AppCoordinator {
     public var isCapturePaused: Bool = false {
         didSet {
             monitor.isPaused = isCapturePaused
+            if !isCapturePaused {
+                pauseAutoResumeTask?.cancel()
+                pauseAutoResumeTask = nil
+                if let obs = pauseAppSwitchObserver {
+                    NSWorkspace.shared.notificationCenter.removeObserver(obs)
+                    pauseAppSwitchObserver = nil
+                }
+                pauseUntilDate = nil
+            }
             if isCapturePaused != oldValue {
                 onCaptureStatusChanged?()
             }
         }
     }
     public var pauseUntilDate: Date?
-    var pauseAutoResumeTask: Task<Void, Never>?
-    var pauseAppSwitchObserver: (any NSObjectProtocol)?
+    @ObservationIgnored var pauseAutoResumeTask: Task<Void, Never>?
+    @ObservationIgnored var pauseAppSwitchObserver: (any NSObjectProtocol)?
     @ObservationIgnored let accessibilityGrantObserver = AccessibilityGrantObserver()
     public var hideInScreenSharing: Bool {
         get { preferences.hideInScreenSharing }
         set {
             preferences.hideInScreenSharing = newValue
-            onScreenSharingChanged?(newValue)
+            onScreenSharingChanged?(effectiveHideInScreenSharing)
         }
     }
-    public var onScreenSharingChanged: ((Bool) -> Void)?
-    public var onAutoPasteRequested: (() -> Void)?
-    public var onResetWindowPosition: (() -> Void)?
-    public var onFocusSearchRequested: (() -> Void)?
-    public var onLayoutContextChanged: (() -> Void)?
-    public var onSequenceStateChanged: (() -> Void)?
-    @ObservationIgnored public var onMenuBarVisibilityChanged: ((Bool) -> Void)?
-    @ObservationIgnored public var onCaptureStatusChanged: (() -> Void)?
     public var searchFocusTrigger: Int = 0
 
-    var searchDebounceTask: Task<Void, Never>?
-    var timelineDebounceTask: Task<Void, Never>?
-    var secretExpiryTask: Task<Void, Never>?
-    var feedbackDismissTask: Task<Void, Never>?
-    var activeSecurityScopedURL: URL?
+    @ObservationIgnored var searchDebounceTask: Task<Void, Never>?
+    @ObservationIgnored var timelineDebounceTask: Task<Void, Never>?
+    @ObservationIgnored var secretExpiryTask: Task<Void, Never>?
+    @ObservationIgnored var feedbackDismissTask: Task<Void, Never>?
+    @ObservationIgnored var activeSecurityScopedURL: URL?
 
     public var showInDock: Bool {
         get { preferences.showInDock }
@@ -923,14 +935,14 @@ public final class AppCoordinator {
     @ObservationIgnored var colorDNACache: [String: ColorDNAReport] = [:]
     @ObservationIgnored var colorDNACells: [String: MediaColorDNACell] = [:]
     @ObservationIgnored var inFlightColorDNARefs = Set<String>()
-    var ghostTypeTask: Task<Void, Never>?
+    @ObservationIgnored var ghostTypeTask: Task<Void, Never>?
     public internal(set) var isGhostTyping: Bool = false
-    var pasteAllSequenceTask: Task<Void, Never>?
-    var visibleReloadGeneration: UInt64 = 0
+    @ObservationIgnored var pasteAllSequenceTask: Task<Void, Never>?
+    @ObservationIgnored var visibleReloadGeneration: UInt64 = 0
 
     public private(set) var isUsingInMemoryFallback: Bool = false
     public private(set) var storageStartupError: String?
-    var pasteDispatchGeneration: UInt64 = 0
+    @ObservationIgnored var pasteDispatchGeneration: UInt64 = 0
 
     let store: any ClipStoring
     let blobStore: ContentAddressedBlobStore?

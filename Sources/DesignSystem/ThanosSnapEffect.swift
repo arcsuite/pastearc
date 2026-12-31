@@ -34,7 +34,7 @@ private enum ThanosParticleBank {
     static let row12000: [SnapDustParticle] = generateParticles(count: 12_000)
     static let grid16000: [SnapDustParticle] = generateParticles(count: 16_000)
     static let micro3250: [SnapDustParticle] = generateMicroParticles(count: 3250)
-    static let auraMotes1250: [AuraMote] = generateAuraMotes(count: 1250)
+    static let auraMotes96: [AuraMote] = generateAuraMotes(count: 96)
 
     static func particles(for requestedCount: Int) -> [SnapDustParticle] {
         if requestedCount >= 2800 { return grid16000 }
@@ -228,15 +228,14 @@ public struct ThanosDissolveContainer<Content: View>: View {
                         // Starts at 0.985 on frame 1 so the outer dust cloud is immediately alive and rushing inward.
                         let t = isReassembling ? (1.0 - rawT) * 0.985 : rawT
 
-                    // Organic irregular 250-mote Aura blooms as reverse reassembly locks in (0.36s -> 0.96s)
-                    let auraStart = snapDur * 0.56
-                    let auraDur = 0.60
+                    // Lightweight vector Aura blooms as reverse reassembly locks in (zero per-frame blur)
+                    let auraStart = snapDur * 0.54
+                    let auraDur = 0.42
                     let auraRaw = isReassembling ? max(0, min(1.0, (elapsed - auraStart) / auraDur)) : 0.0
 
                         content
                             .opacity(max(0, min(1, 1.0 - pow(t, 1.10) * 1.24)))
-                            .scaleEffect(1.0 - CGFloat(t) * 0.030)
-                            .blur(radius: CGFloat(t) * 1.55)
+                            .scaleEffect(1.0 - CGFloat(t) * 0.024)
                             .mask(
                                 LinearGradient(
                                     stops: [
@@ -406,44 +405,43 @@ public struct ThanosDissolveContainer<Content: View>: View {
         let phase = auraT * 2.8
         let isDark = colorScheme == .dark
 
-        // 1) Whisper-soft outer halo breathing gently around the restored card
+        // 1) Whisper-soft outer halo using lightweight translucent vector strokes (zero CPU blur filter)
         let outerPath = organicAuraContour(
             around: cardRect,
-            baseSpread: 5.0 + auraT * 4.5,
-            irregularity: 4.0,
+            baseSpread: 4.0 + auraT * 4.0,
+            irregularity: 3.4,
             phase: phase
         )
-        ctx.drawLayer { layer in
-            layer.addFilter(.blur(radius: 9.0))
-            layer.stroke(
-                outerPath,
-                with: .color(tint.opacity(envelope * (isDark ? 0.24 : 0.16))),
-                style: StrokeStyle(lineWidth: 6.0, lineCap: .round, lineJoin: .round)
-            )
-        }
+        ctx.stroke(
+            outerPath,
+            with: .color(tint.opacity(envelope * (isDark ? 0.10 : 0.07))),
+            style: StrokeStyle(lineWidth: 7.5, lineCap: .round, lineJoin: .round)
+        )
+        ctx.stroke(
+            outerPath,
+            with: .color(tint.opacity(envelope * (isDark ? 0.18 : 0.12))),
+            style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round)
+        )
 
         // 2) Delicate pearlescent specular rim clinging tightly to the card edge
         let midPath = organicAuraContour(
             around: cardRect,
-            baseSpread: 1.5 + auraT * 1.8,
-            irregularity: 2.2,
+            baseSpread: 1.4 + auraT * 1.6,
+            irregularity: 2.0,
             phase: -phase * 1.15 + 0.9
         )
-        ctx.drawLayer { layer in
-            layer.addFilter(.blur(radius: 2.2))
-            layer.stroke(
-                midPath,
-                with: .color(Color.white.opacity(envelope * (isDark ? 0.34 : 0.42))),
-                style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)
-            )
-            layer.stroke(
-                midPath,
-                with: .color(tint.opacity(envelope * 0.28)),
-                style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round)
-            )
-        }
+        ctx.stroke(
+            midPath,
+            with: .color(tint.opacity(envelope * 0.28)),
+            style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round)
+        )
+        ctx.stroke(
+            midPath,
+            with: .color(Color.white.opacity(envelope * (isDark ? 0.36 : 0.46))),
+            style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round)
+        )
 
-        // 3) Subtle, fine drifting starlight motes (restrained opacity & tighter calm spread)
+        // 3) Subtle, fine drifting starlight motes (96 lightweight vector motes, 120Hz smooth)
         let halfW = cardRect.width * 0.5
         let halfH = cardRect.height * 0.5
         let cx = cardRect.midX
@@ -454,11 +452,11 @@ public struct ThanosDissolveContainer<Content: View>: View {
         var tintSparkMotes = Path()
         var pearlCoreMotes = Path()
 
-        let motes = ThanosParticleBank.auraMotes1250
+        let motes = ThanosParticleBank.auraMotes96
         for m in motes {
             let twinkle = 0.5 + 0.5 * sin(auraT * m.flickerFreq * .pi + m.phase)
-            guard twinkle > 0.32 else { continue }
-            let drift = m.radiusOffset * 0.48 * (0.28 + auraT * 0.72)
+            guard twinkle > 0.30 else { continue }
+            let drift = m.radiusOffset * 0.46 * (0.28 + auraT * 0.72)
             let jitterAngle = m.angle + sin(auraT * 2.1 + m.phase) * 0.04
             let pt = perimeterPoint(
                 cx: cx, cy: cy, halfW: halfW, halfH: halfH,
@@ -466,7 +464,7 @@ public struct ThanosDissolveContainer<Content: View>: View {
                 theta: jitterAngle,
                 outwardOffset: drift
             )
-            let s = m.size * 0.72 * (0.58 + twinkle * 0.42) * (1.0 - auraT * 0.38)
+            let s = m.size * 0.78 * (0.58 + twinkle * 0.42) * (1.0 - auraT * 0.38)
             let r = CGRect(x: pt.x - s * 0.5, y: pt.y - s * 0.5, width: s, height: s)
             switch m.tier {
             case 2:
@@ -479,16 +477,13 @@ public struct ThanosDissolveContainer<Content: View>: View {
         }
 
         if !outerMistMotes.isEmpty {
-            ctx.fill(outerMistMotes, with: .color(tint.opacity(envelope * 0.18)))
+            ctx.fill(outerMistMotes, with: .color(tint.opacity(envelope * 0.20)))
         }
-        ctx.drawLayer { layer in
-            layer.addFilter(.blur(radius: 0.5))
-            if !tintSparkMotes.isEmpty {
-                layer.fill(tintSparkMotes, with: .color(tint.opacity(envelope * 0.36)))
-            }
-            if !pearlCoreMotes.isEmpty {
-                layer.fill(pearlCoreMotes, with: .color(Color.white.opacity(envelope * (isDark ? 0.44 : 0.52))))
-            }
+        if !tintSparkMotes.isEmpty {
+            ctx.fill(tintSparkMotes, with: .color(tint.opacity(envelope * 0.42)))
+        }
+        if !pearlCoreMotes.isEmpty {
+            ctx.fill(pearlCoreMotes, with: .color(Color.white.opacity(envelope * (isDark ? 0.52 : 0.62))))
         }
     }
 

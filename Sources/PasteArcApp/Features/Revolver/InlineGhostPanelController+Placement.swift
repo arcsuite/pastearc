@@ -27,6 +27,7 @@ extension InlineGhostPanelController {
         hud.hasShadow = false
         hud.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         hud.hidesOnDeactivate = false
+        PasteArcWindowRegistry.shared.register(hud, role: .transientOverlay)
         return hud
     }
 

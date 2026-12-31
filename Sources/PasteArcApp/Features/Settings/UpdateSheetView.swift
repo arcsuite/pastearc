@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import AppCore
 import MarkdownUI
 import DesignSystem
 
@@ -9,15 +10,30 @@ public final class UpdateWindowController {
     public static let shared = UpdateWindowController()
 
     private var window: NSPanel?
+    private var hideInScreenSharing: Bool = false
 
     private init() {}
+
+    public var isVisible: Bool {
+        window?.isVisible ?? false
+    }
+
+    public func updateScreenSharingProtection(_ hide: Bool) {
+        hideInScreenSharing = hide
+        window?.sharingType = hide ? .none : .readOnly
+    }
 
     public func show(release: GitHubReleaseInfo, updater: SparkleUpdaterController) {
         if let existing = window {
             existing.contentView = NSHostingView(rootView: UpdateSheetView(release: release, updater: updater))
             existing.center()
+            PasteArcWindowRegistry.shared.elevateAuxiliaryWindow(
+                existing,
+                role: .interactiveStage,
+                hideInScreenSharing: hideInScreenSharing,
+                activateApp: true
+            )
             existing.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
             return
         }
 
@@ -31,17 +47,20 @@ public final class UpdateWindowController {
         panel.titlebarAppearsTransparent = true
         panel.isMovableByWindowBackground = true
         panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
         panel.isReleasedWhenClosed = false
         panel.contentView = NSHostingView(rootView: UpdateSheetView(release: release, updater: updater))
         panel.center()
-        panel.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
         self.window = panel
+        PasteArcWindowRegistry.shared.elevateAuxiliaryWindow(
+            panel,
+            role: .interactiveStage,
+            hideInScreenSharing: hideInScreenSharing,
+            activateApp: true
+        )
+        panel.makeKeyAndOrderFront(nil)
     }
 
     public func close() {
@@ -213,6 +232,7 @@ struct UpdateSheetView: View {
             .buttonStyle(.plain)
             .font(.system(size: 11.5, weight: .medium))
             .foregroundStyle(ColorTokens.secondaryText)
+            .accessibilityLabel("Skip PasteArc version \(release.version)")
 
             Spacer(minLength: 8)
 
@@ -222,6 +242,7 @@ struct UpdateSheetView: View {
             }
             .nativeGlassCapsuleButton()
             .controlSize(.regular)
+            .accessibilityLabel("Remind me later about PasteArc update")
 
             if updater.isInstalledViaHomebrew {
                 Button(release.dmgDownloadURL != nil ? "Download DMG" : "Release Page") {
@@ -230,6 +251,7 @@ struct UpdateSheetView: View {
                 .nativeGlassCapsuleButton()
                 .controlSize(.regular)
                 .disabled(isDownloading)
+                .accessibilityLabel(release.dmgDownloadURL != nil ? "Download PasteArc DMG installer" : "Open PasteArc GitHub release page")
 
                 Button(copiedHomebrew ? "Copied brew upgrade" : "Copy brew upgrade") {
                     updater.copyHomebrewUpgradeCommand()
@@ -237,6 +259,7 @@ struct UpdateSheetView: View {
                 }
                 .nativeProminentCapsuleButton()
                 .controlSize(.regular)
+                .accessibilityLabel("Copy Homebrew upgrade command to clipboard")
             } else {
                 Button(copiedHomebrew ? "Copied brew" : "Copy brew") {
                     updater.copyHomebrewUpgradeCommand()
@@ -244,6 +267,7 @@ struct UpdateSheetView: View {
                 }
                 .nativeGlassCapsuleButton()
                 .controlSize(.regular)
+                .accessibilityLabel("Copy Homebrew upgrade command")
 
                 Button(release.dmgDownloadURL != nil ? "Download & Verify DMG" : "Open Release Page") {
                     updater.downloadAndVerifyDMG(for: release)
@@ -251,6 +275,7 @@ struct UpdateSheetView: View {
                 .nativeProminentCapsuleButton()
                 .controlSize(.regular)
                 .disabled(isDownloading)
+                .accessibilityLabel(release.dmgDownloadURL != nil ? "Download and verify PasteArc DMG installer" : "Open PasteArc GitHub release page")
             }
         }
         .padding(.horizontal, 18)

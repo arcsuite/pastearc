@@ -206,9 +206,26 @@ extension AppCoordinator {
         pbItem.setDataProvider(provider, forTypes: [.fileURL, NSPasteboard.PasteboardType("NSFilenamesPboardType"), .string])
         if initialURLs.count > 1 {
             var allItems = [pbItem]
-            for extraURL in initialURLs.dropFirst() {
+            for (offset, extraURL) in initialURLs.dropFirst().enumerated() {
+                let extraIndex = offset + 1
+                let extraProvider = DynamicDragPasteboardDataProvider { type in
+                    guard type == .fileURL else { return nil }
+                    let registry = DynamicDragPayloadRegistry.shared
+                    if Thread.isMainThread && registry.isMorphInFlight(for: sessionID) {
+                        return nil
+                    }
+                    let payload = registry.awaitCurrentPayload(for: sessionID, timeoutSeconds: 4.0)
+                    let didMorph = registry.hasMorphedOverride(for: sessionID)
+                    if didMorph {
+                        if case .fileURLs(let liveURLs) = payload, liveURLs.indices.contains(extraIndex) {
+                            return liveURLs[extraIndex].dataRepresentation
+                        }
+                        return nil
+                    }
+                    return extraURL.dataRepresentation
+                }
                 let extra = NSPasteboardItem()
-                extra.setString(extraURL.absoluteString, forType: .fileURL)
+                extra.setDataProvider(extraProvider, forTypes: [.fileURL])
                 allItems.append(extra)
             }
             return allItems

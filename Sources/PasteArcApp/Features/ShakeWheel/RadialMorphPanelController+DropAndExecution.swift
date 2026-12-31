@@ -45,6 +45,7 @@ extension RadialMorphPanelController {
             if !isAirDragArmed {
                 isAirDragArmed = true
                 HapticDetentEngine.dragLift()
+                cancelExternalNativeDragIfNeeded()
             }
             morphedPillPanel?.orderOut(nil)
             showOrUpdateAirDragBadge(near: mouseLoc, isExternalDrag: !stateMachine.isInternalDrag)
@@ -67,7 +68,14 @@ extension RadialMorphPanelController {
 
         // 3. Shake detection OR single `⌥ Option` tap on trackpad to bloom the Radial Morph Wheel
         let optionHeld = NSEvent.modifierFlags.contains(.option)
-        let optionJustPressed = optionHeld && !wasOptionHeldLastTick
+        let isInsideMainStage = mainPanelFrameProvider?()?.contains(mouseLoc) == true
+        let optionJustPressed = GlobalInputArbiter.shouldAllowShakeWheelOptionBloom(
+            optionHeld: optionHeld,
+            wasOptionHeldLastTick: wasOptionHeldLastTick,
+            isInsideMainStage: isInsideMainStage,
+            isWheelVisible: stateMachine.isWheelVisible,
+            isConfigEnabled: activeConfig.isEnabled
+        )
         wasOptionHeldLastTick = optionHeld
         if !stateMachine.isWheelVisible {
             if activeConfig.isEnabled,
@@ -100,6 +108,7 @@ extension RadialMorphPanelController {
             : .greatestFiniteMagnitude
         let wasAirArmed = isAirDragArmed
         let wasPendingWheelPinToAir = isPendingWheelPinToAir
+        let cancelledExternalDrag = didCancelExternalNativeDrag
         let pinToAirHandler = onPinToAirOnDrop
         let fallbackExecuteHandler = asyncExecuteHandler
 
@@ -112,9 +121,7 @@ extension RadialMorphPanelController {
 
         // Air Drag-to-Pin drop: releasing while the configured hold key is active floats as an Air Clip
         if wasAirArmed, let item = chainedItem ?? draggedItem, let pinToAirHandler {
-            let ownWindowContainsDrop = NSApp.windows.contains {
-                $0.isVisible && $0.level != .screenSaver && $0.frame.contains(dropPoint)
-            }
+            let ownWindowContainsDrop = PasteArcWindowRegistry.shared.isPointInsideInteractiveDropBlocker(dropPoint)
             if !wasInternalDrag || !ownWindowContainsDrop {
                 stopSession(immediate: true)
                 pinToAirHandler(item, dropPoint, !wasInternalDrag)
@@ -202,9 +209,7 @@ extension RadialMorphPanelController {
 
         // Case B: Dropped onto a target (Dwell-Morphed drop, or inactive window / unfocused text box)
         let handledInternally = wasInternalDropHandled?() ?? false
-        let ownWindowContainsDrop = NSApp.windows.contains {
-            $0.isVisible && $0.level != .screenSaver && $0.frame.contains(dropPoint)
-        }
+        let ownWindowContainsDrop = PasteArcWindowRegistry.shared.isPointInsideInteractiveDropBlocker(dropPoint)
         if ownWindowContainsDrop {
             let deferredEnd = onDragEndedHandler
             onDragEndedHandler = nil
@@ -284,7 +289,7 @@ extension RadialMorphPanelController {
             // (e.g. external drag from Finder/Safari, inactive window, unfocused text box, or rich app that didn't pull `.string`).
             // Internal drags never leak stale payloads on cross-type morphs, so never fire blind Cmd+Z for internal drags.
             let shouldForcePaste = finalMorphed
-            let shouldUndoStaleNative = finalMorphed && !wasInternalDrag
+            let shouldUndoStaleNative = finalMorphed && !wasInternalDrag && !cancelledExternalDrag
 
             let preparePayload: @MainActor () -> Void = {
                 if !finalMorphed {

@@ -130,11 +130,9 @@ struct MorphedDragBadgeView: View {
         )
         .overlay(GentlemanActionShimmerOverlay(trigger: session.morphFlashTrigger, tint: Color(nsColor: .systemGreen), cornerRadius: 13))
         .padding(8)
-        .scaleEffect(session.isShowingMorphedPill || reduceMotion ? 1.0 : 0.78)
+        .fixedSize()
+        .scaleEffect(session.isShowingMorphedPill || reduceMotion ? 1.0 : 0.88)
         .opacity(session.isShowingMorphedPill ? 1.0 : 0.0)
         .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: session.isShowingMorphedPill)
-        .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: session.morphedPreviewSnippet)
-        .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: session.morphDeltaSummary)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

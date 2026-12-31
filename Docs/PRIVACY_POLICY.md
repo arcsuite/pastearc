@@ -19,10 +19,10 @@ You have complete control to inspect, clear, export, or permanently delete your 
 - Detected secrets (API keys, JWTs, OTPs, private keys, and payment card numbers) are held **strictly in volatile RAM** inside the Ephemeral Glass Vault—never written to SQLite, never indexed in Spotlight, and never added to Paste Sequence.
 - By default, detected secrets auto-expire from RAM after **45 seconds** (configurable) and are immediately purged when your Mac sleeps or locks.
 
-## 4. 100% On-Device Processing & Zero Network SDKs
+## 4. 100% On-Device Processing & Network Transparency
 - All intelligence features—including **Apple Vision OCR**, **Color DNA** extraction, bilingual RTL/LTR text analysis, **Shake-to-Morph** file/media transforms, and **academic citation parsing**—execute entirely on-device using native macOS frameworks.
 - PasteArc links **zero third-party analytics, crash-tracking, or advertising SDKs**.
-- The only network request PasteArc can ever initiate is an explicit, user-triggered check against GitHub Releases when you click **Check for Updates…** in Settings or the Workspace menu.
+- **Minimal Network Footprint (GitHub Releases only):** The only outbound network request PasteArc ever makes is an optional daily `ETag`-cached check against the GitHub Releases API (`api.github.com`) for new open-source versions (plus downloading the release DMG and `SHA256SUMS.txt` only if you choose to install an update). Zero clipboard data, personal data, or device identifiers are ever transmitted, and automatic update checks can be turned off anytime in **Settings → General → Software Updates**.
 
 ## 5. Optional Local Features (Off by Default)
 - **Spotlight Indexing:** Disabled by default. When enabled, only non-sensitive, non-trashed clips are indexed locally via macOS CoreSpotlight; secrets and deleted items are strictly excluded.

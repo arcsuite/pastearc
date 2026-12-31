@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import AppCore
+import ContentIntelligence
 import CoreModels
 import DesignSystem
 import PlatformServices
@@ -56,13 +57,13 @@ struct PasteArcApp: App {
             configProvider: { coord.airClipConfig },
             isSolidProvider: { coord.surfaceAppearance == .solid },
             fontScaleProvider: { coord.userFontScale },
-            hideInScreenSharing: coord.hideInScreenSharing,
+            hideInScreenSharing: coord.effectiveHideInScreenSharing,
             detectColor: { coord.analyzer.detectColor(in: $0) },
             onCopyClip: { item in
                 coord.copyProtectedAware(item, asPlainText: false, applyDefaultPlainText: true, triggerAutoPaste: false)
             },
             onPasteClip: { item in
-                coord.copyProtectedAware(item, asPlainText: false, applyDefaultPlainText: true, triggerAutoPaste: true)
+                coord.dispatchDirectPaste(item, asPlainText: false, applyDefaultPlainText: true)
             },
             onRevealInMainStage: { item in
                 Self.presentMainStageHandler?()
@@ -105,6 +106,11 @@ struct PasteArcApp: App {
         }
         coord.applyColorThemeMode()
         NativeMenuPresenter.isSolidSurface = (coord.surfaceAppearance == .solid)
+        NativeMenuPresenter.onPanelCreated = { menuPanel in
+            PasteArcWindowRegistry.shared.register(menuPanel, role: .transientOverlay)
+        }
+        NativeQuickLookController.shared.updateScreenSharingProtection(coord.effectiveHideInScreenSharing)
+        UpdateWindowController.shared.updateScreenSharingProtection(coord.effectiveHideInScreenSharing)
         coord.onDisplayEnvironmentChanged = {
             coord.applyColorThemeMode()
             NativeMenuPresenter.isSolidSurface = (coord.surfaceAppearance == .solid)
@@ -124,6 +130,8 @@ struct PasteArcApp: App {
             airClips.updateScreenSharingProtection(hide)
             menuBar.updateScreenSharingProtection(hide)
             Self.studioController.updateScreenSharingProtection(hide)
+            NativeQuickLookController.shared.updateScreenSharingProtection(hide)
+            UpdateWindowController.shared.updateScreenSharingProtection(hide)
         }
         coord.onMenuBarVisibilityChanged = { visible in
             menuBar.setVisible(visible)
@@ -301,7 +309,7 @@ struct PasteArcApp: App {
         let presentStage: @MainActor () -> Void = {
             coord.prepareForReopen()
             panel.show(
-                hideInScreenSharing: coord.hideInScreenSharing,
+                hideInScreenSharing: coord.effectiveHideInScreenSharing,
                 activateOnShow: true,
                 layoutSpec: makeLayoutSpec(),
                 shouldDismissOnFocusLoss: { coord.shouldAutoDismissOnFocusLoss },
@@ -354,16 +362,24 @@ struct PasteArcApp: App {
                 finderCut.refreshConfiguration()
             }
         )
+        let isAnyPasteArcSurfaceVisible: @MainActor () -> Bool = {
+            SurfaceArbitrator.shared.activeSurface != .none
+                || panel.isVisible
+                || ghost.isVisible
+                || settings.isVisible
+                || menuBar.isVisible
+                || Self.studioController.isVisible
+                || UpdateWindowController.shared.isVisible
+                || NativeQuickLookController.shared.isVisible
+        }
         inlineHook.start(
             modeProvider: { coord.revolverEnabled ? coord.inlineTextHookMode : .off },
             privacyExcludedProvider: { Set(coord.excludedBundleIDs) },
             hookMutedProvider: { Set(coord.inlineHookMutedBundleIDs) },
             clipCountProvider: { coord.recentUnfilteredItems.isEmpty ? coord.items.count : coord.recentUnfilteredItems.count },
             isSolidProvider: { coord.surfaceAppearance == .solid },
-            hideInScreenSharingProvider: { coord.hideInScreenSharing },
-            isAnySurfaceVisibleProvider: {
-                panel.isVisible || ghost.isVisible || settings.isVisible || menuBar.isVisible || Self.studioController.isVisible || SurfaceArbitrator.shared.activeSurface != .none
-            },
+            hideInScreenSharingProvider: { coord.effectiveHideInScreenSharing },
+            isAnySurfaceVisibleProvider: isAnyPasteArcSurfaceVisible,
             onTriggerRevolver: { targetApp, hookAnchor in
                 Self.toggleGhostPasteHUDStatic(
                     coordinator: coord,
@@ -398,12 +414,10 @@ struct PasteArcApp: App {
             skipHistoryProvider: { coord.finderCutSkipHistory },
             isSolidProvider: { coord.surfaceAppearance == .solid },
             fontScaleProvider: { coord.userFontScale },
-            hideInScreenSharingProvider: { coord.hideInScreenSharing },
-            isAnySurfaceVisibleProvider: {
-                panel.isVisible || ghost.isVisible || settings.isVisible || menuBar.isVisible || Self.studioController.isVisible || SurfaceArbitrator.shared.activeSurface != .none
-            },
+            hideInScreenSharingProvider: { coord.effectiveHideInScreenSharing },
+            isAnySurfaceVisibleProvider: isAnyPasteArcSurfaceVisible,
             isPasteSequenceHijackingProvider: {
-                false
+                coord.pasteSequenceEnabled && coord.pasteAllSequenceTask != nil
             },
             onActiveCutStateChanged: { label, count in
                 if count > 0 {
@@ -422,10 +436,8 @@ struct PasteArcApp: App {
             timeoutSecondsProvider: { coord.burnCopyTimeoutSeconds },
             isSolidProvider: { coord.surfaceAppearance == .solid },
             fontScaleProvider: { coord.userFontScale },
-            hideInScreenSharingProvider: { coord.hideInScreenSharing },
-            isAnySurfaceVisibleProvider: {
-                panel.isVisible || ghost.isVisible || settings.isVisible || menuBar.isVisible || Self.studioController.isVisible || SurfaceArbitrator.shared.activeSurface != .none
-            },
+            hideInScreenSharingProvider: { coord.effectiveHideInScreenSharing },
+            isAnySurfaceVisibleProvider: isAnyPasteArcSurfaceVisible,
             onWillArm: {
                 finderCut.cancelActiveCutFromUI()
             },
@@ -445,7 +457,7 @@ struct PasteArcApp: App {
             extractClip: { dragPB in coord.makeExternalDraggedClip(from: dragPB) },
             configuration: { coord.radialWheelConfig },
             airClipConfig: { coord.airClipConfig },
-            hideInScreenSharing: { coord.hideInScreenSharing },
+            hideInScreenSharing: { coord.effectiveHideInScreenSharing },
             fontScale: { coord.userFontScale },
             onPrepareBasePayload: { item in coord.selectAndCopy(item, asPlainText: false) },
             onExecuteAsync: { item, action in
@@ -474,23 +486,31 @@ struct PasteArcApp: App {
         let commitMenuBarClip: @MainActor (ClipItem, Bool) -> Void = { item, asPlain in
             let targetApp = menuBar.previousFrontmostApp
             menuBar.hidePopover(restoreFocus: false, animated: false)
-            if asPlain {
-                let ok = coord.copyProtectedAware(item, asPlainText: true, applyDefaultPlainText: false, triggerAutoPaste: true)
-                if ok {
+            if !asPlain && item.sensitivity != .sensitiveSecret && TemplateEngine.hasAnyPlaceholder(in: item.plainTextPreview) {
+                let customSpecs = TemplateEngine.customPlaceholderSpecs(in: item.plainTextPreview)
+                if customSpecs.isEmpty {
+                    let currentPB = PasteboardCoordinator.shared.readCurrentString() ?? ""
+                    let rendered = TemplateEngine.render(template: item.plainTextPreview, values: [:], clipboardText: currentPB)
+                    coord.recordUsage(for: item)
+                    coord.copyCustomText(rendered, label: "Copied Dynamic Template")
                     if let targetApp { TargetAppTracker.shared.restoreFocus(to: targetApp) }
                     Self.triggerAutoPasteIfEnabled(coordinator: coord, panelController: panel, dismissPanel: false)
+                } else {
+                    coord.templateItemToFill = item
+                    presentStage()
                 }
-            } else {
-                let shouldPaste = coord.handleSmartSelect(item, asPlainText: false, applyDefaultPlainText: true)
-                if shouldPaste {
-                    if let targetApp { TargetAppTracker.shared.restoreFocus(to: targetApp) }
-                    Self.triggerAutoPasteIfEnabled(coordinator: coord, panelController: panel, dismissPanel: false)
-                }
+                return
             }
+            coord.dispatchDirectPaste(
+                item,
+                asPlainText: asPlain,
+                applyDefaultPlainText: !asPlain,
+                restoreFocusTo: targetApp
+            )
         }
         menuBar.configure(
             enabled: coord.showInMenuBar,
-            hideInScreenSharing: coord.hideInScreenSharing,
+            hideInScreenSharing: coord.effectiveHideInScreenSharing,
             statusStateProvider: {
                 (
                     isPaused: coord.isCapturePaused,
@@ -625,7 +645,7 @@ struct PasteArcApp: App {
         }
         appDelegate.onPresentMainStage = presentStage
         appDelegate.isMainStageVisible = { panel.isVisible }
-        appDelegate.isAuxiliaryWindowVisible = { settings.isVisible || ghost.isVisible || menuBar.isVisible || Self.studioController.isVisible }
+        appDelegate.isAuxiliaryWindowVisible = { settings.isVisible || ghost.isVisible || menuBar.isVisible || Self.studioController.isVisible || UpdateWindowController.shared.isVisible || NativeQuickLookController.shared.isVisible }
         appDelegate.onRevealClipFromSpotlight = { clipID in
             presentStage()
             coord.revealClipFromSystem(id: clipID, sourceLabel: "Spotlight")
@@ -727,8 +747,7 @@ struct PasteArcApp: App {
                     alert.informativeText = "Another app is using PasteArc's main shortcut while the Dock icon is hidden. Customize the shortcut in Settings, or reopen PasteArc anytime from Spotlight."
                     alert.addButton(withTitle: "Open Shortcut Settings")
                     alert.addButton(withTitle: "OK")
-                    NSApp.activate(ignoringOtherApps: true)
-                    if alert.runModal() == .alertFirstButtonReturn {
+                    if ModalPresentationHelper.runAlert(alert) == .alertFirstButtonReturn {
                         openSettingsAction(.shortcuts)
                     }
                 }

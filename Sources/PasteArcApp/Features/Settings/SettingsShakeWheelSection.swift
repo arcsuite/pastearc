@@ -45,6 +45,7 @@ struct SettingsShakeWheelSection: View {
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .frame(width: 190)
+                    .accessibilityLabel("Shake Wheel trigger sensitivity")
                 }
                 .disabled(!coordinator.radialWheelConfig.isEnabled)
                 .opacity(coordinator.radialWheelConfig.isEnabled ? 1.0 : 0.55)
@@ -83,6 +84,8 @@ struct SettingsShakeWheelSection: View {
                                     .foregroundStyle(isChosen ? ColorTokens.accent : ColorTokens.primaryText)
                                 }
                                 .buttonStyle(TactilePressButtonStyle())
+                                .accessibilityLabel("\(itemCategory.displayName) Shake Wheel category")
+                                .accessibilityAddTraits(isChosen ? .isSelected : [])
                             }
                         }
                     }
@@ -92,6 +95,7 @@ struct SettingsShakeWheelSection: View {
                             .padding(8)
                             .background(Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.035))
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 10) {
                             Text("\(categoryLabel) Wheel · \(activeSlices.count) slices · \(subCount) sub-actions")
@@ -113,6 +117,7 @@ struct SettingsShakeWheelSection: View {
                                 }
                                 .nativeProminentCapsuleButton()
                                 .controlSize(.small)
+                                .accessibilityLabel("Open Shake Wheel Studio for \(categoryLabel)")
 
                                 Button {
                                     onTestRadialWheel(category)
@@ -121,6 +126,7 @@ struct SettingsShakeWheelSection: View {
                                 }
                                 .nativeGlassCapsuleButton()
                                 .controlSize(.small)
+                                .accessibilityLabel("Preview \(categoryLabel) Shake Wheel")
 
                                 Button("Reset") {
                                     coordinator.radialWheelConfig.resetCategory(category)
@@ -131,6 +137,7 @@ struct SettingsShakeWheelSection: View {
                                 .buttonStyle(.borderless)
                                 .font(.system(size: 11.5 * scale, weight: .medium))
                                 .foregroundStyle(ColorTokens.secondaryText)
+                                .accessibilityLabel("Reset \(categoryLabel) Shake Wheel to defaults")
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

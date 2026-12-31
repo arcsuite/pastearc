@@ -128,9 +128,9 @@ public final class DefaultPrivacyShield: PrivacyShielding, @unchecked Sendable {
             (_secretAutoExpireInterval, _autoDetectSecretsEnabled)
         }
 
-        if detectEnabled, expiry > 0, let text = plainText,
+        if detectEnabled, let text = plainText,
            let secretReason = secretDetector.detectSecretReason(in: text, sourceBundleID: sourceBundleID) {
-            return .allowSensitive(autoExpireAfter: expiry, reason: secretReason)
+            return .allowSensitive(autoExpireAfter: max(0, expiry), reason: secretReason)
         }
 
         return .allowStandard

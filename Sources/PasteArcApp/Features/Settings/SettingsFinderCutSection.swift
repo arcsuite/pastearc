@@ -105,7 +105,7 @@ struct SettingsFinderCutSection: View {
                         subtitle: "Choose Micro for a single-line pill, Compact for a tighter badge, or Standard.",
                         fontScale: scale
                     ) {
-                        Picker("", selection: $coordinator.finderCutHUDSize) {
+                        Picker("Finder Cut Capsule Size", selection: $coordinator.finderCutHUDSize) {
                             ForEach(FinderCutHUDSize.allCases, id: \.self) { preset in
                                 Text(preset.displayName).tag(preset)
                             }
@@ -113,6 +113,7 @@ struct SettingsFinderCutSection: View {
                         .pickerStyle(.segmented)
                         .labelsHidden()
                         .frame(width: 210)
+                        .accessibilityLabel("Finder Cut status capsule size")
                     }
 
                     SettingsRowDivider()
@@ -133,6 +134,7 @@ struct SettingsFinderCutSection: View {
                             }
                             .nativeGlassCapsuleButton()
                             .controlSize(.small)
+                            .accessibilityLabel("Preview Finder Cut status capsule at \(coordinator.finderCutHUDPosition.displayName)")
                         }
 
                         screenPositionGrid
@@ -216,6 +218,8 @@ struct SettingsFinderCutSection: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Position Finder Cut capsule at \(position.displayName)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func workflowStepRow(key: String, title: String, detail: String) -> some View {

@@ -392,7 +392,7 @@ public final class PasteboardMonitor: ClipboardMonitoring {
                 createdAt: observedAt,
                 lastUsedAt: observedAt,
                 sensitivity: .sensitiveSecret,
-                expiresAt: observedAt.addingTimeInterval(interval),
+                expiresAt: interval > 0 ? observedAt.addingTimeInterval(interval) : nil,
                 payloadUTI: resolvedUTI,
                 payloadByteSize: byteSize
             )

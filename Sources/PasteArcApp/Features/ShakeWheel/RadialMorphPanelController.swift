@@ -64,6 +64,7 @@ public final class RadialMorphPanelController: NSObject {
     let airDragBadgeState = AirDragBadgeState()
     var isAirDragArmed: Bool = false
     var isPendingWheelPinToAir: Bool = false
+    var didCancelExternalNativeDrag: Bool = false
     var activeAirConfig: AirClipConfiguration = AirClipConfiguration()
     var onPinToAirOnDrop: (@MainActor (ClipItem, NSPoint, Bool) -> Void)?
     var trackingTimer: Timer?
@@ -267,11 +268,13 @@ public final class RadialMorphPanelController: NSObject {
 
         let isInternal = (mainPanelFrameProvider != nil)
         stateMachine.beginDrag(isInternal: isInternal)
+        GlobalInputArbiter.shared.beginDragSession()
 
         self.activeConfig = configuration
         self.activeAirConfig = airClipConfig
         self.isAirDragArmed = false
         self.isPendingWheelPinToAir = false
+        self.didCancelExternalNativeDrag = false
         self.hideInScreenSharing = hideInScreenSharing
         self.dragPayloadSessionIDProvider = dragPayloadSessionIDProvider
         self.mainPanelFrameProvider = mainPanelFrameProvider
@@ -322,8 +325,8 @@ public final class RadialMorphPanelController: NSObject {
         session.isAppeared = false
         session.isPreviewMode = false
 
-        // 60Hz lightweight poll running synchronously in `.common` mode (works inside NSEventTrackingRunLoopMode during drag)
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+        // 120Hz ProMotion lightweight poll running synchronously in `.common` mode (works inside NSEventTrackingRunLoopMode during drag)
+        let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.handleDragTick()
             }
@@ -428,7 +431,31 @@ public final class RadialMorphPanelController: NSObject {
         escapeScope = nil
     }
 
+    /// Cleanly aborts an external app's live macOS CoreDrag session via synthetic `Escape` (`0x35`)
+    /// while the mouse button is still held down, preventing the source app's stale unmorphed text/file/image
+    /// from dropping into the target app alongside PasteArc's morphed payload or Air Clip.
+    func cancelExternalNativeDragIfNeeded() {
+        guard !stateMachine.isInternalDrag,
+              !didCancelExternalNativeDrag,
+              (NSEvent.pressedMouseButtons & 1) != 0,
+              AccessibilityPermissionHelper.isAccessibilityGranted else {
+            return
+        }
+        didCancelExternalNativeDrag = true
+        let hadEscapeScope = (escapeScope != nil)
+        if hadEscapeScope {
+            removeEscapeMonitors()
+        }
+        Task { @MainActor [weak self] in
+            _ = await DirectStampDispatcher.triggerKeystrokeAsync(keyCode: 0x35)
+            try? await Task.sleep(for: .milliseconds(30))
+            guard let self, hadEscapeScope, self.stateMachine.isWheelVisible else { return }
+            self.installEscapeMonitors()
+        }
+    }
+
     public func stopSession(immediate: Bool = false) {
+        GlobalInputArbiter.shared.endDragSession()
         SurfaceArbitrator.shared.didDismiss(.shakeWheel)
         let wasInternal = stateMachine.isInternalDrag
         stateMachine.reset()
@@ -466,6 +493,7 @@ public final class RadialMorphPanelController: NSObject {
         onPinToAirOnDrop = nil
         isAirDragArmed = false
         isPendingWheelPinToAir = false
+        didCancelExternalNativeDrag = false
         endCallback?()
 
         airDragBadgeState.isAppeared = false

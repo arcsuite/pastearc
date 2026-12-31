@@ -813,8 +813,8 @@ struct OnboardingView: View {
                 pillarTile(
                     symbol: "internaldrive.fill",
                     tint: ColorTokens.accent,
-                    title: "100% Offline",
-                    subtitle: "Zero cloud sync, zero telemetry, zero network calls."
+                    title: "Local-First",
+                    subtitle: "Zero cloud sync or telemetry; optional GitHub update checks."
                 )
                 pillarTile(
                     symbol: "key.viewfinder",
@@ -853,14 +853,45 @@ struct OnboardingView: View {
                         }
                         .nativeProminentCapsuleButton()
                         .controlSize(.small)
+                        .accessibilityLabel("Grant macOS Accessibility permission for Direct Auto-Paste")
                     }
                 }
                 .padding(.horizontal, 11)
-                .padding(.vertical, 9)
+                .padding(.vertical, 8)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(coordinator.isAccessibilityGranted ? Color(nsColor: .systemGreen).opacity(0.10) : ColorTokens.sensitiveWarning.opacity(0.12))
                 )
+            }
+
+            HStack(spacing: 10) {
+                Toggle(isOn: Binding(
+                    get: { coordinator.launchAtLogin },
+                    set: { coordinator.setLaunchAtLogin($0) }
+                )) {
+                    Label("Launch PasteArc at login", systemImage: "power")
+                        .font(.system(size: 11 * scale, weight: .medium))
+                        .foregroundStyle(ColorTokens.primaryText)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .accessibilityLabel("Launch PasteArc at login")
+                .accessibilityHint("Automatically start PasteArc silently in the background when you log in to macOS.")
+
+                Spacer(minLength: 8)
+
+                Text("Dock & Menu Bar icons can be customized anytime in Settings.")
+                    .font(.system(size: 10 * scale))
+                    .foregroundStyle(ColorTokens.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.035))
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .onAppear {
+                coordinator.refreshLaunchAtLoginStatus()
             }
         }
         .padding(14)

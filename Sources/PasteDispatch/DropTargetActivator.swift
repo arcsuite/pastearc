@@ -252,12 +252,16 @@ public enum DropTargetActivator {
             }
             try? await Task.sleep(for: .milliseconds(settleMs))
 
-            // 3. Undo stale native drop ONLY when an external drag landed inside a verified, actively focused
-            // editable text input (never fire blind Cmd+Z on non-text canvases like Figma/IDE/Notion or unsafe apps).
+            // 3. Undo stale native drop ONLY when an external drag was NOT pre-cancelled and landed
+            // inside a verified editable text input (never fire blind Cmd+Z on non-text canvases or unsafe apps).
             let isUndoUnsafeApp = isUndoUnsafe(bundleIdentifier: targetBundle)
-            let isVerifiedFocusedTextInput = axInspection.isTextInput && axInspection.isFocused
-            if forcePaste && undoStaleNativeDrop && !isTargetInactive && isVerifiedFocusedTextInput && !isUndoUnsafeApp {
-                try? await Task.sleep(for: .milliseconds(35))
+            if forcePaste && undoStaleNativeDrop && axInspection.isTextInput && !isUndoUnsafeApp {
+                if isTargetInactive || isUnfocusedTextInput {
+                    await synthesizeClickAsync(atQuartzPoint: quartzPoint)
+                    try? await Task.sleep(for: .milliseconds(max(45, timingProfile.settleDelayMs)))
+                } else {
+                    try? await Task.sleep(for: .milliseconds(35))
+                }
                 _ = await DirectStampDispatcher.triggerUndoAsync(keyHoldMs: timingProfile.keyHoldMs)
                 try? await Task.sleep(for: .milliseconds(max(45, timingProfile.settleDelayMs)))
             } else if isTargetInactive || isUnfocusedTextInput {

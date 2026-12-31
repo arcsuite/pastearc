@@ -71,6 +71,7 @@ struct SettingsRevolverSection: View {
                         }
                         .nativeGlassCapsuleButton()
                         .controlSize(.small)
+                        .accessibilityLabel("Customize Revolver keyboard shortcut, currently \(revolverShortcutDisplay)")
                     }
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
@@ -107,13 +108,14 @@ struct SettingsRevolverSection: View {
                                 : "Appears only when the focused text box is empty.",
                             fontScale: scale
                         ) {
-                            Picker("", selection: $coordinator.inlineTextHookMode) {
+                            Picker("When to Show Text-Box Button", selection: $coordinator.inlineTextHookMode) {
                                 Text("Empty Only").tag(InlineTextHookMode.emptyFieldsOnly)
                                 Text("Smart").tag(InlineTextHookMode.smart)
                             }
                             .labelsHidden()
                             .pickerStyle(.segmented)
                             .frame(width: 196)
+                            .accessibilityLabel("When to show Revolver Text-Box button")
                         }
                         .transition(.opacity.combined(with: .move(edge: .top)))
                     }
@@ -140,6 +142,7 @@ struct SettingsRevolverSection: View {
                                         .buttonStyle(.borderless)
                                         .font(.system(size: 11 * scale, weight: .medium))
                                         .foregroundStyle(ColorTokens.accent)
+                                        .accessibilityLabel("Unmute Text-Box Quick Button for \(bundleID)")
                                     }
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)

@@ -178,7 +178,7 @@ struct ClipCardView: View {
                     startedAt: snapStartedAt,
                     tint: snapTint,
                     cornerRadius: shimmerRadius,
-                    duration: 0.64,
+                    duration: 0.44,
                     particleCount: presentation == .spotlightRow ? 2400 : 3200
                 ) {
                     cardCore

@@ -131,7 +131,7 @@ extension AppCoordinator {
         var resolvedExpiresAt = item.expiresAt
         if case .allowSensitive(let expiry, _) = decision {
             resolvedSensitivity = .sensitiveSecret
-            resolvedExpiresAt = Date().addingTimeInterval(expiry)
+            resolvedExpiresAt = expiry > 0 ? Date().addingTimeInterval(expiry) : nil
         }
 
         let makeSavedItem: (String?) -> ClipItem = { blobRef in
@@ -174,8 +174,12 @@ extension AppCoordinator {
             let persistedItem = makeSavedItem(finalBlobRef)
             await self.handleCaptured(persistedItem)
         }
-        onPinToAirRequested?(immediateItem, immediateItem.plainTextPreview, resolvedImageData, screenPoint)
-        showTransientFeedback("Saved & Pinned to Air")
+        if resolvedSensitivity == .sensitiveSecret {
+            showTransientFeedback("Saved to RAM-Only Secret Vault (secrets cannot be pinned to Air)")
+        } else {
+            onPinToAirRequested?(immediateItem, immediateItem.plainTextPreview, resolvedImageData, screenPoint)
+            showTransientFeedback("Saved & Pinned to Air")
+        }
     }
 
     private static func sha256Hex(of data: Data) -> String {
@@ -241,7 +245,7 @@ extension AppCoordinator {
             var resolved = item
             if case .allowSensitive(let expiry, _) = decision {
                 resolved.sensitivity = .sensitiveSecret
-                resolved.expiresAt = Date().addingTimeInterval(expiry)
+                resolved.expiresAt = expiry > 0 ? Date().addingTimeInterval(expiry) : nil
             }
             Task { @MainActor [weak self] in
                 await self?.handleCaptured(resolved)
@@ -272,7 +276,11 @@ extension AppCoordinator {
     }
 
     public func previewWithQuickLook(_ item: ClipItem) {
-        NativeQuickLookController.shared.togglePreview(for: item, blobStore: blobStore)
+        NativeQuickLookController.shared.togglePreview(
+            for: item,
+            blobStore: blobStore,
+            hideInScreenSharing: effectiveHideInScreenSharing
+        )
     }
 
     public func shareClip(_ item: ClipItem) {

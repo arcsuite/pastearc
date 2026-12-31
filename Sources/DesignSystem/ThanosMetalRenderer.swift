@@ -261,8 +261,13 @@ struct ThanosMetalParticleView: NSViewRepresentable {
         let mtkView = MTKView(frame: .zero, device: ThanosMetalPipeline.shared.device)
         mtkView.colorPixelFormat = .bgra8Unorm
         mtkView.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        mtkView.layer?.isOpaque = false
         mtkView.wantsLayer = true
+        mtkView.layer?.isOpaque = false
+        mtkView.layer?.backgroundColor = NSColor.clear.cgColor
+        if let metalLayer = mtkView.layer as? CAMetalLayer {
+            metalLayer.isOpaque = false
+            metalLayer.presentsWithTransaction = false
+        }
         mtkView.isPaused = true
         mtkView.enableSetNeedsDisplay = true
         mtkView.delegate = context.coordinator

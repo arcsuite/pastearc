@@ -459,7 +459,7 @@ extension PasteSequenceDrawerView {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "PasteArc-Sequences.json"
-        if panel.runModal() == .OK, let url = panel.url {
+        if ModalPresentationHelper.runSavePanel(panel) == .OK, let url = panel.url {
             do {
                 try data.write(to: url, options: [.atomic])
                 coordinator.notifyTransientFeedback("Exported \(sequence.savedPresets.count) Sequence Presets")
@@ -474,7 +474,7 @@ extension PasteSequenceDrawerView {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         panel.canChooseDirectories = false
-        if panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) {
+        if ModalPresentationHelper.runOpenPanel(panel) == .OK, let url = panel.url, let data = try? Data(contentsOf: url) {
             let count = sequence.importPresetsJSON(from: data)
             coordinator.notifyTransientFeedback(count > 0 ? "Imported \(count) Sequence Presets" : "No new presets found in file")
         }

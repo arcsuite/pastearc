@@ -680,12 +680,22 @@ final class AirClipPanelController {
         if core.hasGhostClips {
             guard globalFlagsMonitor == nil else { return }
             globalFlagsMonitor = ScopedEventMonitor.global(matching: .flagsChanged) { [weak self] event in
-                let optionOnly = event.modifierFlags.intersection([.option, .command, .control, .shift]) == .option
-                self?.applyOptionPeek(optionOnly)
+                let isLeftMouseDown = (NSEvent.pressedMouseButtons & 1) != 0
+                let allowPeek = GlobalInputArbiter.shouldAllowGhostAirOptionPeek(
+                    flags: event.modifierFlags,
+                    isLeftMouseDown: isLeftMouseDown,
+                    isDragSessionActive: GlobalInputArbiter.shared.isDragSessionActive
+                )
+                self?.applyOptionPeek(allowPeek)
             }
             localFlagsMonitor = ScopedEventMonitor.local(matching: .flagsChanged) { [weak self] event in
-                let optionOnly = event.modifierFlags.intersection([.option, .command, .control, .shift]) == .option
-                self?.applyOptionPeek(optionOnly)
+                let isLeftMouseDown = (NSEvent.pressedMouseButtons & 1) != 0
+                let allowPeek = GlobalInputArbiter.shouldAllowGhostAirOptionPeek(
+                    flags: event.modifierFlags,
+                    isLeftMouseDown: isLeftMouseDown,
+                    isDragSessionActive: GlobalInputArbiter.shared.isDragSessionActive
+                )
+                self?.applyOptionPeek(allowPeek)
                 return event
             }
         } else {
@@ -752,8 +762,9 @@ private final class AirClipPanel: NSPanel {
             defer: false
         )
         isFloatingPanel = true
-        level = .statusBar
+        level = .floating
         hidesOnDeactivate = false
+        PasteArcWindowRegistry.shared.register(self, role: .ambientFloating)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
@@ -1202,7 +1213,7 @@ extension AirDragHoldKey {
         let clean = flags.intersection([.control, .shift, .option, .command])
         switch self {
         case .control:
-            return clean == .control
+            return false // Reserve Control+Click for macOS standard context menu
         case .shift:
             return false // Reserve Shift+Click in Revolver/Stage for Paste as Plain Text
         case .controlShift:

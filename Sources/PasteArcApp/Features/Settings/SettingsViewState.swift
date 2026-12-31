@@ -51,7 +51,7 @@ final class SettingsViewState {
         panel.allowedContentTypes = [.applicationBundle]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.prompt = "Exclude App"
-        if panel.runModal() == .OK,
+        if ModalPresentationHelper.runOpenPanel(panel) == .OK,
            let url = panel.url,
            let bundleID = Bundle(url: url)?.bundleIdentifier {
             coordinator.addExcludedApp(bundleID: bundleID)
@@ -65,7 +65,7 @@ final class SettingsViewState {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.prompt = "Watch Screenshots Folder"
-        if panel.runModal() == .OK, let url = panel.url {
+        if ModalPresentationHelper.runOpenPanel(panel) == .OK, let url = panel.url {
             coordinator.watchScreenshotsFolder(url)
             showStatus("Watching screenshots in \(url.lastPathComponent).")
         }
@@ -74,7 +74,7 @@ final class SettingsViewState {
     func exportBackup(coordinator: AppCoordinator) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "PasteArc-Backup.pastearcbak"
-        if panel.runModal() == .OK, let url = panel.url {
+        if ModalPresentationHelper.runSavePanel(panel) == .OK, let url = panel.url {
             let passphrase = backupPassphrase
             Task { @MainActor in
                 do {
@@ -91,7 +91,7 @@ final class SettingsViewState {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
-        if panel.runModal() == .OK, let url = panel.url {
+        if ModalPresentationHelper.runOpenPanel(panel) == .OK, let url = panel.url {
             let confirm = NSAlert()
             confirm.alertStyle = .informational
             confirm.messageText = "Import Encrypted Backup?"
@@ -99,12 +99,13 @@ final class SettingsViewState {
             confirm.addButton(withTitle: "Import Backup")
             let cancelBtn = confirm.addButton(withTitle: "Cancel")
             cancelBtn.keyEquivalent = "\u{1b}"
-            guard confirm.runModal() == .alertFirstButtonReturn else { return }
+            guard ModalPresentationHelper.runAlert(confirm) == .alertFirstButtonReturn else { return }
 
             let passphrase = backupPassphrase
             Task { @MainActor in
                 do {
                     let count = try await coordinator.importEncryptedBackup(from: url, passphrase: passphrase)
+                    actualDiskBytes = nil
                     showStatus("Restored \(count) items from encrypted backup.")
                 } catch {
                     showStatus(error.localizedDescription)
@@ -124,7 +125,7 @@ final class SettingsViewState {
         panel.prompt = "Select Folder"
         panel.message = "Choose a local folder for PasteArc's database and media blobs. Unrelated files in that folder will not be touched."
 
-        guard panel.runModal() == .OK, let selectedURL = panel.url else { return }
+        guard ModalPresentationHelper.runOpenPanel(panel) == .OK, let selectedURL = panel.url else { return }
 
         if StorageLocationEngine.isCloudSyncedPath(selectedURL) {
             let cloudAlert = NSAlert()
@@ -133,7 +134,7 @@ final class SettingsViewState {
             cloudAlert.informativeText = "Storing a live SQLite database inside iCloud Drive, Dropbox, Google Drive, or OneDrive can cause corruption if synced concurrently across Macs. A local folder or external SSD is strongly recommended."
             cloudAlert.addButton(withTitle: "Choose Another Folder")
             cloudAlert.addButton(withTitle: "Use Anyway")
-            if cloudAlert.runModal() == .alertFirstButtonReturn {
+            if ModalPresentationHelper.runAlert(cloudAlert) == .alertFirstButtonReturn {
                 return
             }
         }
@@ -164,7 +165,7 @@ final class SettingsViewState {
             : "PasteArc will safely copy and verify your database, media blobs, and Paste Sequences to:\n\(displayTarget)\n\nYour original files are only removed after verification succeeds, and PasteArc will restart automatically."
         confirm.addButton(withTitle: targetHasExistingDB ? "Switch & Restart" : "Move & Restart")
         confirm.addButton(withTitle: "Cancel")
-        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+        guard ModalPresentationHelper.runAlert(confirm) == .alertFirstButtonReturn else { return }
 
         isMigratingStorage = true
         showStatus("Verifying and moving local storage…")
@@ -188,7 +189,7 @@ final class SettingsViewState {
         confirm.informativeText = "PasteArc will safely copy and verify your data back to:\n\(defaultDisplay)\n\nPasteArc will restart automatically once verified."
         confirm.addButton(withTitle: "Move to Default & Restart")
         confirm.addButton(withTitle: "Cancel")
-        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+        guard ModalPresentationHelper.runAlert(confirm) == .alertFirstButtonReturn else { return }
 
         isMigratingStorage = true
         showStatus("Moving storage back to default folder…")
@@ -203,6 +204,26 @@ final class SettingsViewState {
         }
     }
 
+    func confirmAndResetPreferencesOnly(coordinator: AppCoordinator) {
+        guard !isMigratingStorage && !isErasingAllData else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Reset All Preferences to Defaults?"
+        alert.informativeText = """
+        Resets appearance, shortcuts, Revolver, Shake Wheel, Pin to Air, Finder Cut, Privacy toggles, Ignored Apps, and retention limits back to factory defaults.
+
+        Your clipboard history, Pinned items, Pinboards, media blobs, saved Paste Sequences, and storage folder remain completely untouched.
+        """
+        let resetBtn = alert.addButton(withTitle: "Reset Preferences")
+        resetBtn.hasDestructiveAction = true
+        let cancelBtn = alert.addButton(withTitle: "Cancel")
+        cancelBtn.keyEquivalent = "\u{1b}"
+
+        guard ModalPresentationHelper.runAlert(alert) == .alertFirstButtonReturn else { return }
+        coordinator.resetPreferencesOnly()
+        showStatus("Preferences reset to factory defaults. Clipboard history preserved.")
+    }
+
     func confirmAndEraseAllData(coordinator: AppCoordinator) {
         guard !isMigratingStorage && !isErasingAllData else { return }
         let alert = NSAlert()
@@ -215,7 +236,7 @@ final class SettingsViewState {
         • Saved Paste Sequences, RAM secrets, and current system clipboard
         • Spotlight index entries and app preferences
 
-        Your PasteArc license remains intact. This cannot be undone.
+        This cannot be undone.
         """
         let quitBtn = alert.addButton(withTitle: "Erase & Quit (Ready to Uninstall)")
         quitBtn.hasDestructiveAction = true
@@ -224,7 +245,7 @@ final class SettingsViewState {
         let cancelBtn = alert.addButton(withTitle: "Cancel")
         cancelBtn.keyEquivalent = "\u{1b}"
 
-        let response = alert.runModal()
+        let response = ModalPresentationHelper.runAlert(alert)
         guard response == .alertFirstButtonReturn || response == .alertSecondButtonReturn else { return }
         let quitAfterReset = (response == .alertFirstButtonReturn)
 

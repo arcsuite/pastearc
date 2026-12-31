@@ -163,6 +163,8 @@ struct MarkdownClipStageView: View {
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Show Markdown as \(title)")
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 

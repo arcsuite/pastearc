@@ -85,10 +85,42 @@ public enum SettingsStore {
     }
 
     /// Removes all persisted PasteArc UserDefaults preferences during Factory Reset
-    /// (preserves macOS Keychain license activation).
+    /// (including updater metadata keys).
     public static func resetAllPreferences() {
-        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("PasteArc.") {
+        let updaterKeys: Set<String> = [
+            "PasteArcAutoCheckUpdates",
+            "PasteArcLastUpdateCheckTimestamp",
+            "PasteArcLastUpdateETag",
+            "PasteArcSkippedReleaseVersion"
+        ]
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("PasteArc.") || updaterKeys.contains(key) {
             defaults.removeObject(forKey: key)
+        }
+        defaults.synchronize()
+    }
+
+    /// Removes persisted PasteArc preference keys while preserving storage location pointers,
+    /// onboarding completion, accessibility history, usage counts, and backup metadata.
+    public static func resetPreferencesKeepingDataAndStorage() {
+        let preservedKeys: Set<String> = [
+            Key.customStoragePath.rawValue,
+            Key.customStorageBookmark.rawValue,
+            Key.hasCompletedFeatureGuide.rawValue,
+            Key.hadAccessibilityPermissionBefore.rawValue,
+            Key.usageCounts.rawValue,
+            Key.lastBackupDate.rawValue,
+            Key.revolverShortcutMigratedFromOptCmdV.rawValue,
+            Key.seqHudPositionMigratedTopCenter.rawValue
+        ]
+        let resettableUpdaterKeys: Set<String> = [
+            "PasteArcAutoCheckUpdates",
+            "PasteArcSkippedReleaseVersion"
+        ]
+        for key in defaults.dictionaryRepresentation().keys {
+            if preservedKeys.contains(key) { continue }
+            if key.hasPrefix("PasteArc.") || resettableUpdaterKeys.contains(key) {
+                defaults.removeObject(forKey: key)
+            }
         }
         defaults.synchronize()
     }

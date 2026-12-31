@@ -97,6 +97,8 @@ public final class GhostTyperEngine: GhostTyping {
                        let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 0xFFFF, keyDown: false) {
                         keyDown.flags = []
                         keyUp.flags = []
+                        PasteArcSyntheticEvent.stamp(keyDown)
+                        PasteArcSyntheticEvent.stamp(keyUp)
                         keyDown.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
                         keyUp.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: &chunk)
                         keyDown.post(tap: .cghidEventTap)
@@ -141,6 +143,8 @@ public final class GhostTyperEngine: GhostTyping {
         }
         down.flags = []
         up.flags = []
+        PasteArcSyntheticEvent.stamp(down)
+        PasteArcSyntheticEvent.stamp(up)
         down.post(tap: .cghidEventTap)
         if holdMs > 0 {
             try? await Task.sleep(for: .milliseconds(holdMs))

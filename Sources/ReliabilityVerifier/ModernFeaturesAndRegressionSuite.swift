@@ -195,7 +195,7 @@ func runModernFeaturesAndRegressionSuite(check: (Bool, String) -> Void) {
     }
 
     if let airSrc = readSrc("PasteArcApp/Features/AirClips/AirClipPanelController.swift") {
-        check(airSrc.contains("level = .statusBar"), "Suite21B: AirClipPanel uses .statusBar level to stay above Full-Screen apps")
+        check(airSrc.contains("level = .floating") && airSrc.contains("PasteArcWindowRegistry.shared.register(self, role: .ambientFloating)"), "Suite21B: AirClipPanel uses .floating level and registers as .ambientFloating in PasteArcWindowRegistry")
         check(airSrc.contains("override func acceptsFirstMouse(for event: NSEvent?) -> Bool"), "Suite21B: AirClipInteractiveHostView overrides acceptsFirstMouse for Full-Screen clicks")
         check(airSrc.contains("NativeMenuPresenter.present(menu: ctxMenu, at: localPoint, in: self)"), "Suite21B: AirClip right-click menu routes through NativeMenuPresenter for Full-Screen visibility")
     }

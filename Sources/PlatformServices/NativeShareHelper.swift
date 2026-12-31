@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import AppCore
 import CoreModels
 import StorageEngine
 
@@ -10,12 +11,14 @@ public enum NativeShareHelper {
         let shareableItems = resolveShareItems(for: item, blobStore: blobStore)
         guard !shareableItems.isEmpty else { return }
 
-        guard let targetWindow = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
+        let mouseInScreen = NSEvent.mouseLocation
+        guard let targetWindow = PasteArcWindowRegistry.shared.interactiveWindow(containing: mouseInScreen)
+            ?? NSApp.keyWindow
+            ?? NSApp.windows.first(where: { $0.isVisible && !$0.ignoresMouseEvents && $0.contentView != nil }),
               let contentView = targetWindow.contentView else {
             return
         }
 
-        let mouseInScreen = NSEvent.mouseLocation
         let mouseInWindow = targetWindow.convertPoint(fromScreen: mouseInScreen)
         let mouseInView = contentView.convert(mouseInWindow, from: nil)
         let anchorRect = NSRect(

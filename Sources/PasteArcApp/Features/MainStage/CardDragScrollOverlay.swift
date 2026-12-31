@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import AppCore
 import CoreModels
 import DesignSystem
 import PasteDispatch
@@ -641,9 +642,18 @@ final class CardDragBridgeNSView: NSView, NSDraggingSource {
         liftState.isHoldLifted = false
         let startFrame = dragStartWindowFrame
         dragStartWindowFrame = nil
-        if operation == [], tearOffEnabled, dragCountProvider() <= 1, let onTearOffAtPoint {
+        if let onTearOffAtPoint {
+            let wasCancelledByEscape = CGEventSource.keyState(.combinedSessionState, key: 0x35)
             let outsideStage = startFrame.map { !$0.insetBy(dx: -12, dy: -12).contains(screenPoint) } ?? true
-            if outsideStage {
+            if GlobalInputArbiter.shouldAllowTearOffToAir(
+                operationIsEmpty: operation == [],
+                tearOffEnabled: tearOffEnabled,
+                dragCount: dragCountProvider(),
+                outsideStage: outsideStage,
+                escapeKeyPressed: wasCancelledByEscape,
+                internalDropHandled: false,
+                usedShakeWheel: false
+            ) {
                 onTearOffAtPoint(screenPoint)
             }
         }

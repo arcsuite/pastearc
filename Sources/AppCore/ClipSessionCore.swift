@@ -23,7 +23,7 @@ public struct UndoDeleteTransaction: Equatable, Sendable {
 @MainActor
 @Observable
 public final class TransientFeedbackStore {
-    public static let reassemblyDuration: Duration = .milliseconds(900)
+    public static let reassemblyDuration: Duration = .milliseconds(720)
 
     public var toastBanner: String?
     public var ambientPulseTrigger: Int = 0
@@ -37,16 +37,33 @@ public final class TransientFeedbackStore {
 
     public init() {}
 
-    /// Marks an expiring clip for the dissolve animation without invalidating `AppCoordinator`.
+    /// Marks an expiring or trashed clip for the dissolve animation without invalidating `AppCoordinator`.
     public func markDissolving(id: UUID) {
         dissolvingClipStartDates[id] = Date()
         dissolvingClipIDs.insert(id)
+    }
+
+    /// Marks a batch of clips for simultaneous dissolve animation.
+    public func markDissolving(ids: some Collection<UUID>) {
+        let start = Date()
+        for id in ids {
+            dissolvingClipStartDates[id] = start
+            dissolvingClipIDs.insert(id)
+        }
     }
 
     /// Clears a clip's dissolve animation state.
     public func clearDissolving(id: UUID) {
         dissolvingClipIDs.remove(id)
         dissolvingClipStartDates.removeValue(forKey: id)
+    }
+
+    /// Clears a batch of clips from dissolve animation state.
+    public func clearDissolving(ids: some Collection<UUID>) {
+        for id in ids {
+            dissolvingClipIDs.remove(id)
+            dissolvingClipStartDates.removeValue(forKey: id)
+        }
     }
 
     /// Marks restored clips for the brief reassembly shimmer without invalidating `AppCoordinator`.

@@ -4,6 +4,8 @@ import ServiceManagement
 import AppCore
 import CoreModels
 import DesignSystem
+import PasteDispatch
+import PrivacyShield
 import StorageEngine
 import PlatformServices
 
@@ -305,9 +307,84 @@ extension AppCoordinator {
         )
     }
 
+    /// Resets all PasteArc user preferences (appearance, shortcuts, Revolver, Shake Wheel, Air Clips,
+    /// Finder Cut, Burn Copy, Privacy toggles, Ignored Apps, and Paste Sequence settings) back to factory defaults
+    /// while preserving clipboard history, Pinned items, Pinboards, media blobs, saved Sequences, and storage folder.
+    public func resetPreferencesOnly() {
+        SettingsStore.resetPreferencesKeepingDataAndStorage()
+        stopWatchingScreenshots()
+
+        // Core Behavior & Feature Toggles
+        autoPasteEnabled = AccessibilityPermissionHelper.isDirectBuild
+        revolverEnabled = true
+        revolverShowItemIcons = true
+        pasteSequenceEnabled = true
+        finderCutEnabled = AccessibilityPermissionHelper.isDirectBuild
+        finderCutShowHUD = true
+        finderCutStickyMiniPill = true
+        finderCutHUDPosition = .bottomCenter
+        finderCutHUDSize = .standard
+        finderCutHapticFeedback = true
+        finderCutCancelOnEscape = true
+        finderCutSkipHistory = true
+        autoOCREnabled = true
+        showSmartPinboards = true
+        inlineTextHookMode = .smart
+        inlineHookMutedBundleIDs = []
+        airClipConfig = AirClipConfiguration()
+        defaultPlainTextPaste = false
+        singleClickToCopy = false
+        dismissAccessibilityBanner = false
+
+        // Privacy Shield
+        excludedBundleIDs = Array(DefaultPrivacyShield.defaultExcludedBundleIDs).sorted()
+        secretAutoExpireSeconds = 45.0
+        autoDetectSecretsEnabled = true
+        safeModeForCreativeApps = true
+        ignoreUniversalClipboard = false
+        requireTouchIDForSecrets = false
+        burnCopyEnabled = true
+        burnCopyTimeoutSeconds = BurnCopyPolicy.defaultTimeoutSeconds
+        hideInScreenSharing = false
+
+        // Appearance, Accessibility & Sensory Feedback
+        viewMode = .horizontalGrid
+        surfaceAppearance = .liquidGlass
+        colorThemeMode = .system
+        isWindowPinned = false
+        isCompactDensity = false
+        showScrollbars = false
+        showShortcutHints = false
+        userFontScale = 1.0
+        soundVolumePercent = 100
+        hapticFeedbackStrength = .full
+
+        // System Integration, Storage Limits & Shortcuts
+        showInDock = true
+        showInMenuBar = true
+        spotlightIndexingEnabled = false
+        contextAutoRulesEnabled = true
+        contextPasteRules = ContextPasteRulesEngine.defaultRules
+        retentionPolicy = .thirtyDays
+        storageQuota = StorageQuota()
+        shortcutConfig = ShortcutConfiguration()
+
+        // Shake Wheel & Paste Sequence preferences (keeping active steps & presets intact)
+        radialConfigSaveTask?.cancel()
+        radialConfigSaveTask = nil
+        radialWheelConfig = RadialWheelConfiguration()
+        radialWheelConfig.save()
+        pasteQueue.resetPreferencesToDefaults()
+
+        // Reset Main Stage frame back to Center-Stage default
+        onResetWindowPosition?()
+        showTransientFeedback("All preferences reset to defaults (history preserved)")
+        Task { await LocalDiagnosticLogger.shared.log("Settings", "Reset preferences to factory defaults (kept clipboard data & storage location)") }
+    }
+
     /// Permanently erases all local PasteArc data (SQLite database, media blobs, Paste Sequences,
     /// RAM secrets, system clipboard, Spotlight index, backup passphrase, temp drag files, diagnostic logs,
-    /// and preferences) while keeping macOS Keychain license activation intact.
+    /// and preferences).
     /// Supports either quitting cleanly for uninstall (also unregistering Launch at Login) or relaunching fresh.
     public func eraseAllLocalDataAndReset(quitAfterReset: Bool) async throws {
         let currentRoot = storageDirectoryURL
@@ -394,18 +471,39 @@ extension AppCoordinator {
     }
 
     private func restoreWatchedScreenshotsFolderIfBookmarked() {
-        guard let data = SettingsStore.data(for: .watchedScreenshotsBookmark) else { return }
-        var isStale = false
-        guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &isStale) else {
+        guard let data = SettingsStore.data(for: .watchedScreenshotsBookmark) else {
+            if watchedScreenshotsPath != nil {
+                watchedScreenshotsPath = nil
+            }
             return
         }
-        if url.startAccessingSecurityScopedResource() {
-            activeSecurityScopedURL = url
-            watchedScreenshotsPath = url.path
-            screenshotMonitor.startWatching(directory: url) { [weak self] screenshotItem in
-                Task { @MainActor [weak self] in
-                    await self?.handleCaptured(screenshotItem)
-                }
+        var isStale = false
+        guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &isStale) else {
+            SettingsStore.set(nil as Data?, for: .watchedScreenshotsBookmark)
+            watchedScreenshotsPath = nil
+            return
+        }
+        guard url.startAccessingSecurityScopedResource() else {
+            SettingsStore.set(nil as Data?, for: .watchedScreenshotsBookmark)
+            watchedScreenshotsPath = nil
+            return
+        }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
+            url.stopAccessingSecurityScopedResource()
+            SettingsStore.set(nil as Data?, for: .watchedScreenshotsBookmark)
+            watchedScreenshotsPath = nil
+            return
+        }
+        if isStale,
+           let refreshed = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
+            SettingsStore.set(refreshed, for: .watchedScreenshotsBookmark)
+        }
+        activeSecurityScopedURL = url
+        watchedScreenshotsPath = url.path
+        screenshotMonitor.startWatching(directory: url) { [weak self] screenshotItem in
+            Task { @MainActor [weak self] in
+                await self?.handleCaptured(screenshotItem)
             }
         }
     }

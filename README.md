@@ -83,10 +83,12 @@ Every release is gated by `PasteArcReliabilityVerifier` — a 22-suite automated
 
 PasteArc is built so you never have to "trust" a privacy promise — you can verify it directly in the Swift 6 source code:
 
-- **Zero Telemetry & Zero Accounts:** No analytics SDKs, no crash uploaders, no background network polling.
-- **RAM-Only Ephemeral Secret Vault (`PrivacyShield`):** Automatically detects passwords, API keys, JWTs, OTPs, payment cards, and password-manager concealed types (`org.nspasteboard.ConcealedType`). Secrets live strictly in volatile RAM with automatic expiry (default 45s), instant purge on sleep/lock, and are never written to SQLite, Spotlight, or Paste Sequence.
+- **Zero Telemetry & Zero Accounts:** No analytics SDKs, no crash uploaders, no cloud sync, no user tracking.
+- **RAM-Only Ephemeral Secret Vault (`PrivacyShield`):** Automatically detects passwords, API keys, JWTs, OTPs, payment cards, IBANs, and password-manager concealed types (`org.nspasteboard.ConcealedType`). Secrets live strictly in volatile RAM with configurable auto-expiry (default 45s), instant purge on Mac sleep/lock or quit, and are never written to SQLite, Spotlight, Pinboards, Air Clips, or Paste Sequence.
 - **Touch ID Lock & Presentation Mode:** Protect sensitive vaults with biometric authentication and hide clipboard previews during screen sharing with one click.
-- **On-Demand Updates Only:** The only network call PasteArc can ever initiate is an explicit, user-triggered check against GitHub Releases when you click **Check for Updates…**.
+- **Network Transparency (GitHub Releases only):** The only outbound connection PasteArc ever makes is an optional daily `ETag`-cached check against the GitHub Releases API (`api.github.com`) for new releases (plus DMG + `SHA256SUMS.txt` download only when you choose to install an update). Zero personal data or identifiers are sent, and automatic checks can be disabled anytime in **Settings → General → Software Updates**.
+- **Accessibility Transparency (Zero Keylogging):** Accessibility permission is used solely to read the active text-field caret position for Revolver/Inline Hook and dispatch `⌘V` when you trigger a paste — PasteArc never installs a global keylogger (`CGEventTap` is not used).
+- **10-Second Verification:** Run `rg "URLSession" Sources/` to verify that every network call in the entire codebase lives inside `SparkleUpdaterController.swift`.
 
 See [Docs/PRIVACY_POLICY.md](Docs/PRIVACY_POLICY.md) and [SECURITY.md](SECURITY.md) for full details.
 

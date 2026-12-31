@@ -31,13 +31,12 @@ extension FloatingPanelController {
         }
     }
 
-    /// Returns true if a screen-space click lands inside any visible PasteArc-owned window (including Sequence Mini-HUD pill).
+    /// Returns true if a screen-space click lands inside any visible, mouse-interactive PasteArc-owned window
+    /// (explicitly ignoring Ghost / click-through windows such as Ghost Air Clips).
     func isPointInsideAnyOwnedWindow(_ point: NSPoint) -> Bool {
-        if let panel = mainPanel, panel.isVisible, panel.frame.contains(point) { return true }
-        if let pill = queuePillPanel, pill.isVisible, pill.frame.contains(point) { return true }
-        return NSApp.windows.contains { win in
-            win.isVisible && win.alphaValue > 0.01 && win.frame.contains(point)
-        }
+        if let panel = mainPanel, panel.isVisible, !panel.ignoresMouseEvents, panel.frame.contains(point) { return true }
+        if let pill = queuePillPanel, pill.isVisible, !pill.ignoresMouseEvents, pill.frame.contains(point) { return true }
+        return PasteArcWindowRegistry.shared.isPointInsideInteractiveOwnedWindow(point)
     }
 
     public func windowDidResignKey(_ notification: Notification) {
@@ -162,6 +161,7 @@ extension FloatingPanelController {
         panel.isOpaque = false
         panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        PasteArcWindowRegistry.shared.register(panel, role: .ambientFloating)
         return panel
     }
 }

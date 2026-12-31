@@ -735,8 +735,74 @@ extension AppCoordinator {
             }
             return false
         }
+        if triggerAutoPaste {
+            let resolved = resolveContextAutoRulePasteRequest(
+                for: item,
+                asPlainText: asPlainText,
+                applyDefaultPlainText: applyDefaultPlainText
+            )
+            if requiresAsyncBlobLoad(resolved.request) {
+                pasteDispatchGeneration &+= 1
+                let token = pasteDispatchGeneration
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    await self.selectAndCopyAsync(item, asPlainText: asPlainText, applyDefaultPlainText: applyDefaultPlainText)
+                    guard self.pasteDispatchGeneration == token else { return }
+                    self.onAutoPasteRequested?()
+                }
+                return false
+            }
+        }
         selectAndCopy(item, asPlainText: asPlainText, applyDefaultPlainText: applyDefaultPlainText)
         return true
+    }
+
+    /// Unified direct-paste pipeline for non-stage surfaces (Air Clip "Paste into Active App",
+    /// Menu Bar plain-text paste, and Global "Paste Latest as Plain Text" shortcut).
+    /// Handles Touch ID, async blob loading, optional target-app focus restoration, and fires
+    /// `onAutoPasteRequested` exactly once without caller-side double-paste branching.
+    public func dispatchDirectPaste(
+        _ item: ClipItem,
+        asPlainText: Bool,
+        applyDefaultPlainText: Bool = true,
+        restoreFocusTo targetApp: NSRunningApplication? = nil
+    ) {
+        if requireTouchIDForSecrets && item.sensitivity == .sensitiveSecret {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let ok = await BiometricAuthManager.authenticate(
+                    reason: "Authenticate to copy protected secret from PasteArc"
+                )
+                if ok {
+                    await self.selectAndCopyAsync(item, asPlainText: asPlainText, applyDefaultPlainText: applyDefaultPlainText)
+                    if let targetApp { TargetAppTracker.shared.restoreFocus(to: targetApp) }
+                    self.onAutoPasteRequested?()
+                } else {
+                    self.showTransientFeedback("Authentication cancelled")
+                }
+            }
+            return
+        }
+        let resolved = resolveContextAutoRulePasteRequest(
+            for: item,
+            asPlainText: asPlainText,
+            applyDefaultPlainText: applyDefaultPlainText
+        )
+        if requiresAsyncBlobLoad(resolved.request) {
+            pasteDispatchGeneration &+= 1
+            let token = pasteDispatchGeneration
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.selectAndCopyAsync(item, asPlainText: asPlainText, applyDefaultPlainText: applyDefaultPlainText)
+                guard self.pasteDispatchGeneration == token else { return }
+                if let targetApp { TargetAppTracker.shared.restoreFocus(to: targetApp) }
+                self.onAutoPasteRequested?()
+            }
+            return
+        }
+        selectAndCopy(item, asPlainText: asPlainText, applyDefaultPlainText: applyDefaultPlainText)
+        if let targetApp { TargetAppTracker.shared.restoreFocus(to: targetApp) }
+        onAutoPasteRequested?()
     }
 
     /// Resolves any matching Context-Aware Auto-Rule for the current destination app and clip kind.
@@ -1012,7 +1078,8 @@ extension AppCoordinator {
             showTransientFeedback("Clipboard history is empty")
             return false
         }
-        return copyProtectedAware(latest, asPlainText: true, triggerAutoPaste: true)
+        dispatchDirectPaste(latest, asPlainText: true, applyDefaultPlainText: false)
+        return true
     }
 
     public func copyTransformed(_ item: ClipItem, using transformation: TextTransformation) {

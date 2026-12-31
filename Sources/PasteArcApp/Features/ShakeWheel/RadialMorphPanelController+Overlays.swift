@@ -51,34 +51,46 @@ extension RadialMorphPanelController {
         session.isShowingMorphedPill = true
         let pill = morphedPillPanel ?? createMorphedPillPanel()
         pill.sharingType = hideInScreenSharing ? .none : .readOnly
-        if !(pill.contentView is NSHostingView<MorphedDragBadgeView>) {
-            let hosting = NSHostingView(rootView: MorphedDragBadgeView(session: session))
-            hosting.wantsLayer = true
-            hosting.layer?.backgroundColor = NSColor.clear.cgColor
-            pill.contentView = hosting
+        let hosting: NSHostingView<MorphedDragBadgeView>
+        if let existing = pill.contentView as? NSHostingView<MorphedDragBadgeView> {
+            hosting = existing
+        } else {
+            let created = NSHostingView(rootView: MorphedDragBadgeView(session: session))
+            created.wantsLayer = true
+            created.layer?.backgroundColor = NSColor.clear.cgColor
+            pill.contentView = created
+            hosting = created
         }
-        let size = Self.morphedPillSize
+        let intrinsic = hosting.fittingSize
+        let size = CGSize(
+            width: min(Self.morphedPillSize.width, max(136, ceil(intrinsic.width))),
+            height: min(Self.morphedPillSize.height, max(44, ceil(intrinsic.height)))
+        )
         let margin: CGFloat = 10
-        var rawOrigin = NSPoint(x: mouseLoc.x + 18, y: mouseLoc.y - size.height - 14)
+        let offsetX: CGFloat = 14
+        let offsetY: CGFloat = 10
+        var rawOrigin = NSPoint(x: mouseLoc.x + offsetX, y: mouseLoc.y - size.height - offsetY)
         let targetFrame: NSRect
         if let vis = activeVisibleFrame(near: mouseLoc) {
             if rawOrigin.x + size.width > vis.maxX - margin {
-                rawOrigin.x = mouseLoc.x - size.width - 18
+                rawOrigin.x = mouseLoc.x - size.width - offsetX
             }
             if rawOrigin.y < vis.minY + margin {
-                rawOrigin.y = mouseLoc.y + 18
+                rawOrigin.y = mouseLoc.y + offsetY
             }
             targetFrame = DisplayGeometry.clampedRect(NSRect(origin: rawOrigin, size: size), within: vis, margin: margin)
         } else {
             targetFrame = NSRect(origin: rawOrigin, size: size)
         }
         let current = pill.frame
-        let movedEnough = abs(current.origin.x - targetFrame.origin.x) > 0.5
+        let sizeChanged = abs(current.size.width - targetFrame.size.width) > 1.0
+            || abs(current.size.height - targetFrame.size.height) > 1.0
+        let originChanged = abs(current.origin.x - targetFrame.origin.x) > 0.5
             || abs(current.origin.y - targetFrame.origin.y) > 0.5
-            || abs(current.size.width - targetFrame.size.width) > 0.5
-            || abs(current.size.height - targetFrame.size.height) > 0.5
-        if !pill.isVisible || movedEnough {
+        if !pill.isVisible || sizeChanged {
             pill.setFrame(targetFrame, display: false, animate: false)
+        } else if originChanged {
+            pill.setFrameOrigin(targetFrame.origin)
         }
         if !pill.isVisible {
             pill.orderFrontRegardless()
@@ -150,6 +162,7 @@ extension RadialMorphPanelController {
         overlay.hasShadow = false
         overlay.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         overlay.hidesOnDeactivate = false
+        PasteArcWindowRegistry.shared.register(overlay, role: .transientOverlay)
         return overlay
     }
 
@@ -162,30 +175,46 @@ extension RadialMorphPanelController {
         if airDragBadgeState.fontScale != session.fontScale {
             airDragBadgeState.fontScale = session.fontScale
         }
-        if !(badge.contentView is NSHostingView<AirDragArmedBadgeView>) {
-            let hosting = NSHostingView(rootView: AirDragArmedBadgeView(state: airDragBadgeState))
-            hosting.wantsLayer = true
-            hosting.layer?.backgroundColor = NSColor.clear.cgColor
-            badge.contentView = hosting
+        let hosting: NSHostingView<AirDragArmedBadgeView>
+        if let existing = badge.contentView as? NSHostingView<AirDragArmedBadgeView> {
+            hosting = existing
+        } else {
+            let created = NSHostingView(rootView: AirDragArmedBadgeView(state: airDragBadgeState))
+            created.wantsLayer = true
+            created.layer?.backgroundColor = NSColor.clear.cgColor
+            badge.contentView = created
+            hosting = created
         }
-        let size = Self.airDragBadgeSize
+        let intrinsic = hosting.fittingSize
+        let size = CGSize(
+            width: min(Self.airDragBadgeSize.width, max(168, ceil(intrinsic.width))),
+            height: min(Self.airDragBadgeSize.height, max(48, ceil(intrinsic.height)))
+        )
         let margin: CGFloat = 10
-        var rawOrigin = NSPoint(x: mouseLoc.x + 18, y: mouseLoc.y - size.height - 10)
+        let offsetX: CGFloat = 14
+        let offsetY: CGFloat = 10
+        var rawOrigin = NSPoint(x: mouseLoc.x + offsetX, y: mouseLoc.y - size.height - offsetY)
         let targetFrame: NSRect
         if let vis = activeVisibleFrame(near: mouseLoc) {
             if rawOrigin.x + size.width > vis.maxX - margin {
-                rawOrigin.x = mouseLoc.x - size.width - 18
+                rawOrigin.x = mouseLoc.x - size.width - offsetX
             }
             if rawOrigin.y < vis.minY + margin {
-                rawOrigin.y = mouseLoc.y + 14
+                rawOrigin.y = mouseLoc.y + offsetY
             }
             targetFrame = DisplayGeometry.clampedRect(NSRect(origin: rawOrigin, size: size), within: vis, margin: margin)
         } else {
             targetFrame = NSRect(origin: rawOrigin, size: size)
         }
         let current = badge.frame
-        if !badge.isVisible || abs(current.origin.x - targetFrame.origin.x) > 0.5 || abs(current.origin.y - targetFrame.origin.y) > 0.5 {
+        let sizeChanged = abs(current.size.width - targetFrame.size.width) > 1.0
+            || abs(current.size.height - targetFrame.size.height) > 1.0
+        let originChanged = abs(current.origin.x - targetFrame.origin.x) > 0.5
+            || abs(current.origin.y - targetFrame.origin.y) > 0.5
+        if !badge.isVisible || sizeChanged {
             badge.setFrame(targetFrame, display: false, animate: false)
+        } else if originChanged {
+            badge.setFrameOrigin(targetFrame.origin)
         }
         if !badge.isVisible {
             airDragBadgeState.isAppeared = false
@@ -215,6 +244,7 @@ extension RadialMorphPanelController {
         overlay.hasShadow = false
         overlay.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         overlay.hidesOnDeactivate = false
+        PasteArcWindowRegistry.shared.register(overlay, role: .transientOverlay)
         return overlay
     }
 
@@ -233,6 +263,7 @@ extension RadialMorphPanelController {
         overlay.hasShadow = false
         overlay.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         overlay.hidesOnDeactivate = false
+        PasteArcWindowRegistry.shared.register(overlay, role: .transientOverlay)
         return overlay
     }
 

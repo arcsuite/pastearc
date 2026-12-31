@@ -185,6 +185,10 @@ public enum NativeMenuPresenter {
     /// context & dropdown menus switch seamlessly between Liquid Glass and Solid (Light & Dark).
     public static var isSolidSurface: Bool = false
 
+    /// Optional registration hook invoked whenever a `FullScreenSafeContextMenuPanel` is created,
+    /// keeping `DesignSystem` decoupled while allowing `PasteArcWindowRegistry` to track every menu panel.
+    public static var onPanelCreated: (@MainActor (NSPanel) -> Void)? = nil
+
     /// Returns `true` whenever `window` is a `.nonactivatingPanel` overlay or currently displayed
     /// over another application's Native Full-Screen or Split View Space.
     public static func shouldUseFloatingMenuPanel(for window: NSWindow?) -> Bool {
@@ -442,6 +446,46 @@ public final class FullScreenSafeContextMenuPanel: NSPanel {
         isMovable = false
         isReleasedWhenClosed = false
         animationBehavior = .utilityWindow
+        NativeMenuPresenter.onPanelCreated?(self)
+    }
+}
+
+/// RAII event-monitor token scoped to `NativeContextMenu` so local/global AppKit monitors
+/// are always deterministically removed on `invalidate()` or `deinit` (zero leaked monitors).
+@MainActor
+private final class MenuScopedEventMonitor {
+    private final class TokenBox: @unchecked Sendable {
+        var token: Any?
+        func invalidate() {
+            guard let token else { return }
+            self.token = nil
+            if Thread.isMainThread {
+                NSEvent.removeMonitor(token)
+            } else {
+                DispatchQueue.main.async {
+                    NSEvent.removeMonitor(token)
+                }
+            }
+        }
+        deinit { invalidate() }
+    }
+
+    private let box = TokenBox()
+
+    static func local(matching mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> NSEvent?) -> MenuScopedEventMonitor {
+        let monitor = MenuScopedEventMonitor()
+        monitor.box.token = NSEvent.addLocalMonitorForEvents(matching: mask, handler: handler)
+        return monitor
+    }
+
+    static func global(matching mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> Void) -> MenuScopedEventMonitor {
+        let monitor = MenuScopedEventMonitor()
+        monitor.box.token = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handler)
+        return monitor
+    }
+
+    func invalidate() {
+        box.invalidate()
     }
 }
 
@@ -450,9 +494,9 @@ private final class FullScreenSafeContextMenuSession {
     static let shared = FullScreenSafeContextMenuSession()
 
     private var panelStack: [FullScreenMenuLevel] = []
-    private var localMouseMonitor: Any?
-    private var globalMouseMonitor: Any?
-    private var localKeyMonitor: Any?
+    private var localMouseMonitor: MenuScopedEventMonitor?
+    private var globalMouseMonitor: MenuScopedEventMonitor?
+    private var localKeyMonitor: MenuScopedEventMonitor?
     private var activeScreen: NSScreen?
     private var shownAt: Date = .distantPast
 
@@ -662,7 +706,7 @@ private final class FullScreenSafeContextMenuSession {
     }
 
     private func installMonitors() {
-        localMouseMonitor = NSEvent.addLocalMonitorForEvents(
+        localMouseMonitor = MenuScopedEventMonitor.local(
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] event in
             guard let self else { return event }
@@ -675,7 +719,7 @@ private final class FullScreenSafeContextMenuSession {
             return event
         }
 
-        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
+        globalMouseMonitor = MenuScopedEventMonitor.global(
             matching: [.leftMouseDown, .rightMouseDown]
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -689,25 +733,19 @@ private final class FullScreenSafeContextMenuSession {
             }
         }
 
-        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        localKeyMonitor = MenuScopedEventMonitor.local(matching: .keyDown) { [weak self] event in
             guard let self, !self.panelStack.isEmpty else { return event }
             return self.handleKeyDown(event) ? nil : event
         }
     }
 
     private func removeMonitors() {
-        if let localMouseMonitor {
-            NSEvent.removeMonitor(localMouseMonitor)
-            self.localMouseMonitor = nil
-        }
-        if let globalMouseMonitor {
-            NSEvent.removeMonitor(globalMouseMonitor)
-            self.globalMouseMonitor = nil
-        }
-        if let localKeyMonitor {
-            NSEvent.removeMonitor(localKeyMonitor)
-            self.localKeyMonitor = nil
-        }
+        localMouseMonitor?.invalidate()
+        localMouseMonitor = nil
+        globalMouseMonitor?.invalidate()
+        globalMouseMonitor = nil
+        localKeyMonitor?.invalidate()
+        localKeyMonitor = nil
     }
 
     private func handleKeyDown(_ event: NSEvent) -> Bool {
@@ -1285,7 +1323,7 @@ private final class NativeContextMenuRouter {
     }
 
     private var hosts: [WeakHost] = []
-    private var monitor: Any?
+    private var monitor: MenuScopedEventMonitor?
 
     private init() {}
 
@@ -1304,17 +1342,15 @@ private final class NativeContextMenuRouter {
 
     private func installMonitorIfNeeded() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
+        monitor = MenuScopedEventMonitor.local(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
             guard let self else { return event }
             return self.handleContextClick(event) ? nil : event
         }
     }
 
     private func removeMonitor() {
-        if let monitor {
-            NSEvent.removeMonitor(monitor)
-            self.monitor = nil
-        }
+        monitor?.invalidate()
+        monitor = nil
     }
 
     private func handleContextClick(_ event: NSEvent) -> Bool {

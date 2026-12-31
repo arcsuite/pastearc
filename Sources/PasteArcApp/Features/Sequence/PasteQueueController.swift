@@ -839,6 +839,25 @@ public final class PasteSequenceController {
         let recentRuns: [[SequenceStep]]
     }
 
+    /// Resets Paste Sequence settings to factory defaults while keeping active steps, saved presets, and recent runs intact.
+    public func resetPreferencesToDefaults() {
+        isSuppressingSettingsPersistence = true
+        delimiter = .tab
+        customDelimiterString = " | "
+        removeAfterPaste = true
+        orderMode = .fifo
+        pace = .balanced
+        alwaysPlainText = false
+        appAwareDelimiterEnabled = true
+        autoClearIdleMinutes = 0
+        hudPosition = .topCenter
+        hudDensity = .standard
+        autoDimHUD = true
+        playCompletionCue = true
+        isSuppressingSettingsPersistence = false
+        persistSettings()
+    }
+
     private func persistSettings() {
         guard !isSuppressingSettingsPersistence else { return }
         SettingsStore.set(delimiter.rawValue, for: .seqDelimiter)

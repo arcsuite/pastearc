@@ -37,6 +37,8 @@ struct SettingsBackupSection: View {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .strokeBorder(ColorTokens.hairlineBorder, lineWidth: 0.75)
                             )
+                            .accessibilityLabel("Backup encryption passphrase")
+                            .accessibilityHint("Enter at least 6 characters to encrypt or decrypt a local backup.")
 
                         SecureField("Confirm Passphrase (required for Export)", text: $state.confirmBackupPassphrase)
                             .textFieldStyle(.plain)
@@ -54,6 +56,7 @@ struct SettingsBackupSection: View {
                                         lineWidth: 0.75
                                     )
                             )
+                            .accessibilityLabel("Confirm backup encryption passphrase")
 
                         ZStack(alignment: .leading) {
                             if !state.confirmBackupPassphrase.isEmpty && !passMatches {
@@ -75,6 +78,8 @@ struct SettingsBackupSection: View {
                         .nativeProminentCapsuleButton()
                         .controlSize(.small)
                         .disabled(!passValid || !passMatches)
+                        .accessibilityLabel("Export Encrypted Backup")
+                        .accessibilityHint("Saves an offline AES-256-GCM encrypted archive of your clips and Pinboards.")
 
                         Button {
                             state.importBackup(coordinator: coordinator)
@@ -84,6 +89,8 @@ struct SettingsBackupSection: View {
                         .nativeGlassCapsuleButton()
                         .controlSize(.small)
                         .disabled(state.backupPassphrase.isEmpty)
+                        .accessibilityLabel("Import Encrypted Backup")
+                        .accessibilityHint("Merges clips and Pinboards from an encrypted PasteArc archive.")
                     }
 
                     HStack(spacing: 6) {
@@ -129,6 +136,7 @@ struct SettingsBackupSection: View {
                         .nativeGlassCapsuleButton()
                         .controlSize(.small)
                         .disabled(!passValid)
+                        .accessibilityLabel("Save passphrase in macOS Keychain")
 
                         if state.hasSavedKeychainPassphrase {
                             Button("Fill (\(BiometricAuthManager.biometryLabel))") {
@@ -150,6 +158,7 @@ struct SettingsBackupSection: View {
                             }
                             .nativeProminentCapsuleButton()
                             .controlSize(.small)
+                            .accessibilityLabel("Fill backup passphrase using \(BiometricAuthManager.biometryLabel)")
 
                             Button("Remove", role: .destructive) {
                                 BackupKeychainStore.deletePassphrase()
@@ -158,10 +167,15 @@ struct SettingsBackupSection: View {
                             }
                             .nativeGlassCapsuleButton()
                             .controlSize(.small)
+                            .accessibilityLabel("Remove saved passphrase from macOS Keychain")
                         }
                     }
                 }
             }
+        }
+        .onDisappear {
+            state.backupPassphrase = ""
+            state.confirmBackupPassphrase = ""
         }
     }
 }

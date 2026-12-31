@@ -82,6 +82,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
             reclampWindowToValidScreen(win, preferActiveMouseScreenIfOffscreen: true)
         }
         win.setFrameAutosaveName("PasteArcSettingsWindowFrame")
+        PasteArcWindowRegistry.shared.register(win, role: .interactiveStage)
         self.window = win
 
         NSApplication.shared.activate(ignoringOtherApps: true)

@@ -303,13 +303,11 @@ extension AppCoordinator {
         }
     }
 
-    /// Searches all active clips in the offline store (used by Apple Shortcuts / App Intents).
+    /// Searches all active non-sensitive clips in the offline store (used by Apple Shortcuts / App Intents).
     public func searchAllActiveClips(query: String, limit: Int = 7) async -> [ClipItem] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return Array(recentUnfilteredItems.prefix(limit)) }
-        let now = Date()
-        let liveSecrets = activeUnfilteredEphemeralSecrets(now: now).filter {
-            SearchTextNormalizer.matches(query: trimmed, in: $0)
+        guard !trimmed.isEmpty else {
+            return Array(recentUnfilteredItems.filter { $0.sensitivity != .sensitiveSecret }.prefix(limit))
         }
         var fetched = (try? await store.fetch(matching: ClipQuery(searchText: trimmed, limit: max(limit, 24)))) ?? []
         if fetched.count < 3 && (trimmed.count >= 3 || (trimmed.count >= 1 && SearchTextNormalizer.containsUnsegmentedScript(trimmed))) {
@@ -321,7 +319,7 @@ extension AppCoordinator {
         }
         var seen = Set<UUID>()
         var combined: [ClipItem] = []
-        for clip in (liveSecrets + fetched) {
+        for clip in fetched where clip.sensitivity != .sensitiveSecret {
             if seen.insert(clip.id).inserted {
                 combined.append(clip)
                 if combined.count >= limit { break }

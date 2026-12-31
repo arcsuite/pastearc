@@ -223,6 +223,7 @@ struct SettingsStorageSection: View {
                         .buttonStyle(.borderless)
                         .foregroundStyle(ColorTokens.secondaryText)
                         .help("Copy storage folder path")
+                        .accessibilityLabel("Copy storage folder path")
 
                         Button {
                             NSWorkspace.shared.activateFileViewerSelecting([coordinator.storageDirectoryURL])
@@ -233,6 +234,7 @@ struct SettingsStorageSection: View {
                         .buttonStyle(.borderless)
                         .foregroundStyle(ColorTokens.secondaryText)
                         .help("Reveal in Finder")
+                        .accessibilityLabel("Reveal storage folder in Finder")
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
@@ -421,13 +423,32 @@ struct SettingsStorageSection: View {
 
             SettingsGroupCard(
                 title: "Reset & Clean Uninstall",
-                footer: "Use Erase All Data before dragging PasteArc.app to Trash if you want zero history or settings left behind on this Mac.",
+                footer: "Reset Preferences Only keeps all clips and Pinboards intact. Use Erase All Data before dragging PasteArc.app to Trash if you want zero history or settings left behind on this Mac.",
                 isSolid: isSolid,
                 fontScale: scale
             ) {
                 SettingsControlRow(
+                    "Reset Preferences Only",
+                    subtitle: "Restore all settings, shortcuts, and wheel defaults while keeping your clipboard history, Pinboards, and storage folder intact.",
+                    fontScale: scale
+                ) {
+                    Button("Reset Preferences…", role: .destructive) {
+                        state.confirmingEmptyTrash = false
+                        state.confirmingClearUnpinned = false
+                        state.confirmAndResetPreferencesOnly(coordinator: coordinator)
+                    }
+                    .nativeGlassCapsuleButton()
+                    .controlSize(.small)
+                    .disabled(state.isMigratingStorage || state.isErasingAllData)
+                    .accessibilityLabel("Reset All Preferences to Defaults")
+                    .accessibilityHint("Restores settings to factory defaults without deleting your clipboard history or Pinboards.")
+                }
+
+                SettingsRowDivider()
+
+                SettingsControlRow(
                     "Erase All Local Data & Reset",
-                    subtitle: "Permanently deletes all history, pinned clips, Pinboards, blobs, and preferences. Your license stays intact.",
+                    subtitle: "Permanently deletes all history, pinned clips, Pinboards, blobs, and preferences on this Mac.",
                     fontScale: scale
                 ) {
                     Button(state.isErasingAllData ? "Erasing…" : "Erase All Data…", role: .destructive) {
@@ -438,6 +459,8 @@ struct SettingsStorageSection: View {
                     .nativeGlassCapsuleButton()
                     .controlSize(.small)
                     .disabled(state.isMigratingStorage || state.isErasingAllData)
+                    .accessibilityLabel("Erase All Local Data and Reset")
+                    .accessibilityHint("Permanently deletes all clipboard history, Pinboards, media files, and preferences.")
                 }
             }
         }

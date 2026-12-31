@@ -35,6 +35,7 @@ final class ContentLensLocalState {
         loadedItemID = item.id
         activeImageTool = .none
         showQRPreview = false
+        showTranslationSheet = false
         cancelCopyPulse()
         draftTitle = item.title ?? ""
         draftBody = item.plainTextPreview

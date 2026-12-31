@@ -640,6 +640,22 @@ public final class AccessibilityGrantObserver {
     }
 }
 
+/// Shared `eventSourceUserData` tag (`"PARC"`) stamped on every synthetic `CGEvent`
+/// posted by PasteArc (Auto-Paste, Undo, Paste Sequence, Ghost Typer, Burn Copy, Finder Cut)
+/// so PasteArc's own monitors & taps never misinterpret synthetic keystrokes as physical user input.
+public enum PasteArcSyntheticEvent {
+    public static let tag: Int64 = 0x5041_5243
+
+    public static func stamp(_ event: CGEvent) {
+        event.setIntegerValueField(.eventSourceUserData, value: tag)
+    }
+
+    public static func isPasteArcSynthetic(_ event: CGEvent?) -> Bool {
+        guard let event else { return false }
+        return event.getIntegerValueField(.eventSourceUserData) == tag
+    }
+}
+
 @MainActor
 public enum DirectStampDispatcher {
     #if DIRECT_DISTRIBUTION
@@ -736,6 +752,8 @@ public enum DirectStampDispatcher {
         }
         keyVDown.flags = cmdFlag
         keyVUp.flags = cmdFlag
+        PasteArcSyntheticEvent.stamp(keyVDown)
+        PasteArcSyntheticEvent.stamp(keyVUp)
 
         keyVDown.post(tap: .cghidEventTap)
         try? await Task.sleep(for: .milliseconds(max(10, keyHoldMs)))
@@ -766,6 +784,8 @@ public enum DirectStampDispatcher {
         }
         keyZDown.flags = cmdFlag
         keyZUp.flags = cmdFlag
+        PasteArcSyntheticEvent.stamp(keyZDown)
+        PasteArcSyntheticEvent.stamp(keyZUp)
 
         keyZDown.post(tap: .cghidEventTap)
         try? await Task.sleep(for: .milliseconds(max(10, keyHoldMs)))
@@ -788,6 +808,8 @@ public enum DirectStampDispatcher {
         }
         down.flags = flags
         up.flags = flags
+        PasteArcSyntheticEvent.stamp(down)
+        PasteArcSyntheticEvent.stamp(up)
         down.post(tap: .cghidEventTap)
         try? await Task.sleep(for: .milliseconds(16))
         up.post(tap: .cghidEventTap)

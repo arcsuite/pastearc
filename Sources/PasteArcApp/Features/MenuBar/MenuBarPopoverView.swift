@@ -900,7 +900,7 @@ struct MenuBarPopoverView: View {
             .buttonStyle(TactilePressButtonStyle())
             .animation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion), value: coordinator.isPresentationModeActive)
             .accessibilityLabel(coordinator.isPresentationModeActive ? "Exit Presentation Mode" : "Enable Presentation Mode")
-            .help("Presentation Mode: pause capture, hide Air Clips & clear RAM secrets in one click")
+            .help("Presentation Mode: temporarily hide PasteArc from screen sharing & recordings, pause capture, close Air Clips, and clear RAM secrets")
 
             Spacer()
 

@@ -70,6 +70,8 @@ struct SettingsAppearanceSection: View {
                     }
                     .nativeGlassCapsuleButton()
                     .controlSize(.small)
+                    .accessibilityLabel("Reset main window position and size")
+                    .accessibilityHint("Centers the main PasteArc window at its default dimensions.")
                 }
             }
         }

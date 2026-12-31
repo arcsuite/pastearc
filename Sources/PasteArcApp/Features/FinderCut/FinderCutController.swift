@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import Carbon
 import SwiftUI
+import AppCore
 import CoreModels
 import DesignSystem
 import PasteDispatch
@@ -39,8 +40,8 @@ final class FinderCutHUDViewModel {
 ///   read-only volume (DMG) fallback, deleted-source detection, and active Finder window multi-monitor anchoring.
 @MainActor
 public final class FinderCutController {
-    /// Magic `eventSourceUserData` tag (`"PAFC"` = PasteArc Finder Cut) to prevent self-reinterception.
-    public nonisolated static let syntheticEventTag: Int64 = 0x5041_4643
+    /// Shared `eventSourceUserData` tag (`"PARC"`) so FinderCut ignores all PasteArc synthetic keystrokes.
+    public nonisolated static let syntheticEventTag: Int64 = PasteArcSyntheticEvent.tag
 
     private static let keyCodeC: Int64 = FinderCutPolicy.keyCodeC
     private static let keyCodeV: Int64 = FinderCutPolicy.keyCodeV
@@ -1044,6 +1045,7 @@ public final class FinderCutController {
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
+        PasteArcWindowRegistry.shared.register(panel, role: .ambientFloating)
         return panel
     }
 }

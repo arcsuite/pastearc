@@ -128,6 +128,38 @@ struct SpotlightCommandBarView: View {
 
 
 
+                        if coordinator.effectiveHideInScreenSharing {
+                            Button {
+                                HapticDetentEngine.scrubTick()
+                                if coordinator.isPresentationModeActive {
+                                    coordinator.togglePresentationMode()
+                                } else {
+                                    coordinator.hideInScreenSharing = false
+                                    coordinator.notifyTransientFeedback("Visible in Screen Sharing & Recording")
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "eye.slash.fill")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                    if !isNarrow {
+                                        Text(coordinator.isPresentationModeActive ? "Presenting" : "Hidden")
+                                            .font(.system(size: 10.5 * coordinator.userFontScale, weight: .semibold))
+                                    }
+                                }
+                                .foregroundStyle(ColorTokens.sensitiveWarning)
+                                .padding(.horizontal, 7.5)
+                                .padding(.vertical, 4)
+                                .background(ColorTokens.sensitiveWarning.opacity(0.14))
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(TactilePressButtonStyle())
+                            .transition(.scale(scale: 0.85).combined(with: .opacity))
+                            .help(coordinator.isPresentationModeActive
+                                  ? "Presentation Mode active (hidden in screen sharing & recordings) — Click to exit"
+                                  : "Hidden in Screen Sharing & Recording — Click to make visible")
+                            .accessibilityLabel(coordinator.isPresentationModeActive ? "Exit Presentation Mode" : "Show in screen sharing and recordings")
+                        }
+
                         Button {
                             coordinator.isWindowPinned.toggle()
                         } label: {
@@ -348,6 +380,14 @@ struct SpotlightCommandBarView: View {
             }
         ]
 
+        entries.append(.item(
+            title: coordinator.isPresentationModeActive ? "Exit Presentation Mode" : "Presentation Mode",
+            systemImage: coordinator.isPresentationModeActive ? "eye.slash.fill" : "display",
+            isChecked: coordinator.isPresentationModeActive
+        ) {
+            coordinator.togglePresentationMode()
+        })
+
         if coordinator.isCapturePaused {
             entries.append(.item(title: "Resume Capture Now", systemImage: "play.circle.fill") {
                 coordinator.resumeCapture()
@@ -496,7 +536,7 @@ struct SpotlightCommandBarView: View {
             let confirmButton = alert.addButton(withTitle: unpinnedCount > 0 ? "Move to Trash" : "Clear Secrets")
             confirmButton.hasDestructiveAction = true
             alert.addButton(withTitle: "Cancel")
-            let response = alert.runModal()
+            let response = ModalPresentationHelper.runAlert(alert)
             coordinator.isWindowPinned = wasPinned
             if response == .alertFirstButtonReturn {
                 coordinator.clearUnpinnedHistory()

@@ -2,6 +2,7 @@ import AppKit
 import CryptoKit
 import Foundation
 import CoreModels
+import PlatformServices
 import StorageEngine
 
 public enum BackupImportError: Error, LocalizedError, Equatable {
@@ -92,6 +93,10 @@ extension AppCoordinator {
 
         let importedCount = try await store.importBackup(pinboards: payload.pinboards, clips: validatedClips)
         await reloadItems()
+        if spotlightIndexingEnabled {
+            let source = recentUnfilteredItems.isEmpty ? items : recentUnfilteredItems
+            SpotlightIndexManager.syncIndex(items: source, enabled: true)
+        }
         return importedCount
     }
 }

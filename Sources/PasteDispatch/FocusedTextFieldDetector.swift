@@ -19,6 +19,7 @@ public struct DetectedTextFieldSnapshot: Equatable, Sendable {
     public let textLength: Int
     public let elementFrame: CGRect
     public let isRTL: Bool
+    public let windowFrame: CGRect?
 
     public init(
         pid: pid_t,
@@ -30,7 +31,8 @@ public struct DetectedTextFieldSnapshot: Equatable, Sendable {
         isSecureInputEnabled: Bool,
         textLength: Int,
         elementFrame: CGRect,
-        isRTL: Bool
+        isRTL: Bool,
+        windowFrame: CGRect? = nil
     ) {
         self.pid = pid
         self.bundleIdentifier = bundleIdentifier
@@ -42,6 +44,7 @@ public struct DetectedTextFieldSnapshot: Equatable, Sendable {
         self.textLength = textLength
         self.elementFrame = elementFrame
         self.isRTL = isRTL
+        self.windowFrame = windowFrame
     }
 }
 
@@ -888,7 +891,8 @@ public final class FocusedTextFieldDetector {
             isSecureInputEnabled: false,
             textLength: textLength,
             elementFrame: appKitFrame,
-            isRTL: isRTL
+            isRTL: isRTL,
+            windowFrame: windowState.frame
         )
     }
     #endif

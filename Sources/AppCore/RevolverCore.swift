@@ -451,13 +451,17 @@ public enum InlineTextHookPolicy {
 
     /// Computes outer-lip placement strictly outside the text box border so it NEVER collides with
     /// inner Send buttons, 1Password icons, Grammarly badges, or clear buttons.
+    /// When `enclosingWindowFrame` is provided and the text box sits near the bottom of its app window
+    /// (typical of chat/AI/composer bars with Send/Attach toolbars underneath), automatically flips to
+    /// `.topOuterLip` when room exists above the field so it never sits over or under bottom toolbars.
     public static func computeOuterLipPlacement(
         elementFrame: CGRect,
         isRTL: Bool,
         notchSize: CGSize,
         visibleFrame: CGRect,
         horizontalInset: CGFloat = 14,
-        verticalGap: CGFloat = 2
+        verticalGap: CGFloat = 2,
+        enclosingWindowFrame: CGRect? = nil
     ) -> OuterLipPlacement {
         let margin: CGFloat = 8
         let rawX: CGFloat = isRTL
@@ -470,13 +474,27 @@ public enum InlineTextHookPolicy {
 
         let bottomLipY = elementFrame.minY - notchSize.height - verticalGap
         let topLipY = elementFrame.maxY + verticalGap
+        let hasTopRoom = (topLipY + notchSize.height <= visibleFrame.maxY - margin)
+        let hasBottomRoom = (bottomLipY >= visibleFrame.minY + margin)
+
+        // If the text box sits near the bottom edge of its enclosing app window (within ~76pt),
+        // apps almost always place Send/Attach/Formatting buttons directly below the field.
+        // Flip cleanly to `.topOuterLip` when space above is available.
+        let nearWindowBottom: Bool = {
+            guard let winFrame = enclosingWindowFrame else { return false }
+            let bottomClearanceInWindow = elementFrame.minY - winFrame.minY
+            return bottomClearanceInWindow < (notchSize.height + verticalGap + 52)
+        }()
 
         let originY: CGFloat
         let edge: OuterLipPlacement.DockEdge
-        if bottomLipY >= visibleFrame.minY + margin {
+        if nearWindowBottom && hasTopRoom {
+            originY = topLipY
+            edge = .topOuterLip
+        } else if hasBottomRoom {
             originY = bottomLipY
             edge = .bottomOuterLip
-        } else if topLipY + notchSize.height <= visibleFrame.maxY - margin {
+        } else if hasTopRoom {
             originY = topLipY
             edge = .topOuterLip
         } else {

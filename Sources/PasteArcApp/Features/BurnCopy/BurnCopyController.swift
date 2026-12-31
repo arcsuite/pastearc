@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import SwiftUI
+import AppCore
 import CoreModels
 import DesignSystem
 import PasteDispatch
@@ -196,12 +197,8 @@ public final class BurnCopyController {
                 // Record raw count BEFORE adding transient/concealed markers so PasteboardMonitor never reads it
                 self.stateMachine.recordSuppressedChangeCount(rawCount)
 
-                // Add transient + concealed markers without clearing rich formats (RTF, HTML, PNG, etc.)
-                let markerTypes = BurnCopyPolicy.transientPasteboardTypes.map { NSPasteboard.PasteboardType($0) }
-                NSPasteboard.general.addTypes(markerTypes, owner: nil)
-                for marker in markerTypes {
-                    NSPasteboard.general.setData(Data(), forType: marker)
-                }
+                // Add transient + concealed markers via PasteboardCoordinator without clearing rich formats (RTF, HTML, PNG, etc.)
+                PasteboardCoordinator.shared.addTransientConcealedMarkers(BurnCopyPolicy.transientPasteboardTypes)
 
                 let finalCount = NSPasteboard.general.changeCount
                 let timeout = BurnCopyPolicy.clampTimeoutSeconds(self.timeoutSecondsProvider?() ?? BurnCopyPolicy.defaultTimeoutSeconds)
@@ -231,10 +228,10 @@ public final class BurnCopyController {
     /// Manually burns the armed Burn Copy payload right now (from HUD button, Menu Bar, Escape, or timeout).
     public func burnImmediately(showBurnedHUD: Bool = true) {
         teardownActiveMonitoring()
-        let currentCount = NSPasteboard.general.changeCount
+        let currentCount = PasteboardCoordinator.shared.changeCount
         let shouldClear = stateMachine.burnImmediately(currentChangeCount: currentCount)
         if shouldClear {
-            NSPasteboard.general.clearContents()
+            PasteboardCoordinator.shared.clear()
         }
         notifyStateChanged()
         if showBurnedHUD && shouldClear {
@@ -279,6 +276,7 @@ public final class BurnCopyController {
 
     private func handleObservedKeyDown(_ event: NSEvent) {
         guard stateMachine.isArmed else { return }
+        guard !PasteArcSyntheticEvent.isPasteArcSynthetic(event.cgEvent) else { return }
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let surfaceVisible = isAnySurfaceVisibleProvider?() ?? false
 
@@ -332,9 +330,9 @@ public final class BurnCopyController {
         burnDelayTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(settleMs))
             guard !Task.isCancelled, let self else { return }
-            let nowCount = NSPasteboard.general.changeCount
+            let nowCount = PasteboardCoordinator.shared.changeCount
             if self.stateMachine.finishBurn(currentChangeCount: nowCount) {
-                NSPasteboard.general.clearContents()
+                PasteboardCoordinator.shared.clear()
                 HapticDetentEngine.deleteSnap()
                 self.showBurnedConfirmationHUD()
             } else {
@@ -358,8 +356,8 @@ public final class BurnCopyController {
         }
         if stateMachine.invalidateIfExpired() {
             teardownActiveMonitoring()
-            if currentCount == NSPasteboard.general.changeCount {
-                NSPasteboard.general.clearContents()
+            if currentCount == PasteboardCoordinator.shared.changeCount {
+                PasteboardCoordinator.shared.clear()
             }
             notifyStateChanged()
             HapticDetentEngine.deleteSnap()
@@ -389,6 +387,8 @@ public final class BurnCopyController {
         }
         down.flags = .maskCommand
         up.flags = .maskCommand
+        PasteArcSyntheticEvent.stamp(down)
+        PasteArcSyntheticEvent.stamp(up)
         down.postToPid(pid)
         up.postToPid(pid)
     }
@@ -520,6 +520,7 @@ public final class BurnCopyController {
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
+        PasteArcWindowRegistry.shared.register(panel, role: .ambientFloating)
         return panel
     }
 }

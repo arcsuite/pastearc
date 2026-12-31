@@ -486,6 +486,7 @@ final class MenuBarController: NSObject {
         p.hidesOnDeactivate = false
         p.isMovableByWindowBackground = false
         p.sharingType = hideInScreenSharing ? .none : .readOnly
+        PasteArcWindowRegistry.shared.register(p, role: .transientOverlay)
         panel = p
         return p
     }

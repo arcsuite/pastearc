@@ -128,7 +128,7 @@ struct SendToPhoneQRPopoverView: View {
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = "PasteArc-QR.png"
         panel.canCreateDirectories = true
-        if panel.runModal() == .OK, let url = panel.url {
+        if ModalPresentationHelper.runSavePanel(panel) == .OK, let url = panel.url {
             try? pngData.write(to: url, options: .atomic)
         }
     }

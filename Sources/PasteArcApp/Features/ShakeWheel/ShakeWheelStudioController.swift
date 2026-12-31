@@ -137,6 +137,7 @@ public final class ShakeWheelStudioController: NSObject {
         win.hasShadow = false
         win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         win.hidesOnDeactivate = false
+        PasteArcWindowRegistry.shared.register(win, role: .interactiveStage)
         return win
     }
 }

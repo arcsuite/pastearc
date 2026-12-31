@@ -315,7 +315,7 @@ extension RadialMorphOrchestrator {
             let formatter = DateFormatter()
             formatter.dateFormat = "yyyy-MM-dd-HHmmss"
             panel.nameFieldStringValue = "PasteArc-\(formatter.string(from: createdAt)).png"
-            panel.begin { response in
+            ModalPresentationHelper.beginSavePanel(panel) { response in
                 guard response == .OK, let dest = panel.url else { return }
                 let ext = dest.pathExtension.lowercased()
                 let targetFormat: ImageOutputFormat

@@ -16,12 +16,26 @@ public final class PasteboardCoordinator {
         self.pasteboard = pasteboard
     }
 
+    public var changeCount: Int {
+        pasteboard.changeCount
+    }
+
     public func readCurrentString() -> String? {
         pasteboard.string(forType: .string)
     }
 
     public func clear() {
         pasteboard.clearContents()
+    }
+
+    /// Appends transient/concealed markers (e.g. for Burn Copy) without clearing existing rich representations.
+    public func addTransientConcealedMarkers(_ typeIdentifiers: [String]) {
+        guard !typeIdentifiers.isEmpty else { return }
+        let markerTypes = typeIdentifiers.map { NSPasteboard.PasteboardType($0) }
+        pasteboard.addTypes(markerTypes, owner: nil)
+        for marker in markerTypes {
+            pasteboard.setData(Data(), forType: marker)
+        }
     }
 
     public func writeData(

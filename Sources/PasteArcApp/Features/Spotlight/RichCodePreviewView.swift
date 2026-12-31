@@ -49,6 +49,7 @@ struct RichCodePreviewView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .accessibilityLabel("Code preview in \(language == .unknown ? "plain text" : language.displayName)")
         .task(id: renderKey) {
             await performHighlight()
         }

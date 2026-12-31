@@ -233,7 +233,7 @@ extension AppCoordinator {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "\(board.name)-pinboard.json"
-        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        guard ModalPresentationHelper.runSavePanel(panel) == .OK, let dest = panel.url else { return }
         Task {
             let clips = ((try? await store.fetch(matching: ClipQuery(pinboardID: board.id, limit: 2000))) ?? [])
                 .filter { $0.sensitivity != .sensitiveSecret }
@@ -265,7 +265,7 @@ extension AppCoordinator {
         panel.allowedContentTypes = [.json]
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let src = panel.url else { return }
+        guard ModalPresentationHelper.runOpenPanel(panel) == .OK, let src = panel.url else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
             guard let data = try? Data(contentsOf: src),
@@ -331,7 +331,7 @@ extension AppCoordinator {
         confirmButton.hasDestructiveAction = true
         let cancelButton = alert.addButton(withTitle: "Cancel")
         cancelButton.keyEquivalent = "\u{1b}"
-        return alert.runModal() == .alertFirstButtonReturn
+        return ModalPresentationHelper.runAlert(alert) == .alertFirstButtonReturn
     }
 
     /// Confirms permanent deletion when in Trash; soft-deletes immediately (with ⌘Z Undo) outside Trash.
@@ -447,8 +447,8 @@ extension AppCoordinator {
             return
         }
         HapticDetentEngine.stampConfirm()
-        let ttlSeconds = max(15, Int(secretAutoExpireSeconds.rounded()))
-        let expiry = Date().addingTimeInterval(TimeInterval(ttlSeconds))
+        let ttlSeconds = secretAutoExpireSeconds > 0 ? max(15, Int(secretAutoExpireSeconds.rounded())) : 0
+        let expiry: Date? = ttlSeconds > 0 ? Date().addingTimeInterval(TimeInterval(ttlSeconds)) : nil
         let secretCopy = ClipItem(
             id: UUID(),
             contentHash: item.contentHash,
@@ -472,7 +472,11 @@ extension AppCoordinator {
         recentUnfilteredItems.removeAll { $0.id == item.id }
         pasteQueue.removeClip(id: item.id, purgeHistory: true, purgePresets: true)
         clearDeletedReferences(for: [item.id])
-        showTransientFeedback("Moved to RAM-Only Secret Vault (auto-expires in \(ttlSeconds)s)")
+        if ttlSeconds > 0 {
+            showTransientFeedback("Moved to RAM-Only Secret Vault (auto-expires in \(ttlSeconds)s)")
+        } else {
+            showTransientFeedback("Moved to RAM-Only Secret Vault (clears on sleep or quit)")
+        }
 
         let clipStore = store
         let oldID = item.id
@@ -807,17 +811,26 @@ extension AppCoordinator {
         clearMultiSelection()
         HapticDetentEngine.deleteSnap()
         RevolverSoundEngine.shared.playSnapDissolve()
+        let shouldAnimateDissolve = isMainPanelVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
-        // Frame-0 atomic in-memory mutation across all surfaces
+        if shouldAnimateDissolve {
+            feedbackStore.markDissolving(ids: ids)
+        }
+
+        // Commit non-visible surfaces & undo/trash immediately
         if !secretIDs.isEmpty {
             ephemeralSecrets.removeAll { secretIDs.contains($0.id) }
         }
         if wasTrash {
-            trashItems.removeAll { ids.contains($0.id) }
+            if !shouldAnimateDissolve {
+                trashItems.removeAll { ids.contains($0.id) }
+            }
             scrubFromUndoStack(ids: ids)
             showTransientFeedback("Permanently deleted \(ordered.count) clips")
         } else {
-            items.removeAll { ids.contains($0.id) }
+            if !shouldAnimateDissolve {
+                items.removeAll { ids.contains($0.id) }
+            }
             recentUnfilteredItems.removeAll { ids.contains($0.id) }
             if !persistentClips.isEmpty {
                 let existingTrashIDs = Set(trashItems.map(\.id))
@@ -834,22 +847,40 @@ extension AppCoordinator {
             pasteQueue.removeClip(id: id, purgeHistory: wasTrash || isSecret, purgePresets: isSecret)
         }
         clearDeletedReferences(for: ids)
-        reconcileSelectionAfterListChange(preferringID: selectedClipID)
+        if !shouldAnimateDissolve {
+            reconcileSelectionAfterListChange(preferringID: selectedClipID)
+        }
         onSequenceStateChanged?()
 
         let clipStore = store
         Task { @MainActor [weak self] in
             guard let self else { return }
-            _ = await self.performStorageMutation(wasTrash ? "permanently delete clips" : "soft delete clips") {
+            let storageTask = Task {
+                _ = await self.performStorageMutation(wasTrash ? "permanently delete clips" : "soft delete clips") {
+                    if wasTrash {
+                        for id in persistentIDs { try await clipStore.delete(id: id) }
+                    } else {
+                        for id in persistentIDs { try await clipStore.softDelete(id: id) }
+                    }
+                }
                 if wasTrash {
-                    for id in persistentIDs { try await clipStore.delete(id: id) }
-                } else {
-                    for id in persistentIDs { try await clipStore.softDelete(id: id) }
+                    await self.sweepOrphanBlobs()
                 }
             }
-            if wasTrash {
-                await self.sweepOrphanBlobs()
+            if shouldAnimateDissolve {
+                try? await Task.sleep(for: .milliseconds(360))
+                let stillDissolving = ids.intersection(self.feedbackStore.dissolvingClipIDs)
+                if !stillDissolving.isEmpty {
+                    if wasTrash {
+                        self.trashItems.removeAll { stillDissolving.contains($0.id) }
+                    } else {
+                        self.items.removeAll { stillDissolving.contains($0.id) }
+                    }
+                    self.feedbackStore.clearDissolving(ids: stillDissolving)
+                    self.reconcileSelectionAfterListChange(preferringID: self.selectedClipID)
+                }
             }
+            await storageTask.value
             await self.reloadItems()
         }
     }
@@ -979,50 +1010,68 @@ extension AppCoordinator {
         let wasTrash = showRecentlyDeleted
         HapticDetentEngine.deleteSnap()
         RevolverSoundEngine.shared.playSnapDissolve()
+        let shouldAnimateDissolve = isMainPanelVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let id = item.id
 
-        // Frame-0 atomic in-memory mutation
+        if shouldAnimateDissolve {
+            feedbackStore.markDissolving(ids: [id])
+        }
+
+        // Commit non-visible surfaces & undo/trash immediately
         if item.sensitivity == .sensitiveSecret {
-            ephemeralSecrets.removeAll { $0.id == item.id }
-            items.removeAll { $0.id == item.id }
-            recentUnfilteredItems.removeAll { $0.id == item.id }
+            ephemeralSecrets.removeAll { $0.id == id }
+            if !shouldAnimateDissolve { items.removeAll { $0.id == id } }
+            recentUnfilteredItems.removeAll { $0.id == id }
             showTransientFeedback("Vaporized Secret from RAM")
         } else if wasTrash {
-            trashItems.removeAll { $0.id == item.id }
-            scrubFromUndoStack(ids: [item.id])
+            if !shouldAnimateDissolve { trashItems.removeAll { $0.id == id } }
+            scrubFromUndoStack(ids: [id])
         } else {
-            items.removeAll { $0.id == item.id }
-            recentUnfilteredItems.removeAll { $0.id == item.id }
-            if !trashItems.contains(where: { $0.id == item.id }) {
+            if !shouldAnimateDissolve { items.removeAll { $0.id == id } }
+            recentUnfilteredItems.removeAll { $0.id == id }
+            if !trashItems.contains(where: { $0.id == id }) {
                 trashItems.insert(item, at: 0)
             }
             pushUndoDeleteBatch([item])
             showTransientFeedback("Moved to Trash", keepUndo: true)
         }
         let isSecret = (item.sensitivity == .sensitiveSecret)
-        pasteQueue.removeClip(id: item.id, purgeHistory: wasTrash || isSecret, purgePresets: isSecret)
-        clearDeletedReferences(for: [item.id])
-        reconcileSelectionAfterListChange(preferringID: selectedClipID)
+        pasteQueue.removeClip(id: id, purgeHistory: wasTrash || isSecret, purgePresets: isSecret)
+        clearDeletedReferences(for: [id])
+        if !shouldAnimateDissolve {
+            reconcileSelectionAfterListChange(preferringID: selectedClipID)
+        }
         onSequenceStateChanged?()
 
-        guard item.sensitivity != .sensitiveSecret else {
-            Task { await reloadItems() }
-            return
-        }
-
         let clipStore = store
-        let id = item.id
         Task { @MainActor [weak self] in
             guard let self else { return }
-            _ = await self.performStorageMutation(wasTrash ? "permanently delete clip" : "soft delete clip") {
+            let storageTask = Task {
+                guard !isSecret else { return }
+                _ = await self.performStorageMutation(wasTrash ? "permanently delete clip" : "soft delete clip") {
+                    if wasTrash {
+                        try await clipStore.delete(id: id)
+                    } else {
+                        try await clipStore.softDelete(id: id)
+                    }
+                }
                 if wasTrash {
-                    try await clipStore.delete(id: id)
-                } else {
-                    try await clipStore.softDelete(id: id)
+                    await self.sweepOrphanBlobs()
                 }
             }
-            if wasTrash {
-                await self.sweepOrphanBlobs()
+            if shouldAnimateDissolve {
+                try? await Task.sleep(for: .milliseconds(360))
+                if self.feedbackStore.dissolvingClipIDs.contains(id) {
+                    if wasTrash {
+                        self.trashItems.removeAll { $0.id == id }
+                    } else {
+                        self.items.removeAll { $0.id == id }
+                    }
+                    self.feedbackStore.clearDissolving(ids: [id])
+                    self.reconcileSelectionAfterListChange(preferringID: self.selectedClipID)
+                }
             }
+            await storageTask.value
             await self.reloadItems()
         }
     }
@@ -1124,6 +1173,7 @@ extension AppCoordinator {
                 items = (missingActive + items).sorted { $0.lastUsedAt > $1.lastUsedAt }
             }
         }
+        feedbackStore.clearDissolving(ids: batchSet)
         feedbackStore.markReassembling(ids: tx.clipIDs)
         showTransientFeedback(tx.clipIDs.count == 1 ? "Restored Clip" : "Restored \(tx.clipIDs.count) Clips")
 
@@ -1146,6 +1196,7 @@ extension AppCoordinator {
         if !recentUnfilteredItems.contains(where: { $0.id == item.id }) {
             recentUnfilteredItems = ([item] + recentUnfilteredItems).sorted { $0.lastUsedAt > $1.lastUsedAt }
         }
+        feedbackStore.clearDissolving(ids: [item.id])
         feedbackStore.markReassembling(ids: [item.id])
         let clipStore = store
         let id = item.id

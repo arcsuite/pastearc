@@ -37,7 +37,7 @@ struct SettingsPrivacySection: View {
                         Text("15 Seconds").tag(15.0)
                         Text("45 Seconds (Default)").tag(45.0)
                         Text("90 Seconds").tag(90.0)
-                        Text("Never").tag(0.0)
+                        Text("Until Sleep / Quit").tag(0.0)
                     }
                     .labelsHidden()
                     .pickerStyle(.menu)
@@ -331,14 +331,14 @@ private struct PrivacyPolicySheetView: View {
         (
             "cpu",
             Color(nsColor: .systemPurple),
-            "4. 100% On-Device Processing",
-            "Apple Vision OCR, Color DNA extraction, bilingual RTL/LTR analysis, Shake-to-Morph file/media transforms, and academic citation parsing run completely on-device. PasteArc links zero analytics, crash-tracking, or advertising SDKs and makes zero background network calls."
+            "4. On-Device Processing & Network Transparency",
+            "Apple Vision OCR, Color DNA extraction, bilingual RTL/LTR analysis, Shake-to-Morph transforms, and citation parsing run 100% on-device. PasteArc links zero analytics, crash-tracking, or advertising SDKs. The only network request PasteArc makes is an optional daily ETag-cached check against the GitHub Releases API for new open-source versions (zero personal data or device identifiers; disable anytime in Settings → General → Software Updates)."
         ),
         (
             "slider.horizontal.3",
             Color(nsColor: .systemTeal),
             "5. Optional Local Features (Off by Default)",
-            "Spotlight Indexing (which strictly excludes secrets and Trash) and Screenshot Watcher are disabled by default and only operate locally if you enable them. License activation is verified locally on-device with zero phone-home tracking."
+            "Spotlight Indexing (which strictly excludes secrets and Trash) and Screenshot Watcher are disabled by default and only operate locally if you enable them."
         ),
         (
             "doc.text.magnifyingglass",
@@ -374,7 +374,7 @@ private struct PrivacyPolicySheetView: View {
                     Text("PasteArc Privacy Policy")
                         .font(.system(size: 15 * fontScale, weight: .semibold))
                         .foregroundStyle(ColorTokens.primaryText)
-                    Text("100% Offline  ·  Local-First  ·  Zero Telemetry")
+                    Text("Local-First  ·  Zero Telemetry  ·  Open Source (GPLv3)")
                         .font(.system(size: 11 * fontScale))
                         .foregroundStyle(ColorTokens.secondaryText)
                 }

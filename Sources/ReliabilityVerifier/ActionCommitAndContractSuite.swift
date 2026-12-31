@@ -631,7 +631,7 @@ func runActionCommitAndContractSuite(
         check(navSrc.contains("if showShortcutsSheet { showShortcutsSheet = false }"), "UX20I: resetTransientOverlays dismisses Shortcuts Cheat Sheet")
     }
     if let coordSrc = readSrc("PasteArcApp/Coordinator/AppCoordinator.swift") {
-        check(coordSrc.contains("wasHideInScreenSharingBeforePresentationMode"), "UX20I: Presentation Mode toggles and restores hideInScreenSharing")
+        check(coordSrc.contains("effectiveHideInScreenSharing"), "UX20I: Presentation Mode composes non-destructively via effectiveHideInScreenSharing")
     }
     if let settingsWinSrc = readSrc("PasteArcApp/Features/Settings/SettingsWindowView.swift") {
         check(settingsWinSrc.contains(".onChange(of: searchQuery)"), "UX20I: Settings search auto-selects first matching section")

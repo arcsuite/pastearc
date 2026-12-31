@@ -42,8 +42,7 @@ public final class InlineTextFieldHookController: NSObject {
     private let viewModel = InlineTextHookViewModel()
     private var panel: InlineTextHookPanel?
     private var currentSnapshot: DetectedTextFieldSnapshot?
-    private var typingFadeMonitor: ScopedEventMonitor?
-    private var scrollFadeMonitor: ScopedEventMonitor?
+    private var activityFadeMonitor: ScopedEventMonitor?
     private var mouseMoveMonitor: ScopedEventMonitor?
     private var localMouseMoveMonitor: ScopedEventMonitor?
     private var isSuppressedByActivity: Bool = false
@@ -335,7 +334,8 @@ public final class InlineTextFieldHookController: NSObject {
             notchSize: Self.visibleNotchSize,
             visibleFrame: visibleFrame,
             horizontalInset: 10,
-            verticalGap: 2
+            verticalGap: 5,
+            enclosingWindowFrame: snapshot.windowFrame
         )
         viewModel.dockEdge = placement.dockEdge
 
@@ -381,7 +381,7 @@ public final class InlineTextFieldHookController: NSObject {
                     hud.animator().alphaValue = 1.0
                 }
             }
-            if mouseMoveMonitor == nil || typingFadeMonitor == nil {
+            if mouseMoveMonitor == nil || activityFadeMonitor == nil {
                 installActivityFadeMonitors()
             }
             syncCapsuleHitTesting(at: NSEvent.mouseLocation)
@@ -492,10 +492,9 @@ public final class InlineTextFieldHookController: NSObject {
     private func installActivityFadeMonitors() {
         removeActivityFadeMonitors()
         // Active ONLY while the Micro-Notch is visible (0% CPU when hidden).
-        typingFadeMonitor = ScopedEventMonitor.global(matching: .keyDown) { [weak self] _ in
-            self?.suppressForUserActivity()
-        }
-        scrollFadeMonitor = ScopedEventMonitor.global(matching: .scrollWheel) { [weak self] _ in
+        // Coalesced keyDown + scrollWheel global monitor stays alive during activity suppression
+        // so continuous typing/scrolling resets the 2.2s resume timer while mouseMove monitors sleep.
+        activityFadeMonitor = ScopedEventMonitor.global(matching: [.keyDown, .scrollWheel]) { [weak self] _ in
             self?.suppressForUserActivity()
         }
         mouseMoveMonitor = ScopedEventMonitor.global(matching: .mouseMoved) { [weak self] _ in
@@ -525,8 +524,7 @@ public final class InlineTextFieldHookController: NSObject {
     }
 
     private func removeActivityFadeMonitors() {
-        typingFadeMonitor?.invalidate(); typingFadeMonitor = nil
-        scrollFadeMonitor?.invalidate(); scrollFadeMonitor = nil
+        activityFadeMonitor?.invalidate(); activityFadeMonitor = nil
         removeMouseMoveMonitors()
     }
 
@@ -589,6 +587,7 @@ public final class InlineTextFieldHookController: NSObject {
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
         hosting.autoresizingMask = [.width, .height]
         hud.contentView = hosting
+        PasteArcWindowRegistry.shared.register(hud, role: .transientOverlay)
         return hud
     }
 

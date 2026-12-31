@@ -43,7 +43,7 @@ extension PasteArcApp {
                     coordinator.prepareForReopen()
                 }
                 panelController.toggle(
-                    hideInScreenSharing: coordinator.hideInScreenSharing,
+                    hideInScreenSharing: coordinator.effectiveHideInScreenSharing,
                     layoutSpec: StageLayoutSpec(viewMode: coordinator.viewMode, showTimeline: coordinator.showTimeMachine, showSequenceRail: coordinator.pasteSequenceEnabled && coordinator.pasteQueue.isDrawerExpanded),
                     shouldDismissOnFocusLoss: { coordinator.shouldAutoDismissOnFocusLoss },
                     onKeyDown: { event in Self.handleMainStageKeyDown(event, coordinator: coordinator, panelController: panelController, onOpenRevolver: { Self.toggleGhostPasteHUDStatic(coordinator: coordinator, panelController: panelController, ghostController: ghostController, radialController: radialController, onOpenSettings: openSettings) }, onOpenSettings: openSettings) }
@@ -70,9 +70,7 @@ extension PasteArcApp {
         }
         if let plainCombo = bindings[.copyLatestPlainText] {
             if !coordinator.shortcutManager.register(action: .copyLatestPlainText, combo: plainCombo, handler: {
-                if coordinator.copyLatestAsPlainText() {
-                    Self.triggerAutoPasteIfEnabled(coordinator: coordinator, panelController: panelController, dismissPanel: false)
-                }
+                _ = coordinator.copyLatestAsPlainText()
             }) {
                 failed.append(.copyLatestPlainText)
             }
@@ -150,7 +148,7 @@ extension PasteArcApp {
         let openFull: @MainActor () -> Void = {
             coordinator.prepareForReopen()
             panelController.show(
-                hideInScreenSharing: coordinator.hideInScreenSharing,
+                hideInScreenSharing: coordinator.effectiveHideInScreenSharing,
                 layoutSpec: StageLayoutSpec(viewMode: coordinator.viewMode, showTimeline: coordinator.showTimeMachine, showSequenceRail: coordinator.pasteSequenceEnabled && coordinator.pasteQueue.isDrawerExpanded),
                 shouldDismissOnFocusLoss: { coordinator.shouldAutoDismissOnFocusLoss },
                 onKeyDown: { event in Self.handleMainStageKeyDown(event, coordinator: coordinator, panelController: panelController, onOpenRevolver: { Self.toggleGhostPasteHUDStatic(coordinator: coordinator, panelController: panelController, ghostController: ghostController, radialController: radialController, onOpenSettings: onOpenSettings) }, onOpenSettings: onOpenSettings) }
@@ -202,7 +200,7 @@ extension PasteArcApp {
         }
         ghostController.toggle(
             items: revolverItems,
-            hideInScreenSharing: coordinator.hideInScreenSharing,
+            hideInScreenSharing: coordinator.effectiveHideInScreenSharing,
             fallbackTargetApp: preferredTargetApp ?? panelController.previousFrontmostAppRef,
             fallbackAnchorFrame: anchorFrame,
             fallbackAnchorIsTextBox: preferredAnchorIsTextBox,
@@ -322,7 +320,7 @@ extension PasteArcApp {
         coordinator.selectedSettingsSection = section
         panelController.hide(restoreFocus: false)
         ghostController.hide(restoreFocus: false)
-        settingsController.show(hideInScreenSharing: coordinator.hideInScreenSharing) {
+        settingsController.show(hideInScreenSharing: coordinator.effectiveHideInScreenSharing) {
             SettingsWindowView(
                 coordinator: coordinator,
                 onShortcutsUpdated: onShortcutsUpdated,
@@ -409,7 +407,7 @@ extension PasteArcApp {
         radialController.showInteractivePreview(
             for: sampleItem,
             actions: actions,
-            hideInScreenSharing: coordinator.hideInScreenSharing,
+            hideInScreenSharing: coordinator.effectiveHideInScreenSharing,
             onExecuteAsync: { item, action in
                 await coordinator.executeRadialMorphActionAsync(action, on: item)
             }
@@ -470,7 +468,7 @@ extension PasteArcApp {
                     for: draggedItem,
                     configuration: coordinator.radialWheelConfig,
                     airClipConfig: coordinator.airClipConfig,
-                    hideInScreenSharing: coordinator.hideInScreenSharing,
+                    hideInScreenSharing: coordinator.effectiveHideInScreenSharing,
                     fontScale: coordinator.userFontScale,
                     dragPayloadSessionIDProvider: { coordinator.activeDragPayloadSessionID },
                     mainPanelFrameProvider: { panelController.currentPanelFrame },
@@ -554,7 +552,7 @@ extension PasteArcApp {
         let shouldShowFloatingPill = coordinator.pasteSequenceEnabled && (!coordinator.pasteQueue.isEmpty || coordinator.pasteQueue.isRecording || coordinator.pasteQueue.justCompleted) && !panelController.isVisible
         panelController.updateQueuePill(
             visible: shouldShowFloatingPill,
-            hideInScreenSharing: coordinator.hideInScreenSharing,
+            hideInScreenSharing: coordinator.effectiveHideInScreenSharing,
             position: coordinator.pasteQueue.hudPosition,
             density: coordinator.pasteQueue.hudDensity
         ) {

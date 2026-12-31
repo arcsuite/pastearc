@@ -335,6 +335,7 @@ extension RadialMorphPanelController {
                 return
             }
             isPendingWheelPinToAir = true
+            cancelExternalNativeDragIfNeeded()
             session.confirmedIndex = submenuIndex == nil ? parentIndex : nil
             session.confirmedSubmenuIndex = submenuIndex
             session.dwellProgress = 1.0
@@ -351,6 +352,7 @@ extension RadialMorphPanelController {
         }
 
         stateMachine.beginMorph(action: action)
+        cancelExternalNativeDragIfNeeded()
         session.confirmedIndex = submenuIndex == nil ? parentIndex : nil
         session.confirmedSubmenuIndex = submenuIndex
         session.dwellProgress = 1.0

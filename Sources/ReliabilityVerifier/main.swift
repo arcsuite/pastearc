@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -1140,6 +1141,345 @@ private func runUnifiedUXUpgradesSuite(_ v: Verifier) throws {
     print("✅ Suite 17 (Unified UX Upgrades — SmartPinboards, Timestamp Intelligence, Form-Fill & Smart Merge): PASS")
 }
 
+// MARK: - Suite 18: Cross-Surface Arbitration, WindowRoleRegistry & GlobalInputArbiter Matrix
+@MainActor
+private func runCrossSurfaceArbitrationSuite(_ v: Verifier) {
+    // 18A: GlobalInputArbiter — Ghost Air Option-Peek policy
+    v.check(
+        GlobalInputArbiter.shouldAllowGhostAirOptionPeek(flags: .option, isLeftMouseDown: false, isDragSessionActive: false) == true,
+        "InputArbiter: bare Option while idle allows Ghost Air peek"
+    )
+    v.check(
+        GlobalInputArbiter.shouldAllowGhostAirOptionPeek(flags: .option, isLeftMouseDown: true, isDragSessionActive: false) == false,
+        "InputArbiter: Option while left mouse is down blocks Ghost Air peek"
+    )
+    v.check(
+        GlobalInputArbiter.shouldAllowGhostAirOptionPeek(flags: .option, isLeftMouseDown: false, isDragSessionActive: true) == false,
+        "InputArbiter: Option during active drag session blocks Ghost Air peek"
+    )
+    v.check(
+        GlobalInputArbiter.shouldAllowGhostAirOptionPeek(flags: [.option, .command], isLeftMouseDown: false, isDragSessionActive: false) == false,
+        "InputArbiter: Option+Command combo never triggers Ghost Air peek"
+    )
+
+    // 18B: GlobalInputArbiter — Shake Wheel Option Bloom policy
+    v.check(
+        GlobalInputArbiter.shouldAllowShakeWheelOptionBloom(optionHeld: true, wasOptionHeldLastTick: false, isInsideMainStage: false, isWheelVisible: false, isConfigEnabled: true) == true,
+        "InputArbiter: fresh Option press outside Main Stage blooms Shake Wheel"
+    )
+    v.check(
+        GlobalInputArbiter.shouldAllowShakeWheelOptionBloom(optionHeld: true, wasOptionHeldLastTick: false, isInsideMainStage: true, isWheelVisible: false, isConfigEnabled: true) == false,
+        "InputArbiter: Option press inside Main Stage suppressed (preserves Option+Drop pinboard duplicate)"
+    )
+    v.check(
+        GlobalInputArbiter.shouldAllowShakeWheelOptionBloom(optionHeld: true, wasOptionHeldLastTick: true, isInsideMainStage: false, isWheelVisible: false, isConfigEnabled: true) == false,
+        "InputArbiter: sustained Option hold does not re-trigger bloom"
+    )
+    v.check(
+        GlobalInputArbiter.shouldAllowShakeWheelOptionBloom(optionHeld: true, wasOptionHeldLastTick: false, isInsideMainStage: false, isWheelVisible: true, isConfigEnabled: true) == false,
+        "InputArbiter: Option press suppressed when wheel is already visible"
+    )
+    v.check(
+        GlobalInputArbiter.shouldAllowShakeWheelOptionBloom(optionHeld: true, wasOptionHeldLastTick: false, isInsideMainStage: false, isWheelVisible: false, isConfigEnabled: false) == false,
+        "InputArbiter: Option press suppressed when Shake Wheel is disabled"
+    )
+
+    // 18C: GlobalInputArbiter — Tear-Off to Air policy
+    v.check(
+        GlobalInputArbiter.shouldAllowTearOffToAir(operationIsEmpty: true, tearOffEnabled: true, dragCount: 1, outsideStage: true, escapeKeyPressed: false, internalDropHandled: false, usedShakeWheel: false) == true,
+        "InputArbiter: single outside empty drop allows Tear-Off to Air"
+    )
+    v.check(
+        GlobalInputArbiter.shouldAllowTearOffToAir(operationIsEmpty: true, tearOffEnabled: true, dragCount: 1, outsideStage: true, escapeKeyPressed: true, internalDropHandled: false, usedShakeWheel: false) == false,
+        "InputArbiter: Escape-cancelled drag blocks Tear-Off to Air"
+    )
+    v.check(
+        GlobalInputArbiter.shouldAllowTearOffToAir(operationIsEmpty: true, tearOffEnabled: true, dragCount: 3, outsideStage: true, escapeKeyPressed: false, internalDropHandled: false, usedShakeWheel: false) == false,
+        "InputArbiter: multi-item drag blocks Tear-Off to Air"
+    )
+    v.check(
+        GlobalInputArbiter.shouldAllowTearOffToAir(operationIsEmpty: true, tearOffEnabled: true, dragCount: 1, outsideStage: false, escapeKeyPressed: false, internalDropHandled: false, usedShakeWheel: false) == false,
+        "InputArbiter: drop inside Main Stage blocks Tear-Off to Air"
+    )
+    v.check(
+        GlobalInputArbiter.shouldAllowTearOffToAir(operationIsEmpty: true, tearOffEnabled: true, dragCount: 1, outsideStage: true, escapeKeyPressed: false, internalDropHandled: false, usedShakeWheel: true) == false,
+        "InputArbiter: Shake Wheel drag blocks accidental Tear-Off to Air"
+    )
+
+    // 18D: GlobalInputArbiter shared drag-session lifecycle
+    GlobalInputArbiter.shared.beginDragSession()
+    v.check(GlobalInputArbiter.shared.isDragSessionActive == true, "InputArbiter: beginDragSession sets isDragSessionActive")
+    GlobalInputArbiter.shared.endDragSession()
+    v.check(GlobalInputArbiter.shared.isDragSessionActive == false, "InputArbiter: endDragSession clears isDragSessionActive")
+
+    // 18E: PasteArcWindowRegistry role-based drop-blocker semantics
+    let stageWin = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: true)
+    let airWin = NSWindow(contentRect: NSRect(x: 600, y: 100, width: 260, height: 180), styleMask: [.borderless], backing: .buffered, defer: true)
+    let registry = PasteArcWindowRegistry.shared
+    registry.register(stageWin, role: .interactiveStage)
+    registry.register(airWin, role: .ambientFloating)
+    v.check(registry.role(for: stageWin) == .interactiveStage, "WindowRegistry: records .interactiveStage role")
+    v.check(registry.role(for: airWin) == .ambientFloating, "WindowRegistry: records .ambientFloating role")
+    v.check(registry.isPointInsideInteractiveDropBlocker(NSPoint(x: 700, y: 150)) == false, "WindowRegistry: .ambientFloating Air Clip never blocks drops")
+    v.check(registry.isPointInsideInteractiveDropBlocker(NSPoint(x: 200, y: 200)) == false, "WindowRegistry: hidden .interactiveStage never blocks drops")
+    registry.unregister(stageWin)
+    registry.unregister(airWin)
+    v.check(registry.role(for: stageWin) == nil && registry.role(for: airWin) == nil, "WindowRegistry: unregister removes entries cleanly")
+
+    // 18F: Phase 3 Consolidation — CoordinatorEvents, @ObservationIgnored Hygiene, Coalesced Monitors & Complete WindowRegistry Coverage
+    let repoRoot = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+    let coordinatorEventsSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Coordinator/CoordinatorEvents.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        coordinatorEventsSrc.contains("public struct CoordinatorEvents")
+            && coordinatorEventsSrc.contains("public struct Catalog")
+            && coordinatorEventsSrc.contains("public struct Stage")
+            && coordinatorEventsSrc.contains("public struct AirClips")
+            && coordinatorEventsSrc.contains("public struct Tools"),
+        "Phase3: CoordinatorEvents defines Catalog, Stage, AirClips, and Tools domains"
+    )
+
+    let coordinatorSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Coordinator/AppCoordinator.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        coordinatorSrc.contains("@ObservationIgnored public var events = CoordinatorEvents()"),
+        "Phase3: AppCoordinator owns @ObservationIgnored events = CoordinatorEvents()"
+    )
+    let unignoredTasks = coordinatorSrc
+        .split(separator: "\n", omittingEmptySubsequences: false)
+        .filter { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return trimmed.hasPrefix("var ") && trimmed.contains(": Task<Void, Never>?")
+        }
+    v.check(
+        unignoredTasks.isEmpty,
+        "Phase3: AppCoordinator has zero unignored internal Task handles (found \(unignoredTasks.count))"
+    )
+    v.check(
+        coordinatorSrc.contains("@ObservationIgnored var visibleReloadGeneration: UInt64")
+            && coordinatorSrc.contains("@ObservationIgnored var pasteDispatchGeneration: UInt64")
+            && coordinatorSrc.contains("@ObservationIgnored public var shouldSuppressClipboardChangeCount:"),
+        "Phase3: AppCoordinator marks generation counters and pasteboard suppression closure @ObservationIgnored"
+    )
+
+    let inlineHookSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Revolver/InlineTextFieldHookController.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        inlineHookSrc.contains("ScopedEventMonitor.global(matching: [.keyDown, .scrollWheel])")
+            && !inlineHookSrc.contains("typingFadeMonitor")
+            && !inlineHookSrc.contains("scrollFadeMonitor"),
+        "Phase3: InlineTextFieldHookController coalesces keyDown + scrollWheel into a single global activityFadeMonitor"
+    )
+    v.check(
+        inlineHookSrc.contains("PasteArcWindowRegistry.shared.register(hud, role: .transientOverlay)"),
+        "Phase3: InlineTextFieldHookController registers InlineTextHookPanel as .transientOverlay"
+    )
+
+    let registeredPanelFiles: [(path: String, role: String)] = [
+        ("Sources/PasteArcApp/Features/MainStage/SpotlightPanel.swift", ".interactiveStage"),
+        ("Sources/PasteArcApp/Features/Settings/SettingsWindowController.swift", ".interactiveStage"),
+        ("Sources/PasteArcApp/Features/ShakeWheel/ShakeWheelStudioController.swift", ".interactiveStage"),
+        ("Sources/PasteArcApp/Features/AirClips/AirClipPanelController.swift", ".ambientFloating"),
+        ("Sources/PasteArcApp/Features/MainStage/FloatingPanelController+QueuePillAndMonitors.swift", ".ambientFloating"),
+        ("Sources/PasteArcApp/Features/BurnCopy/BurnCopyController.swift", ".ambientFloating"),
+        ("Sources/PasteArcApp/Features/FinderCut/FinderCutController.swift", ".ambientFloating"),
+        ("Sources/PasteArcApp/Features/Revolver/InlineTextFieldHookController.swift", ".transientOverlay"),
+        ("Sources/PasteArcApp/Features/Revolver/InlineGhostPanelController+Placement.swift", ".transientOverlay"),
+        ("Sources/PasteArcApp/Features/ShakeWheel/RadialMorphPanelController+Overlays.swift", ".transientOverlay"),
+        ("Sources/PasteArcApp/Features/MenuBar/MenuBarController.swift", ".transientOverlay")
+    ]
+    for entry in registeredPanelFiles {
+        let src = (try? String(contentsOf: repoRoot.appendingPathComponent(entry.path), encoding: .utf8)) ?? ""
+        v.check(
+            src.contains("PasteArcWindowRegistry.shared.register(") && src.contains("role: \(entry.role)"),
+            "Phase3: \(entry.path) registers panel in PasteArcWindowRegistry with role \(entry.role)"
+        )
+    }
+
+    // 18G: Phase 4 — Auxiliary Window Z-Order Elevation (Quick Look, Update, Modal, Share), Unified Synthetic CGEvent Tagging, BurnCopy -> PasteboardCoordinator, PasteArcApp Wiring & NativeContextMenu RAII
+    let elevatedFloor = PasteArcWindowRegistry.shared.elevatedAuxiliaryLevel()
+    v.check(
+        elevatedFloor.rawValue >= NSWindow.Level.statusBar.rawValue + 2,
+        "Phase4: elevatedAuxiliaryLevel strictly exceeds .statusBar (got \(elevatedFloor.rawValue))"
+    )
+    v.check(
+        PasteArcSyntheticEvent.tag == 0x5041_5243,
+        "Phase4: PasteArcSyntheticEvent.tag is canonical 'PARC' (0x5041_5243)"
+    )
+
+    let quickLookSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PlatformServices/NativeQuickLookController.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        quickLookSrc.contains("PasteArcWindowRegistry.shared.elevateAuxiliaryWindow(")
+            && quickLookSrc.contains("updateScreenSharingProtection"),
+        "Phase4: NativeQuickLookController elevates QLPreviewPanel above PasteArc surfaces & enforces Screen Sharing protection"
+    )
+
+    let updateSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/UpdateSheetView.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        updateSrc.contains("PasteArcWindowRegistry.shared.elevateAuxiliaryWindow(")
+            && updateSrc.contains("updateScreenSharingProtection")
+            && updateSrc.contains("public var isVisible: Bool"),
+        "Phase4: UpdateWindowController elevates above Main Stage, registers in PasteArcWindowRegistry & enforces Screen Sharing protection"
+    )
+
+    let modalHelperSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/App/ModalPresentationHelper.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        modalHelperSrc.contains("PasteArcWindowRegistry.shared.elevateAuxiliaryWindow("),
+        "Phase4: ModalPresentationHelper delegates dynamically to PasteArcWindowRegistry.elevateAuxiliaryWindow"
+    )
+
+    let shareHelperSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PlatformServices/NativeShareHelper.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        shareHelperSrc.contains("PasteArcWindowRegistry.shared.interactiveWindow(containing:"),
+        "Phase4: NativeShareHelper resolves topmost interactive PasteArc window under cursor"
+    )
+
+    let caretSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteDispatch/CaretAnchorResolver.swift"), encoding: .utf8)) ?? ""
+    let ghostTyperSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteDispatch/GhostTyperEngine.swift"), encoding: .utf8)) ?? ""
+    let burnCopySrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/BurnCopy/BurnCopyController.swift"), encoding: .utf8)) ?? ""
+    let finderCutSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/FinderCut/FinderCutController.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        caretSrc.contains("PasteArcSyntheticEvent.stamp(keyVDown)")
+            && caretSrc.contains("PasteArcSyntheticEvent.stamp(keyZDown)")
+            && ghostTyperSrc.contains("PasteArcSyntheticEvent.stamp(keyDown)")
+            && burnCopySrc.contains("PasteArcSyntheticEvent.stamp(down)")
+            && burnCopySrc.contains("!PasteArcSyntheticEvent.isPasteArcSynthetic(event.cgEvent)")
+            && finderCutSrc.contains("syntheticEventTag: Int64 = PasteArcSyntheticEvent.tag"),
+        "Phase4: All synthetic CGEvent emitters stamp PasteArcSyntheticEvent.tag and BurnCopy/FinderCut filter it"
+    )
+    v.check(
+        burnCopySrc.contains("PasteboardCoordinator.shared.addTransientConcealedMarkers(")
+            && burnCopySrc.contains("PasteboardCoordinator.shared.clear()")
+            && !burnCopySrc.contains("NSPasteboard.general.clearContents()")
+            && !burnCopySrc.contains("NSPasteboard.general.addTypes("),
+        "Phase4: BurnCopyController routes all pasteboard mutations through PasteboardCoordinator"
+    )
+
+    let appSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/App/PasteArcApp.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        appSrc.contains("let isAnyPasteArcSurfaceVisible:")
+            && appSrc.contains("coord.pasteSequenceEnabled && coord.pasteAllSequenceTask != nil")
+            && appSrc.contains("NativeMenuPresenter.onPanelCreated")
+            && appSrc.contains("NativeQuickLookController.shared.updateScreenSharingProtection(hide)")
+            && appSrc.contains("UpdateWindowController.shared.updateScreenSharingProtection(hide)"),
+        "Phase4: PasteArcApp unifies surface visibility, fixes PasteSequence x FinderCut guard, registers menu panels & syncs Screen Sharing"
+    )
+
+    let menuSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/DesignSystem/NativeContextMenu.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        menuSrc.contains("private final class MenuScopedEventMonitor")
+            && menuSrc.contains("NativeMenuPresenter.onPanelCreated?(self)"),
+        "Phase4: NativeContextMenu uses RAII MenuScopedEventMonitor and registers panels via onPanelCreated"
+    )
+
+    // 18H: Exhaustive 11-Section Settings Audit Regression Guards
+    v.check(
+        coordinatorSrc.contains("if !isCapturePaused {")
+            && coordinatorSrc.contains("pauseAutoResumeTask?.cancel()")
+            && coordinatorSrc.contains("pauseUntilDate = nil"),
+        "SettingsAudit: toggling isCapturePaused OFF cancels timed-pause tasks & app-switch observers"
+    )
+    let lifecycleSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Coordinator/AppCoordinator+LifecycleAndStorage.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        lifecycleSrc.contains("guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else")
+            && lifecycleSrc.contains("if isStale,"),
+        "SettingsAudit: restoreWatchedScreenshotsFolderIfBookmarked clears stale/missing folder state & refreshes stale bookmarks"
+    )
+    let settingsStoreSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/App/SettingsStore.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        settingsStoreSrc.contains("PasteArcAutoCheckUpdates")
+            && settingsStoreSrc.contains("PasteArcLastUpdateCheckTimestamp")
+            && settingsStoreSrc.contains("PasteArcLastUpdateETag")
+            && settingsStoreSrc.contains("PasteArcSkippedReleaseVersion"),
+        "SettingsAudit: SettingsStore.resetAllPreferences clears all updater UserDefaults keys too"
+    )
+    let storageSectionSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsStorageSection.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        !storageSectionSrc.contains("Your license stays intact"),
+        "SettingsAudit: SettingsStorageSection has no stale commercial license copy"
+    )
+    let settingsSectionSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsSection.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        !settingsSectionSrc.contains("\"license\", \"trial\"")
+            && !settingsSectionSrc.contains("default views, and window density"),
+        "SettingsAudit: SettingsSection search keywords & Appearance subtitle match current GPLv3 UI"
+    )
+    let backupSectionSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Settings/SettingsBackupSection.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        backupSectionSrc.contains(".onDisappear {")
+            && backupSectionSrc.contains("state.backupPassphrase = \"\"")
+            && backupSectionSrc.contains("state.confirmBackupPassphrase = \"\""),
+        "SettingsAudit: SettingsBackupSection clears plaintext passphrases from memory on disappear"
+    )
+    let backupCoordSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Coordinator/AppCoordinator+Backup.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        backupCoordSrc.contains("if spotlightIndexingEnabled")
+            && backupCoordSrc.contains("SpotlightIndexManager.syncIndex("),
+        "SettingsAudit: importEncryptedBackup syncs Spotlight index when enabled"
+    )
+
+    // 18I: Global Keyboard-Layout Fallback, Reset Preferences Only, FRE Polish, Content Lens & VoiceOver Pass
+    let ruGreeting = ClipItem(contentHash: "kb-ru", kind: .plainText, plainTextPreview: "Привет мир")
+    let heGreeting = ClipItem(contentHash: "kb-he", kind: .plainText, plainTextPreview: "שלום עולם")
+    let arGreeting = ClipItem(contentHash: "kb-ar", kind: .plainText, plainTextPreview: "مرحبا بالعالم")
+    let enGreeting = ClipItem(contentHash: "kb-en", kind: .plainText, plainTextPreview: "hello world")
+    let kbPool = [ruGreeting, heGreeting, arGreeting, enGreeting]
+
+    v.check(FuzzySearchEngine.rankMatches(query: "ghbdtn", in: kbPool).first?.id == ruGreeting.id, "GlobalSearch: Latin-layout 'ghbdtn' matches Russian 'Привет'")
+    v.check(FuzzySearchEngine.rankMatches(query: "руддщ", in: kbPool).first?.id == enGreeting.id, "GlobalSearch: Russian-layout 'руддщ' matches English 'hello'")
+    v.check(FuzzySearchEngine.rankMatches(query: "akuo", in: kbPool).first?.id == heGreeting.id, "GlobalSearch: Latin-layout 'akuo' matches Hebrew 'שלום'")
+    v.check(FuzzySearchEngine.rankMatches(query: "יקךךם", in: kbPool).first?.id == enGreeting.id, "GlobalSearch: Hebrew-layout 'יקךךם' matches English 'hello'")
+    v.check(FuzzySearchEngine.rankMatches(query: "lvpfh", in: kbPool).first?.id == arGreeting.id, "GlobalSearch: Latin-layout 'lvpfh' matches Arabic 'مرحبا'")
+    v.check(FuzzySearchEngine.rankMatches(query: "ghbdtn", in: [enGreeting]).isEmpty, "GlobalSearch: wrong-layout fallback produces zero cross-script false positives on English-only clips")
+
+    v.check(
+        settingsStoreSrc.contains("public static func resetPreferencesKeepingDataAndStorage()")
+            && settingsStoreSrc.contains("Key.customStoragePath.rawValue")
+            && settingsStoreSrc.contains("Key.hasCompletedFeatureGuide.rawValue"),
+        "ResetPreferencesOnly: SettingsStore preserves storage pointer & onboarding completion"
+    )
+    v.check(
+        lifecycleSrc.contains("public func resetPreferencesOnly()")
+            && lifecycleSrc.contains("pasteQueue.resetPreferencesToDefaults()")
+            && storageSectionSrc.contains("Reset Preferences Only")
+            && storageSectionSrc.contains("confirmAndResetPreferencesOnly"),
+        "ResetPreferencesOnly: AppCoordinator & SettingsStorageSection wire non-destructive preference reset"
+    )
+
+    let onboardingSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/Onboarding/OnboardingView.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        !onboardingSrc.contains("zero network calls")
+            && onboardingSrc.contains("Launch PasteArc at login")
+            && onboardingSrc.contains("refreshLaunchAtLoginStatus()"),
+        "FRE: OnboardingView aligns offline copy with optional GitHub update checks & offers Launch at login"
+    )
+
+    let lensSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/Features/MainStage/ContentLensInspectorView.swift"), encoding: .utf8)) ?? ""
+    v.check(
+        lensSrc.contains("showTranslationSheet = false"),
+        "ContentLens: resets showTranslationSheet cleanly when switching inspected clips"
+    )
+
+    let a11yUpgradedViews = [
+        "Sources/PasteArcApp/Features/Settings/SettingsAppearanceSection.swift",
+        "Sources/PasteArcApp/Features/Settings/SettingsBackupSection.swift",
+        "Sources/PasteArcApp/Features/Settings/SettingsRevolverSection.swift",
+        "Sources/PasteArcApp/Features/Settings/SettingsShakeWheelSection.swift",
+        "Sources/PasteArcApp/Features/Settings/SettingsShortcutsSection.swift",
+        "Sources/PasteArcApp/Features/Settings/SettingsFinderCutSection.swift",
+        "Sources/PasteArcApp/Features/Settings/SettingsStorageSection.swift",
+        "Sources/PasteArcApp/Features/Settings/UpdateSheetView.swift",
+        "Sources/PasteArcApp/Features/Spotlight/MarkdownPreviewView.swift",
+        "Sources/PasteArcApp/Features/Spotlight/RichCodePreviewView.swift"
+    ]
+    for path in a11yUpgradedViews {
+        let src = (try? String(contentsOf: repoRoot.appendingPathComponent(path), encoding: .utf8)) ?? ""
+        v.check(src.contains(".accessibilityLabel("), "Accessibility: \(path) includes explicit VoiceOver accessibilityLabel")
+    }
+
+    print("✅ Suite 18 (Cross-Surface Arbitration, WindowRoleRegistry, GlobalInputArbiter, Phase 3, Phase 4, Settings Audit & Quality Pass): PASS")
+}
+
 Task { @MainActor in
     let verifier = Verifier()
     do {
@@ -1166,6 +1506,7 @@ Task { @MainActor in
             try runCitationReliabilitySuite(check: verifier.check)
             runPinToAirReliabilitySuite(verifier)
             try runUnifiedUXUpgradesSuite(verifier)
+            runCrossSurfaceArbitrationSuite(verifier)
             let boundaryDir = try makeTempDir("storage-boundary")
             try await runStorageBoundaryAndRegressionSuite(tempDir: boundaryDir, check: verifier.check)
             let crossFeatureDir = try makeTempDir("cross-feature")

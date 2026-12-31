@@ -127,6 +127,7 @@ struct SettingsShortcutsSection: View {
                             }
                             .disabled(isModuleDisabled)
                             .opacity(isModuleDisabled ? 0.5 : 1.0)
+                            .accessibilityLabel("\(action.displayName) shortcut, currently \(combo.displayString)")
                         }
                     }
                 }
@@ -144,6 +145,7 @@ struct SettingsShortcutsSection: View {
                     }
                     .nativeGlassCapsuleButton()
                     .controlSize(.small)
+                    .accessibilityLabel("Reset all global shortcuts to defaults")
                 }
             }
 

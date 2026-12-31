@@ -54,7 +54,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     public var subtitle: String {
         switch self {
         case .general: "Direct paste, Paste Sequence, startup visibility, smart rules, and sensory feedback."
-        case .layout: "Switch between Liquid Glass and Solid surfaces, default views, and window density."
+        case .layout: "Switch between Liquid Glass and Solid surfaces, theme mode, scrollbars, and window density."
         case .revolver: "Configure the 3D quick-paste cylinder and Sticky Text-Box Hook."
         case .shakeWheel: "Configure the Shake-to-Morph radial wheel and launch the spatial Studio."
         case .airClips: "Float borderless clips on screen with scroll opacity and Ghost click-through."
@@ -103,7 +103,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     public var searchKeywords: [String] {
         switch self {
         case .general:
-            return ["auto-paste", "paste", "plain text", "single click", "login", "startup", "dock", "menu bar", "sequence", "form-fill", "sound", "volume", "haptics", "pause", "ocr", "screenshots", "rules", "smart", "pinboards", "license", "trial", "update", "guide"]
+            return ["auto-paste", "paste", "plain text", "single click", "login", "startup", "dock", "menu bar", "sequence", "form-fill", "sound", "volume", "haptics", "pause", "ocr", "screenshots", "rules", "smart", "pinboards", "open source", "github", "homebrew", "gpl", "update", "guide"]
         case .layout:
             return ["liquid glass", "solid", "theme", "appearance", "density", "compact", "split", "horizontal", "grid", "pin window", "scrollbars", "frame", "window position"]
         case .revolver:

@@ -215,7 +215,12 @@ struct SettingsGeneralSection: View {
                 SettingsRowDivider()
                 SettingsToggleRow(
                     "Pause Clipboard Capture",
-                    subtitle: "Temporarily stop recording new clipboard items.",
+                    subtitle: {
+                        if coordinator.isCapturePaused, let until = coordinator.pauseUntilDate {
+                            return "Paused until \(until.formatted(date: .omitted, time: .shortened)) — toggle off to resume immediately."
+                        }
+                        return "Temporarily stop recording new clipboard items."
+                    }(),
                     isOn: $coordinator.isCapturePaused,
                     fontScale: scale
                 )
