@@ -200,7 +200,6 @@ struct SettingsWindowView: View {
             withAnimation(ProMotionPhysics.snappyDetent(reduceMotion: reduceMotion)) {
                 coordinator.selectedSettingsSection = section
             }
-            HapticDetentEngine.scrubTick()
         } label: {
             HStack(spacing: 9) {
                 ZStack {

@@ -27,8 +27,8 @@ public enum HapticFeedbackStrength: String, CaseIterable, Identifiable, Sendable
 }
 
 /// Multi-stage tactile MacBook Force Touch haptic engine for PasteArc (Main Stage, Revolver, Shake Wheel, Air Clips).
-/// Uses Apple's official `NSHapticFeedbackManager` with smart Taptic Engine anti-collision cooldowns so rapid
-/// scrolling and cross-layer handoffs produce crisp, unmistakable Swiss-watch detents instead of muddy double-buzzes.
+/// Uses Apple's official `NSHapticFeedbackManager` with both per-channel and cross-channel Taptic arbitration
+/// so rapid scrolling and cross-layer handoffs produce crisp, unmistakable Swiss-watch detents instead of muddy double-buzzes.
 @MainActor
 public enum HapticDetentEngine {
     /// Active tactile strength level controlled from PasteArc Settings -> Sensory Feedback.
@@ -52,22 +52,27 @@ public enum HapticDetentEngine {
     private static var lastStampAt: TimeInterval = 0
     private static var lastDeleteAt: TimeInterval = 0
     private static var lastDragLiftAt: TimeInterval = 0
+    /// Cross-channel Taptic arbitration timestamp: suppresses low-priority ticks (`scrubTick`, `revolverDetent`)
+    /// for 40ms immediately following a decisive action pulse so the single physical motor never double-buzzes.
+    private static var lastHighPriorityPulseAt: TimeInterval = 0
 
     /// Crisp Swiss-watch / revolver chamber click fired as each capsule snaps through center.
-    /// 18ms Taptic cooldown prevents hover jitter or fast key-repeat from saturating the motor.
+    /// 18ms Taptic cooldown + 40ms high-priority yield prevents hover jitter or action collisions from saturating the motor.
     public static func scrubTick() {
         guard strength == .full else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        guard (now - lastHighPriorityPulseAt) >= 0.040 else { return }
         guard (now - lastScrubTickAt) >= 0.018 else { return }
         lastScrubTickAt = now
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     }
 
     /// Dedicated high-definition Force Touch detent for Revolver trackpad scrolling.
-    /// Uses `.levelChange` with a 28ms Taptic cooldown so fast momentum scrolling feels tactile and never drops.
+    /// Uses `.levelChange` with a 28ms Taptic cooldown + 40ms high-priority yield so scrolling never smears confirm pulses.
     public static func revolverDetent() {
         guard strength == .full else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        guard (now - lastHighPriorityPulseAt) >= 0.040 else { return }
         guard (now - lastRevolverTickAt) >= 0.028 else { return }
         lastRevolverTickAt = now
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
@@ -79,6 +84,7 @@ public enum HapticDetentEngine {
         let now = ProcessInfo.processInfo.systemUptime
         guard (now - lastBoundaryAt) >= 0.35 else { return }
         lastBoundaryAt = now
+        lastHighPriorityPulseAt = now
         let pattern: NSHapticFeedbackManager.FeedbackPattern = (strength == .subtle) ? .alignment : .generic
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
@@ -90,6 +96,7 @@ public enum HapticDetentEngine {
         let now = ProcessInfo.processInfo.systemUptime
         guard (now - lastStampAt) >= 0.045 else { return }
         lastStampAt = now
+        lastHighPriorityPulseAt = now
         let pattern: NSHapticFeedbackManager.FeedbackPattern = (strength == .subtle) ? .alignment : .levelChange
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
@@ -101,6 +108,7 @@ public enum HapticDetentEngine {
         let now = ProcessInfo.processInfo.systemUptime
         guard (now - lastDeleteAt) >= 0.045 else { return }
         lastDeleteAt = now
+        lastHighPriorityPulseAt = now
         let pattern: NSHapticFeedbackManager.FeedbackPattern = (strength == .subtle) ? .alignment : .generic
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
@@ -112,6 +120,7 @@ public enum HapticDetentEngine {
         let now = ProcessInfo.processInfo.systemUptime
         guard (now - lastDragLiftAt) >= 0.045 else { return }
         lastDragLiftAt = now
+        lastHighPriorityPulseAt = now
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     }
 
@@ -122,6 +131,7 @@ public enum HapticDetentEngine {
         let now = ProcessInfo.processInfo.systemUptime
         guard (now - lastBoundaryAt) >= 0.12 else { return }
         lastBoundaryAt = now
+        lastHighPriorityPulseAt = now
         let pattern: NSHapticFeedbackManager.FeedbackPattern = (strength == .subtle) ? .alignment : .levelChange
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }

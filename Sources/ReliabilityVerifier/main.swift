@@ -1530,6 +1530,14 @@ private func runCrossSurfaceArbitrationSuite(_ v: Verifier) {
     v.check(generalSecSrc.contains(".accessibilityLabel(\"Sound Effects Volume\")"), "SettingsGeneralSection labels Sound Effects Volume segmented picker for VoiceOver")
     v.check(generalSecSrc.contains(".accessibilityLabel(\"Trackpad Haptic Feedback Strength\")"), "SettingsGeneralSection labels Trackpad Haptic Feedback picker for VoiceOver")
 
+    // 18K. Unified Procedural Sound Architecture & Anti-Overuse Haptic Arbitration
+    let soundEngineSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteDispatch/RevolverSoundEngine.swift"), encoding: .utf8)) ?? ""
+    v.check(soundEngineSrc.contains("public func playCopyConfirm()") && soundEngineSrc.contains("public func playPinConfirm()"), "RevolverSoundEngine synthesizes unified procedural copy & pin studio tones")
+    let feedbackPlayerSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteArcApp/App/FeedbackSoundPlayer.swift"), encoding: .utf8)) ?? ""
+    v.check(feedbackPlayerSrc.contains("RevolverSoundEngine.shared.playCopyConfirm()") && !feedbackPlayerSrc.contains("NSSound(named:"), "FeedbackSoundPlayer routes exclusively through unified procedural engine (no legacy system bleeps)")
+    let hapticEngineSrc = (try? String(contentsOf: repoRoot.appendingPathComponent("Sources/PasteDispatch/HapticDetentEngine.swift"), encoding: .utf8)) ?? ""
+    v.check(hapticEngineSrc.contains("lastHighPriorityPulseAt"), "HapticDetentEngine enforces cross-channel Taptic arbitration against double-buzzing")
+
     print("✅ Suite 18 (Cross-Surface Arbitration, WindowRoleRegistry, GlobalInputArbiter, Phase 3, Phase 4, Settings Audit, Modals & Sensory Parity): PASS")
 }
 

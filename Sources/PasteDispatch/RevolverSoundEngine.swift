@@ -18,12 +18,18 @@ public final class RevolverSoundEngine {
     }
 
     private let tickPool: [[NSSound]]
+    private let copyPool: [NSSound]
+    private let pinPool: [NSSound]
     private let boundarySound: NSSound?
     private let snapDissolveSound: NSSound?
     private let undoShimmerSound: NSSound?
     private var voiceCursor: Int = 0
+    private var copyVoiceCursor: Int = 0
+    private var pinVoiceCursor: Int = 0
     private var lastTickAt: TimeInterval = 0
     private var lastBoundaryAt: TimeInterval = 0
+    private var lastCopyAt: TimeInterval = 0
+    private var lastPinAt: TimeInterval = 0
 
     private init() {
         // 3 subtle pitch-varied Swiss-watch dial ticks, each with 3 polyphonic voices for smooth rapid scrolling
@@ -41,6 +47,20 @@ public final class RevolverSoundEngine {
             pools.append(voices)
         }
         self.tickPool = pools
+
+        let copyWAV = Self.synthesizeCopyConfirmWAV()
+        self.copyPool = (0..<2).compactMap { _ in
+            let s = NSSound(data: copyWAV)
+            s?.volume = 0.20
+            return s
+        }
+
+        let pinWAV = Self.synthesizePinConfirmWAV()
+        self.pinPool = (0..<2).compactMap { _ in
+            let s = NSSound(data: pinWAV)
+            s?.volume = 0.21
+            return s
+        }
 
         let boundaryWAV = Self.synthesizeBoundaryStopWAV()
         let boundary = NSSound(data: boundaryWAV)
@@ -111,7 +131,69 @@ public final class RevolverSoundEngine {
         sound.play()
     }
 
+    /// Plays a crisp, whisper-quiet studio glass tap on Copy / Paste / Move commit (45ms anti-collision cooldown).
+    public func playCopyConfirm() {
+        guard canPlay, !copyPool.isEmpty else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard (now - lastCopyAt) >= 0.045 else { return }
+        lastCopyAt = now
+        let sound = copyPool[copyVoiceCursor % copyPool.count]
+        copyVoiceCursor &+= 1
+        sound.volume = 0.20 * volumeScale
+        sound.stop()
+        sound.play()
+    }
+
+    /// Plays a soft, warm upward tactile lock chime on Pin / Arm / Queue actions (45ms anti-collision cooldown).
+    public func playPinConfirm() {
+        guard canPlay, !pinPool.isEmpty else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard (now - lastPinAt) >= 0.045 else { return }
+        lastPinAt = now
+        let sound = pinPool[pinVoiceCursor % pinPool.count]
+        pinVoiceCursor &+= 1
+        sound.volume = 0.21 * volumeScale
+        sound.stop()
+        sound.play()
+    }
+
     // MARK: - Procedural 16-bit 44.1kHz Mono PCM WAV Generators
+
+    private static func synthesizeCopyConfirmWAV() -> Data {
+        let sampleRate = 44_100
+        let duration = 0.020 // 20ms warm muted glass tap
+        let count = Int(Double(sampleRate) * duration)
+        var samples = [Int16](repeating: 0, count: count)
+        for i in 0..<count {
+            let t = Double(i) / Double(sampleRate)
+            let attack = min(1.0, t / 0.0006)
+            let decay = exp(-t * 260.0)
+            let body = sin(2.0 * .pi * 1680.0 * t) * 0.65
+                + sin(2.0 * .pi * 2520.0 * t) * exp(-t * 380.0) * 0.28
+                + sin(2.0 * .pi * 840.0 * t) * exp(-t * 420.0) * 0.18
+            let v = max(-1.0, min(1.0, body * attack * decay))
+            samples[i] = Int16(v * 22_000.0)
+        }
+        return encodeWAV(samples: samples, sampleRate: sampleRate)
+    }
+
+    private static func synthesizePinConfirmWAV() -> Data {
+        let sampleRate = 44_100
+        let duration = 0.028 // 28ms soft tactile upward lock
+        let count = Int(Double(sampleRate) * duration)
+        var samples = [Int16](repeating: 0, count: count)
+        for i in 0..<count {
+            let t = Double(i) / Double(sampleRate)
+            let attack = min(1.0, t / 0.0008)
+            let decay = exp(-t * 175.0)
+            let freq = 1240.0 + min(1.0, t / 0.016) * 420.0
+            let body = sin(2.0 * .pi * freq * t) * 0.68
+                + sin(2.0 * .pi * (freq * 1.5) * t) * exp(-t * 260.0) * 0.24
+            let v = max(-1.0, min(1.0, body * attack * decay))
+            samples[i] = Int16(v * 21_000.0)
+        }
+        return encodeWAV(samples: samples, sampleRate: sampleRate)
+    }
 
     private static func synthesizeDialTickWAV(baseFrequency: Double) -> Data {
         let sampleRate = 44_100
