@@ -258,7 +258,7 @@ struct SettingsGeneralSection: View {
                 }
             }
 
-            SettingsLicenseCard(state: state, isSolid: isSolid, fontScale: scale)
+            openSourceCard
 
             #if DIRECT_DISTRIBUTION
             softwareUpdatesCard
@@ -285,30 +285,110 @@ struct SettingsGeneralSection: View {
         }
     }
 
+    private var openSourceCard: some View {
+        let updater = SparkleUpdaterController.shared
+        return SettingsGroupCard(
+            title: "Open Source & Community",
+            footer: "PasteArc is free and open-source software licensed under GNU GPLv3 — 100% offline with zero telemetry, no accounts, and no subscriptions.",
+            isSolid: isSolid,
+            fontScale: scale
+        ) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(ColorTokens.accent.opacity(0.15))
+                        .frame(width: 34, height: 34)
+                    Image(systemName: "chevron.left.forwardslash.chevron.right")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(ColorTokens.accent)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("PasteArc · ArcSuite")
+                            .font(.system(size: 12.5 * scale, weight: .semibold))
+                            .foregroundStyle(ColorTokens.primaryText)
+                        Text("GPLv3")
+                            .font(.system(size: 9.5 * scale, weight: .bold, design: .rounded))
+                            .foregroundStyle(ColorTokens.accent)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 1.5)
+                            .background(ColorTokens.accent.opacity(0.14))
+                            .clipShape(Capsule())
+                    }
+                    Text("Built natively in Swift 6 for Apple Silicon · \(updater.githubRepoSlug)")
+                        .font(.system(size: 11 * scale))
+                        .foregroundStyle(ColorTokens.secondaryText)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 6) {
+                    Button("GitHub") {
+                        NSWorkspace.shared.open(updater.githubRepositoryURL)
+                    }
+                    .nativeGlassCapsuleButton()
+                    .controlSize(.small)
+
+                    Button("Report Issue") {
+                        NSWorkspace.shared.open(updater.githubIssuesURL)
+                    }
+                    .nativeGlassCapsuleButton()
+                    .controlSize(.small)
+                }
+                .fixedSize()
+            }
+            .padding(14)
+        }
+    }
+
     #if DIRECT_DISTRIBUTION
     private var softwareUpdatesCard: some View {
         let updater = SparkleUpdaterController.shared
         return SettingsGroupCard(
             title: "Software Updates",
-            footer: updater.isFeedConfigured
+            footer: updater.lastStatusMessage ?? (updater.isFeedConfigured
                 ? "Signed Direct Edition updates delivered over HTTPS via Sparkle 2."
-                : updater.unconfiguredUserMessage,
+                : updater.unconfiguredUserMessage),
             isSolid: isSolid,
             fontScale: scale
         ) {
             SettingsControlRow(
                 "Current Version",
-                subtitle: "PasteArc Direct Edition · v\(updater.currentVersionString)",
+                subtitle: "PasteArc · v\(updater.currentVersionString)",
                 fontScale: scale
             ) {
-                Button("Check for Updates…") {
-                    updater.checkForUpdates {
-                        state.showStatus(updater.unconfiguredUserMessage)
+                HStack(spacing: 6) {
+                    if updater.isCheckingGitHub {
+                        ProgressView()
+                            .controlSize(.small)
+                            .scaleEffect(0.75)
                     }
+                    Button("Check for Updates…") {
+                        updater.checkForUpdates { message in
+                            state.showStatus(message)
+                        }
+                    }
+                    .nativeGlassCapsuleButton()
+                    .controlSize(.small)
+                    .disabled(updater.isCheckingGitHub || (updater.isFeedConfigured && !updater.canCheckForUpdates))
+                }
+                .fixedSize()
+            }
+            SettingsRowDivider()
+            SettingsControlRow(
+                "Homebrew Upgrade",
+                subtitle: updater.homebrewUpgradeCommand,
+                fontScale: scale
+            ) {
+                Button("Copy Command") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(updater.homebrewUpgradeCommand, forType: .string)
+                    state.showStatus("Copied Homebrew upgrade command.")
                 }
                 .nativeGlassCapsuleButton()
                 .controlSize(.small)
-                .disabled(updater.isFeedConfigured && !updater.canCheckForUpdates)
             }
             if updater.isFeedConfigured {
                 SettingsRowDivider()

@@ -444,8 +444,8 @@ struct SpotlightCommandBarView: View {
 
         #if DIRECT_DISTRIBUTION
         entries.append(.item(title: "Check for Updates…", systemImage: "arrow.triangle.2.circlepath") {
-            SparkleUpdaterController.shared.checkForUpdates {
-                coordinator.notifyTransientFeedback(SparkleUpdaterController.shared.unconfiguredUserMessage)
+            SparkleUpdaterController.shared.checkForUpdates { message in
+                coordinator.notifyTransientFeedback(message)
             }
         })
         #endif

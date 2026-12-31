@@ -259,11 +259,16 @@ func runModernFeaturesAndRegressionSuite(check: (Bool, String) -> Void) {
     }
 
     if let appearanceSectionSrc = readSrc("PasteArcApp/Features/Settings/SettingsAppearanceSection.swift"),
-       let coordSrc = readSrc("PasteArcApp/Coordinator/AppCoordinator.swift") {
+       let coordSrc = readSrc("PasteArcApp/Coordinator/AppCoordinator.swift"),
+       let updaterSrc = readSrc("PasteArcApp/App/SparkleUpdaterController.swift"),
+       let generalSrc = readSrc("PasteArcApp/Features/Settings/SettingsGeneralSection.swift") {
         check(appearanceSectionSrc.contains("ColorThemeModePicker("), "Suite21E: SettingsAppearanceSection exposes System/Light/Dark ColorThemeModePicker")
         check(coordSrc.contains("public func applyColorThemeMode()"), "Suite21E: AppCoordinator exposes applyColorThemeMode() backed by NSApp.appearance")
+        check(updaterSrc.contains("public func checkGitHubReleases("), "Suite21E: SparkleUpdaterController provides on-demand GitHub Releases update checking")
+        check(updaterSrc.contains("public static func isVersion(_ remote: String, newerThan local: String) -> Bool"), "Suite21E: SparkleUpdaterController implements numeric SemVer comparison")
+        check(generalSrc.contains("openSourceCard"), "Suite21E: SettingsGeneralSection displays GPLv3 Open Source & Community card")
     } else {
-        check(false, "Suite21E: ColorThemeMode source files must be readable")
+        check(false, "Suite21E: ColorThemeMode & GitHub updater source files must be readable")
     }
 
     print("✅ Suite 22 (Modern Features — Runtime NativeMenuBuilder, Full-Screen Space Safety, 4-State Surface Consistency & Feature-Toggle Isolation): PASS")
