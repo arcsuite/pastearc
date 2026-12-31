@@ -6,7 +6,13 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="${ROOT_DIR}/dist"
-APP_BUNDLE="${ROOT_DIR}/PasteArc.app"
+if [[ -d "$(dirname "${ROOT_DIR}")/PasteArc.app" ]]; then
+  APP_BUNDLE="$(dirname "${ROOT_DIR}")/PasteArc.app"
+elif [[ -d "${ROOT_DIR}/PasteArc.app" ]]; then
+  APP_BUNDLE="${ROOT_DIR}/PasteArc.app"
+else
+  APP_BUNDLE="/Applications/PasteArc.app"
+fi
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${ROOT_DIR}/Config/Info.plist")"
 DMG_NAME="PasteArc-v${VERSION}-arm64.dmg"
