@@ -1,9 +1,8 @@
-# معماری فنی PasteArc (Technical Architecture)
+# PasteArc Technical Architecture
 
-- **آخرین به‌روزرسانی:** 2026-12-21
-- **هدف:** تعریف معماری ۱۱ماژوله Swift 6، گراف وابستگی غیرچرخه‌ای (DAG)، درگاه‌های یکتا (Single Authoritative Gateways) و قوانین ضد‌رگرسیون برای هر دو کانال **Direct Distribution** (`-DDIRECT_DISTRIBUTION` + Hardened Runtime + Sparkle 2.11.0) و **Mac App Store** (App Sandbox منطبق با قانون 2.4.5).
+**Target Platform:** macOS 14.0+ (Apple Silicon `arm64`) · **Language:** Swift 6.0 (Strict Concurrency) · **License:** GNU GPLv3
 
-## ۱. گراف وابستگی ۱۱ ماژول (Strict Acyclic DAG)
+## 1. Strict 11-Module Acyclic Dependency Graph (DAG)
 
 ```text
                        ┌──────────────────┐
@@ -26,31 +25,33 @@
                              │ CoreModels │  (Pure Sendable Value Types)
                              └────────────┘
 
-  [PasteArcReliabilityVerifier] -> تست مستقیم تمام ۹ ماژول هسته (۲۰ سوئیت، ۶۰۲ آزمون)
+  [PasteArcReliabilityVerifier] -> Direct verification of core modules (22 suites, 946+ assertions)
 ```
 
-## ۲. مسئولیت تک‌گانه هر ماژول (SRP)
-1. **CoreModels:** مدل‌های داده خالص (`ClipItem`, `Pinboard`, `RetentionPolicy`, `AirClipConfiguration`, `FinderCutPolicy`, `ContextPasteRule`) بدون هیچ وابستگی به AppKit، SwiftUI یا SQLite.
-2. **PrivacyShield:** فیلترهای حریم خصوصی (`ConcealedType`, `TransientType`)، لیست استثنای اپ‌ها و تشخیص آفلاین الگوهای حساس (JWT، API Key، کارت بانکی، OTP، IBAN) با نگهداری RAM-Only.
-3. **StorageEngine:** قرارداد `ClipStoring`، موتور SQLite WAL + FTS5، ذخیره‌سازی Content-Addressed با SHA-256، پشتیبان رمزنگاری‌شده `AES-256-GCM`، عملیات اتمی سطل زباله، سهمیه دیسک و پاک‌سازی یتیم‌ها (Orphan GC).
-4. **ClipboardEngine:** پایش کم‌مصرف و تطبیقی `NSPasteboard.changeCount` (با مدیریت ریست شمارنده در macOS 26/27) و استخراج چندتایی `NSPasteboardItem`.
-5. **ContentIntelligence:** تحلیل آفلاین محتوا (رنگ Hex/RGB/OKLCH، پاک‌سازی ردیابی لینک، فرمت JSON/SQL/کد، Apple Vision OCR، استناددهی علمی و PRISMA 2020، تشخیص Timestamp، جستجوی فازی چندزبانه و ادغام هوشمند).
-6. **PasteDispatch:** پروتکل `PasteDispatching` و `PasteboardWriting` برای جداسازی استراتژی پیست، برچسب‌گذاری قطعی `com.pastearc.internal` / `TransientType` و پروفایل زمان‌بندی ۵سطحی سازگاری اپ‌ها.
-7. **AppCore:** هسته هماهنگی مستقل از پنجره‌های AppKit شامل `SurfaceArbitrator`، `TargetAppTracker`، `FocusHandoffEngine`، `PasteboardCoordinator`، `ClipProjectionCache`، `AirClipManagerCore`، `RevolverStateMachine`، `ShakeWheelStateMachine`، `SelectionAndPasteDecisionCore`، `CollectionFilterAndNavigationCore`، `CoordinatorPolicyCore` و `StageGeometryCore`.
-8. **DesignSystem:** توکن‌های بصری (فواصل 4pt/8pt، گوشه‌های هم‌مرکز، تایپوگرافی پویا، پالت WCAG AA/AAA، متریال شرطی Liquid Glass) بدون هیچ وابستگی به منطق دامنه.
-9. **PlatformServices:** سرویس‌های macOS مستقل از UI اصلی (هندسه نمایشگرها، تبدیل فایل‌ها، تشخیص خطا بدون PII، Spotlight، Quick Look، Keychain، BiometricAuth و DeepLink).
-10. **PasteArcApp:** لایه پنجره‌ها و SwiftUI/AppKit (`AppCoordinator`، Main Stage، Revolver + Inline Hook، Shake Wheel، Finder Cut، Pin to Air، Paste Sequence، Menu Bar و Settings).
-11. **PasteArcReliabilityVerifier:** اجراکننده مستقل آزمون‌های پایداری، آشوب، تداخل بین‌فیچری و بنچمارک استرس ۱۰٬۰۰۰ کلیپ (اجراپذیر با CommandLineTools و Xcode).
+## 2. Single-Responsibility Module Boundaries
 
-## ۳. درگاه‌های یکتا و قوانین ضد‌رگرسیون (Coupling Ratchet)
-برای جلوگیری از تداخل بین فیچرها در توسعه‌های بعدی، گیت کیفیت `Scripts/verify_all.sh` قوانین زیر را به‌طور خودکار بررسی می‌کند:
-- **قانون `AppCore`-First و سقف رشد کنترلرها:** هر منطق تصمیم‌گیری، هندسه یا ماشین‌حالت جدید باید در `Sources/AppCore` (بدون وابستگی به `NSWindow`/`NSPanel`) نوشته و در `ReliabilityVerifier` تست شود؛ چهار کنترلر اصلی دارای سقف خط قفل‌شده در `Scripts/verify_all.sh` هستند (`AppCoordinator.swift <= 890`، `FloatingPanelController.swift <= 320`، `RadialMorphPanelController.swift <= 500`، `InlineGhostPanelController.swift <= 425`).
-- **درگاه یکتای سطوح (`SurfaceArbitrator.shared`):** هر پنل یا پنجره شناور باید مالکیت و بستن سطوح متعارض را صرفاً از طریق `SurfaceArbitrator.shared` هماهنگ کند.
-- **درگاه یکتای فوکوس (`TargetAppTracker.shared` + `FocusHandoffEngine`):** اضافه کردن ناظر پراکنده جدید روی `NSWorkspace.didActivateApplicationNotification` (سقف: ۴) یا `CGEvent.tapCreate` (سقف: ۲) در `PasteArcApp` مسدود است.
-- **درگاه یکتای کلیپ‌بورد (`PasteboardCoordinator.shared` / `SandboxPasteDispatcher`):** نوشتن مستقیم روی `NSPasteboard.general` در `PasteArcApp` ممنوع است تا مارکر `com.pastearc.internal` و `TransientType` هرگز حذف نشود.
+1. **CoreModels:** Pure `Sendable` value types (`ClipItem`, `Pinboard`, `RetentionPolicy`, `AirClipConfiguration`, `FinderCutPolicy`, `ContextPasteRule`, `ColorThemeMode`) with zero AppKit, SwiftUI, or SQLite dependencies.
+2. **PrivacyShield:** Concealed/transient pasteboard filters, Ignored Apps rules, and offline secret pattern detection (JWTs, API keys, payment cards, OTPs, IBANs) held strictly in volatile RAM.
+3. **StorageEngine:** `ClipStoring` protocol, native SQLite WAL + FTS5 search engine, SHA-256 content-addressed blob storage, `AES-256-GCM` encrypted backups, atomic trash operations, storage quotas, and Orphan GC.
+4. **ClipboardEngine:** Adaptive low-power `NSPasteboard.changeCount` polling and multi-item `NSPasteboardItem` extraction.
+5. **ContentIntelligence:** Offline intelligence including Color DNA (Hex/RGB/OKLCH + WCAG), URL tracking-parameter cleaning, JSON/SQL formatting, Apple Vision OCR, academic citation parsing, timestamp decoding, bilingual RTL/LTR fuzzy search, and Smart Merge.
+6. **PasteDispatch:** `PasteDispatching` and `PasteboardWriting` protocols with deterministic `com.pastearc.internal` / `TransientType` tagging and 5-tier app compatibility timing profiles (`FocusPasteCore`).
+7. **AppCore:** Window-independent coordination engines (`SurfaceArbitrator`, `TargetAppTracker`, `FocusHandoffEngine`, `PasteboardCoordinator`, `ClipProjectionCache`, `AirClipManagerCore`, `RevolverStateMachine`, `ShakeWheelStateMachine`, `SelectionAndPasteDecisionCore`, `CollectionFilterAndNavigationCore`, `CoordinatorPolicyCore`, `StageGeometryCore`).
+8. **DesignSystem:** Visual tokens, typography scale, WCAG contrast palettes, adaptive **Liquid Glass / Solid** materials, **System / Light / Dark** appearance support, and Full-Screen-safe `NativeContextMenu` / `NativeMenuButton`.
+9. **PlatformServices:** UI-independent macOS services (display geometry, file transforms, zero-PII diagnostics, Spotlight, Quick Look, Keychain, BiometricAuth, DeepLink).
+10. **PasteArcApp:** SwiftUI/AppKit views and panel controllers (`AppCoordinator`, Main Stage, Revolver, Shake Wheel, Finder Cut, Pin to Air, Paste Sequence, Menu Bar, Settings, on-demand GitHub Releases updater).
+11. **PasteArcReliabilityVerifier:** Standalone 22-suite reliability, chaos, cross-feature interaction, and 10,000-clip stress benchmark harness.
 
-## ۴. قوانین همزمانی و کارایی (Swift 6 Strict Concurrency)
-- تمامی مدل‌های عبوری بین ماژول‌ها `Sendable` و Value Type هستند (`ExistentialAny` روی تمام تارگت‌ها فعال است).
-- تمام عملیات I/O، هشینگ، SQLite و OCR داخل `actor`ها و خارج از Main Thread اجرا می‌شوند.
-- `@MainActor` منحصراً به لایه UI، کنترلرهای پنجره و هماهنگ‌کننده‌های وضعیت محدود است.
-- در بیلد MAS هیچ مجوز شبکه‌ای (`com.apple.security.network.client`) در Entitlements وجود ندارد؛ در بیلد Direct Distribution شبکه منحصراً در صورت فعال‌سازی دستی `SUFeedURL` توسط Sparkle استفاده می‌شود.
+## 3. Single Authoritative Gateways & Anti-Regression Ratchets
+
+Enforced automatically by `Scripts/verify_all.sh`:
+- **`AppCore`-First Rule & Controller Line Ceilings:** New decision logic, geometry, or state machines must live in `Sources/AppCore` (zero `NSWindow`/`NSPanel` imports) and be verified in `ReliabilityVerifier`. Primary controllers enforce strict line ceilings (`AppCoordinator.swift <= 890`, `FloatingPanelController.swift <= 320`, `RadialMorphPanelController.swift <= 500`, `InlineGhostPanelController.swift <= 425`).
+- **Surface Ownership (`SurfaceArbitrator.shared`):** All floating panels and Full-Screen-safe popovers coordinate focus and dismissal through one arbitrator.
+- **Focus & Event Taps (`TargetAppTracker.shared` + `FocusHandoffEngine`):** Prevents scattered workspace observers (`<= 4`) or rogue `CGEvent.tapCreate` hooks (`<= 2`).
+- **Clipboard Write Gateway (`PasteboardCoordinator.shared` / `SandboxPasteDispatcher`):** Direct `NSPasteboard.general` writes in `PasteArcApp` are forbidden so internal/transient markers are never dropped.
+
+## 4. Concurrency & Network Invariants
+
+- Swift 6 Strict Concurrency + `ExistentialAny` enabled across all targets.
+- All disk I/O, SHA-256 hashing, SQLite queries, and Vision OCR run inside `actor`s off the main thread.
+- Zero background network activity: the only network request in the entire codebase is the explicit, user-initiated GitHub Releases update check.

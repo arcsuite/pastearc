@@ -1,32 +1,102 @@
+<div align="center">
+
+<img src="Website/assets/app-icon.png" alt="PasteArc App Icon" width="128" height="128" />
+
 # PasteArc
 
-**The native Swift 6 clipboard manager for macOS — Liquid Glass, 120Hz ProMotion, 0% idle CPU, 100% offline, zero subscriptions.**
+**The Native Swift 6 Clipboard Studio for macOS**  
+*Liquid Glass · 120Hz ProMotion · 0% Idle CPU · 100% Offline · Free & Open Source*
 
-Built by **ArcSuite** (`arcsuite/pastearc`) and licensed under **GNU GPLv3**.
+`macOS 14+ (Apple Silicon)` · `Swift 6.0` · `GNU GPLv3` · `Zero Telemetry` · `946+ Automated Assertions`
 
-## Why PasteArc
+[Features](#core-features) · [Showcase](#visual-showcase) · [Performance](#verified-performance) · [Privacy](#privacy-by-architecture) · [Installation](#installation) · [Shortcuts](#keyboard-shortcuts) · [Architecture](Docs/ARCHITECTURE.md)
 
-- **100% Native Swift 6 & AppKit/SwiftUI** — No Electron, no webviews, no background bloat.
-- **4-State Polished Visual System** — Switch seamlessly between **Liquid Glass** and **Solid** surfaces, plus **System / Light / Dark** themes across every window, popover, HUD, and Full-Screen-safe context menu.
-- **Verified Performance** — `98.9 MB` peak RAM at 10,000 clips + 16 MB binary blobs, `2.97 ms` median SQLite FTS5 search, `0.03 µs/frame` 120Hz radial hit-testing, and `943+` automated reliability & chaos assertions.
-- **Privacy First** — Zero telemetry, zero accounts, RAM-only auto-expiring secret vault for passwords/API keys/OTPs, Touch ID lock option, and one-click Presentation Mode.
-- **Full-Screen Space Native** — Main Stage, Menu Bar popover, Revolver, Air Clips, and all context/dropdown menus float cleanly above Native Full-Screen & Split View apps without Space switching.
+</div>
 
-## Core Capabilities
+---
 
-- **Main Stage:** Horizontal Cards, Compact List, and Split List + Live Preview views, bilingual RTL/LTR fuzzy search, Pinboards & Smart Pinboards, Time Machine scrubber, and Multi-Select Smart Merge.
-- **Revolver (`⌃⌥V`):** Caret-anchored instant paste wheel right beside your active text field, plus optional subtle Inline Text-Box Hook.
-- **Pin to Air:** Float any clip (text, code, image, color swatch) as an always-on-top translucent card with Ghost Mode and `⌥` peek.
-- **Paste Sequence & Form-Fill:** Queue multiple clips and step through them in order with reusable saved Form-Fill presets.
-- **Shake Wheel:** Drag any clip and shake to morph formats, extract links/emails, transform text, or pin to Air.
-- **Burn Copy & Finder Cut (`⌘X → ⌘V`):** One-time self-destructing clipboard copy and native Finder file Cut & Move with Liquid Glass HUDs.
-- **On-Device Vision OCR & Content Lens:** Offline Apple Silicon text extraction from images/screenshots, Color DNA analysis, and citation detection.
+## Why PasteArc?
+
+Most clipboard managers force a trade-off: pay a recurring subscription for a closed-source app that phones home, or live with a sluggish Electron wrapper that burns RAM and breaks over Full-Screen Spaces.
+
+**PasteArc** is engineered from the ground up in **100% native Swift 6, AppKit, and SwiftUI** as a precision macOS instrument. No Electron. No cloud accounts. No telemetry. No subscriptions.
+
+| Capability | PasteArc | Typical Paid / Electron Managers |
+| :--- | :---: | :---: |
+| **Native Swift 6 & AppKit/SwiftUI** | Yes (`0%` idle CPU) | Often Electron / WebView |
+| **Full-Screen Space Native** | Floats above Full-Screen & Split View | Frequently switches Spaces |
+| **RAM-Only Secret Vault** | Auto-expiring volatile RAM (never disk) | Often logged or basic ignore list |
+| **Offline Vision OCR & Content Lens** | 100% on-device Apple Silicon | Cloud API or unavailable |
+| **Visual System** | Liquid Glass + Solid · System / Light / Dark | Single static theme |
+| **Price & License** | **Free & Open Source (GNU GPLv3)** | Paid subscription / Closed source |
+
+---
+
+## Visual Showcase
+
+<div align="center">
+
+| **Revolver Quick-Picker (`⌃⌥V`)** | **Pin to Air (Floating Clips)** | **Shake Wheel (51 Radial Transforms)** |
+| :---: | :---: | :---: |
+| <img src="Website/assets/showcase/revolver.png" alt="PasteArc Revolver Quick-Picker" width="280" /> | <img src="Website/assets/showcase/pin-to-air.png" alt="PasteArc Pin to Air" width="280" /> | <img src="Website/assets/showcase/shake-wheel.png" alt="PasteArc Shake Wheel" width="280" /> |
+| *Caret-anchored instant paste wheel right beside your active text cursor* | *Float any clip as an always-on-top card with Ghost Mode & `⌥` peek* | *Drag & shake to morph formats, extract links, run OCR, or pin* |
+
+</div>
+
+---
+
+## Core Features
+
+### Multi-Surface Native Workspace
+- **Main Stage:** Switch effortlessly between **Horizontal Cards**, **Compact List**, and **Split List + Live Preview** views with bilingual **RTL/LTR fuzzy search**, Pinboards, Smart Pinboards, Time Machine scrubber, and Multi-Select Smart Merge.
+- **4-State Adaptive Visual System:** Seamlessly toggle between **Liquid Glass** and **Solid** surfaces paired with global **System / Light / Dark** appearance across every window, popover, HUD, and Full-Screen-safe native context menu.
+- **Full-Screen Space Native:** Main Stage, Menu Bar popover, Revolver, Air Clips, and dropdown/context menus float directly over macOS Native Full-Screen and Split View apps without jarring Space transitions.
+
+### Precision Speed Tools
+- **Revolver (`⌃⌥V`):** Summon a 120Hz quick-picker anchored directly to your active text caret (with automatic screen-center fallback when no text field is focused) plus an optional subtle Inline Text-Box Hook.
+- **Pin to Air:** Detach any text, code snippet, image, or color swatch into a translucent always-on-top floating reference card with Ghost Mode and `⌥` hover peek.
+- **Shake Wheel & Radial Morph:** Drag a clip and shake to trigger 51 native, offline transformations — format conversion, JSON/SQL pretty-printing, URL tracking-parameter stripping, PII redaction, compression, Quick Look, and more.
+- **Paste Sequence & Form-Fill:** Queue multiple clips and paste them sequentially into forms or spreadsheets, with reusable Form-Fill presets accessible right from the Menu Bar.
+- **Burn Copy & Finder Cut (`⌘X → ⌘V`):** One-time self-destructing clipboard copy and native macOS Finder file Cut & Move with clean Liquid Glass HUD feedback.
+
+### On-Device Intelligence
+- **Apple Silicon Vision OCR:** Extract text from screenshots and images 100% locally with zero cloud calls.
+- **Content Lens:** Live syntax highlighting (`HighlightSwift`), native Markdown preview (`MarkdownUI`), **Color DNA** analysis (Hex / RGB / OKLCH + WCAG contrast), timestamp decoding, and academic citation detection.
+
+---
+
+## Verified Performance
+
+Every release is gated by `PasteArcReliabilityVerifier` — a 22-suite automated reliability, chaos, and 10,000-clip stress benchmark suite:
+
+| Metric | Verified Result |
+| :--- | :--- |
+| **Peak RAM under Stress (10,000 clips + 16 MB binary blobs)** | **`97.9 MB`** |
+| **SQLite FTS5 Multilingual Search (Median Latency)** | **`2.97 ms`** |
+| **120Hz Radial Hit-Testing Budget** | **`0.03 µs / frame`** |
+| **Automated Reliability & Chaos Assertions** | **`946 / 946 PASS`** |
+| **Compiler Warnings (Swift 6 Strict Concurrency)** | **`0`** |
+
+---
+
+## Privacy by Architecture
+
+PasteArc is built so you never have to "trust" a privacy promise — you can verify it directly in the Swift 6 source code:
+
+- **Zero Telemetry & Zero Accounts:** No analytics SDKs, no crash uploaders, no background network polling.
+- **RAM-Only Ephemeral Secret Vault (`PrivacyShield`):** Automatically detects passwords, API keys, JWTs, OTPs, payment cards, and password-manager concealed types (`org.nspasteboard.ConcealedType`). Secrets live strictly in volatile RAM with automatic expiry (default 45s), instant purge on sleep/lock, and are never written to SQLite, Spotlight, or Paste Sequence.
+- **Touch ID Lock & Presentation Mode:** Protect sensitive vaults with biometric authentication and hide clipboard previews during screen sharing with one click.
+- **On-Demand Updates Only:** The only network call PasteArc can ever initiate is an explicit, user-triggered check against GitHub Releases when you click **Check for Updates…**.
+
+See [Docs/PRIVACY_POLICY.md](Docs/PRIVACY_POLICY.md) and [SECURITY.md](SECURITY.md) for full details.
+
+---
 
 ## Installation
 
 ### Option 1: Homebrew (Recommended)
 
-Installs the latest release, verifies its SHA-256 checksum, and removes the macOS quarantine attribute automatically:
+Installs the latest signed release, verifies its SHA-256 checksum, and removes the macOS quarantine attribute automatically:
 
 ```bash
 brew install --cask arcsuite/tap/pastearc
@@ -40,19 +110,21 @@ brew upgrade --cask arcsuite/tap/pastearc
 
 ### Option 2: Direct DMG Download
 
-1. Download `PasteArc-v<version>-arm64.dmg` and `SHA256SUMS.txt` from the **Releases** page of `arcsuite/pastearc`.
-2. Drag **PasteArc.app** into `/Applications`.
-3. Because PasteArc is free open-source software without a paid Apple Developer ID certificate, run this once in Terminal to allow macOS Gatekeeper to open it:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/PasteArc.app
-```
-
-*(Or open System Settings → Privacy & Security → **Open Anyway**.)*
+1. Download `PasteArc-v<version>-arm64.dmg` and `SHA256SUMS.txt` from the **Releases** tab of `arcsuite/pastearc`.
+2. Verify the checksum (optional, recommended):
+   ```bash
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+3. Drag **PasteArc.app** into `/Applications`.
+4. Because PasteArc is free open-source software distributed without a paid Apple Developer ID certificate, clear the quarantine flag once in Terminal:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/PasteArc.app
+   ```
+   *(Or open **System Settings → Privacy & Security → Open Anyway**.)*
 
 ### Option 3: Build from Source
 
-Requires macOS 14+ (Apple Silicon) and Xcode 16+ / Swift 6:
+Requires **macOS 14.0+ (Apple Silicon)** and **Xcode 16+ / Swift 6**:
 
 ```bash
 git clone git@github.com:arcsuite/pastearc.git
@@ -60,24 +132,51 @@ cd pastearc
 bash Scripts/bundle_app.sh
 ```
 
-Run the full 22-suite reliability & 10,000-clip stress verifier:
+Run the full quality gate & 22-suite reliability verifier:
 
 ```bash
-swift build --disable-sandbox --build-path /tmp/pastearc-release-build -c release --product PasteArcReliabilityVerifier
-/tmp/pastearc-release-build/release/PasteArcReliabilityVerifier --stress
+bash Scripts/verify_all.sh
 ```
+
+---
+
+## Keyboard Shortcuts
+
+| Action | Default Shortcut |
+| :--- | :--- |
+| **Toggle Main Stage** | Configurable in **Settings → Shortcuts** |
+| **Revolver Quick-Picker** | `⌃⌥V` |
+| **Paste Selected Clip** | `Return` |
+| **Browse Horizontal Cards** | `←` / `→` or Horizontal Trackpad Swipe |
+| **Instant Filter / Search** | Start typing anywhere in Main Stage |
+| **Dismiss Active Surface** | `Esc` |
+| **Finder File Cut & Move** | `⌘X` → `⌘V` *(when enabled)* |
+| **Peek Ghost Air Clip** | Hold `⌥` over floating card |
+
+---
 
 ## Updating
 
 - Open **Settings → General → Software Updates** (or the `•••` menu → **Check for Updates…**) to check GitHub Releases on demand.
 - Or run `brew upgrade --cask arcsuite/tap/pastearc`.
 
-## More Native Mac Apps from ArcSuite
+---
 
-PasteArc is part of **ArcSuite** — a family of fast, offline-first, native macOS utilities crafted for Apple Silicon. Explore the full suite on the `arcsuite` GitHub organization.
+## Documentation
 
-## License
+- [User Guide](Docs/USER_GUIDE.md) — Permissions, workflows, and troubleshooting
+- [Technical Architecture](Docs/ARCHITECTURE.md) — 11-module Swift 6 acyclic DAG & anti-regression guardrails
+- [Privacy Policy](Docs/PRIVACY_POLICY.md) — Local-first data & RAM-only secret vault guarantees
+- [Security Policy](SECURITY.md) — Verification, ad-hoc signing, and vulnerability reporting
+- [Contributing Guide](CONTRIBUTING.md) — Local dev workflow and PR quality gate
+- [Release Runbook](Docs/RELEASE_RUNBOOK.md) — Building and publishing GitHub Releases & Homebrew Casks
+- [Changelog](CHANGELOG.md) — Release history
 
-PasteArc is free and open-source software licensed under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE](LICENSE) for full terms.
+---
 
-Contact: `hello.arcsuite@gmail.com`
+## Part of ArcSuite
+
+**PasteArc** is crafted by **ArcSuite** (`arcsuite`) — a family of fast, offline-first, native macOS utilities built for Apple Silicon.
+
+- **License:** [GNU General Public License v3.0 (GPLv3)](LICENSE)
+- **Contact:** `hello.arcsuite@gmail.com`

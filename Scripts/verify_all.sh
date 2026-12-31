@@ -71,11 +71,14 @@ for target in declared_targets - {"ReliabilityVerifier"}:
 
 # Verify required release & legal documentation exists
 required_docs = [
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
     "CHANGELOG.md",
     "Docs/USER_GUIDE.md",
     "Docs/RELEASE_RUNBOOK.md",
     "Docs/PRIVACY_POLICY.md",
-    "Docs/EULA.md",
     "Docs/THIRD_PARTY_NOTICES.md",
 ]
 for doc in required_docs:

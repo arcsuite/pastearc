@@ -1,43 +1,34 @@
-# PasteArc Release Runbook (Direct Distribution)
+# PasteArc Release Runbook (Open-Source GitHub Releases)
 
-This runbook defines the repeatable, Apple-grade release procedure for shipping a public `arm64` Direct Distribution build of **PasteArc** (`macOS 14.0+`).
+This runbook defines the repeatable release procedure for shipping an open-source `arm64` build of **PasteArc** (`macOS 14.0+`) under **ArcSuite** (`arcsuite/pastearc`).
 
 ## 1. Pre-Flight Checklist
 - [ ] Confirm version (`CFBundleShortVersionString`) and build number (`CFBundleVersion`) in `Config/Info.plist`.
-- [ ] Update `CHANGELOG.md` with release date and verified highlights.
-- [ ] Verify clean working tree and zero untracked temporary artifacts.
-- [ ] Confirm Apple Developer ID certificate is installed in the login Keychain:
+- [ ] Confirm `PasteArcGitHubRepo` is set to `arcsuite/pastearc` in `Config/Info.plist`.
+- [ ] Update `CHANGELOG.md` with the release version, date, and verified highlights.
+- [ ] Run the full automated quality gate:
   ```bash
-  security find-identity -v -p codesigning
+  bash Scripts/verify_all.sh
   ```
-- [ ] Confirm Notary credentials profile is stored once:
-  ```bash
-  xcrun notarytool store-credentials "PasteArcNotary" \
-    --apple-id "<APPLE_ID>" \
-    --team-id "<TEAM_ID>" \
-    --password "<APP_SPECIFIC_PASSWORD>"
-  ```
+- [ ] Confirm clean `git status` with zero untracked temporary artifacts.
 
-## 2. Automated Quality Gate & Packaging
-Run the full release pipeline from the repository root:
-
+## 2. Build & Package GitHub Release Assets
+Run the open-source release script:
 ```bash
-NOTARY_PROFILE="PasteArcNotary" bash Scripts/release_notarize.sh
+bash Scripts/release_github.sh
 ```
+This builds the release `PasteArc.app` bundle, packages `dist/PasteArc-v<version>-arm64.dmg`, and writes `dist/SHA256SUMS.txt`.
 
-The pipeline automatically executes:
-1. **Quality Gate (`Scripts/verify_all.sh`)**: Layer boundary linter, code hygiene checks (`try!`, production `print(`, `TODO/FIXME`), Swift 6 release build, 12-suite Reliability/Chaos/Stress Verifier (303 assertions), and XCTest (when full Xcode is active).
-2. **Bundle & Signing (`Scripts/bundle_app.sh`)**: Compiles `arm64` release binary, renders `AppIcon.icns` / `Assets.car`, signs with Hardened Runtime (`--options runtime`) and `Config/PasteArc-Direct.entitlements`.
-3. **Debug Symbols (`dSYM`)**: Generates and archives `PasteArc-<ver>-build<num>-arm64.dSYM.zip` + `.sha256` for crash log symbolication (keep private; do not distribute to end users).
-4. **Distribution Archives**: Produces both `.zip` and `.dmg` installers with SHA-256 checksums in `dist/`.
-5. **Notarization & Gatekeeper Verification**: Submits to Apple Notary Service, staples tickets to both `.app` and `.dmg`, and verifies via `spctl --assess --type execute --verbose`.
+## 3. Publish on GitHub (`arcsuite/pastearc`)
+1. Tag and push the release commit:
+   ```bash
+   git tag -a v<version> -m "PasteArc v<version>"
+   git push origin main --tags
+   ```
+2. Create a GitHub Release for `v<version>` on `arcsuite/pastearc` and attach:
+   - `PasteArc-v<version>-arm64.dmg`
+   - `SHA256SUMS.txt`
+3. Copy the SHA-256 hash into `arcsuite/homebrew-tap` (`Casks/pastearc.rb`) so `brew upgrade --cask arcsuite/tap/pastearc` picks up the new release immediately.
 
-## 3. Post-Release Verification (Clean Mac Smoke Test)
-- [ ] Download the published `.dmg` on a clean macOS 14/15 machine (quarantine flag intact).
-- [ ] Drag `PasteArc.app` to `/Applications` and launch—confirm zero Gatekeeper warnings.
-- [ ] Verify first-run Accessibility prompt, main strip search, Revolver caret + screen-center fallback, Shake Wheel, and Paste Sequence.
-- [ ] Archive the `.dSYM.zip` alongside the Git tag (`git tag -a v1.0.0 -m "PasteArc 1.0.0"`).
-
-## 4. Incident & Rollback Protocol
-- If a critical regression is reported post-release, immediately delist the faulty DMG/appcast entry and publish a hotfix incrementing `CFBundleVersion` and `PATCH` version.
-- Request an offline zero-PII diagnostic bundle from affected users and symbolicate any `.ips` crash reports against the archived `.dSYM.zip`.
+## 4. Optional Developer ID Notarization
+If an Apple Developer ID certificate and `PasteArcNotary` Keychain profile are configured, use `Scripts/release_notarize.sh` to sign with Hardened Runtime and staple an Apple notarization ticket before uploading the DMG.

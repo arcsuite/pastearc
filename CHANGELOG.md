@@ -1,24 +1,25 @@
 # Changelog
 
-All notable changes to **PasteArc** are documented in this file.
-The format follows [Keep a Changelog](keepachangelog.com) and Semantic Versioning (`MAJOR.MINOR.PATCH`).
+All notable changes to **PasteArc** are documented in this file.  
+The format follows Keep a Changelog and Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
-## [1.0.0] - Unreleased (Release Candidate)
+## [1.0.0] - Open-Source Release (ArcSuite / GNU GPLv3)
+
+### Open-Source & Distribution
+- **GNU GPLv3 Open-Source Release:** Published under the **ArcSuite** organization (`arcsuite/pastearc`) as 100% free, open-source software with zero accounts, zero paywalls, and zero telemetry.
+- **On-Demand GitHub Releases Updater:** User-initiated SemVer update checker against GitHub Releases with one-click Homebrew upgrade command copy (`brew upgrade --cask arcsuite/tap/pastearc`).
+- **Automated Open-Source Release Pipeline (`Scripts/release_github.sh`):** Packages arm64 DMG, generates `SHA256SUMS.txt`, and prepares clean GitHub Release assets.
 
 ### Architecture & Core Engine
-- **11-Module Swift 6.0 Architecture**: Strict layer boundaries across `CoreModels`, `PrivacyShield`, `StorageEngine`, `ClipboardEngine`, `ContentIntelligence`, `PasteDispatch`, `AppCore`, `DesignSystem`, `PlatformServices`, `PasteArcApp`, and `ReliabilityVerifier` with zero external dependencies.
-- **SRP Orchestrators**: Dedicated `RadialMorphOrchestrator` (core, file transforms, image transforms) and `PasteSequenceOrchestrator` decoupled from `AppCoordinator`.
-- **SQLite + WAL + FTS5 Storage Engine**: Self-healing corruption recovery with quarantine backup, sub-6ms FTS5 multilingual search across 10,000+ clips, and ~68 MB peak RSS under full stress load.
-- **Zero-Telemetry Privacy Shield**: 100% offline execution, sensitive secret detection across world scripts, Keychain-backed encrypted backup storage, Biometric authentication, and zero-PII `DiagnosticsExporter`.
+- **11-Module Swift 6.0 Architecture:** Strict acyclic dependency boundaries across `CoreModels`, `PrivacyShield`, `StorageEngine`, `ClipboardEngine`, `ContentIntelligence`, `PasteDispatch`, `AppCore`, `DesignSystem`, `PlatformServices`, `PasteArcApp`, and `ReliabilityVerifier`.
+- **SQLite + WAL + FTS5 Storage Engine:** Self-healing corruption recovery with quarantine backup, `2.97 ms` median multilingual FTS5 search across 10,000+ clips, and `97.9 MB` peak RAM under full 10,000-clip + 16 MB blob stress load.
+- **Zero-Telemetry Privacy Shield:** 100% offline execution, RAM-only auto-expiring secret vault for passwords/API keys/OTPs, Touch ID lock, Presentation Mode, Keychain-backed encrypted backups, and zero-PII `DiagnosticsExporter`.
 
-### User Experience & Interaction
-- **120Hz Revolver Quick-Picker**: Caret-anchored popover with automatic screen-center fallback when no text input is active, 4-phase reliability state machine, and deterministic keyboard/scroll routing.
-- **Shake Wheel & Radial Morph**: Dual-axis 120Hz radial gesture wheel with contextual L1/L2 action taxonomy and 51 native text, image, and file transforms.
-- **Horizontal Cards View**: Native trackpad horizontal-only scroll policy (ignoring vertical trackpad gestures and Up/Down arrows while preserving mouse wheel ergonomics).
-- **FocusPasteCore 5-Tier Dispatch**: Reliable paste routing across native AppKit, SwiftUI, Electron, terminal, and browser apps.
-- **Paste Sequence**: Ordered multi-clip sequential pasting without intrusive inline Revolver overlays.
+### User Experience & Visual System
+- **4-State Adaptive Visual System:** Seamless switching between **Liquid Glass** and **Solid** surfaces plus global **System / Light / Dark** appearance (`NSApp.appearance`).
+- **Full-Screen Space Native:** Main Stage, Menu Bar popover, Revolver, Air Clips, and Full-Screen-safe `NativeMenuButton` context/dropdown menus float cleanly above Native Full-Screen and Split View apps.
+- **120Hz Revolver Quick-Picker (`⌃⌥V`):** Caret-anchored popover with automatic screen-center fallback when no text field is active.
+- **Pin to Air, Shake Wheel, Paste Sequence, Burn Copy & Finder Cut (`⌘X → ⌘V`):** Complete suite of native productivity workflows including 51 offline text, image, and file transforms plus Apple Silicon Vision OCR.
 
-### Quality Assurance & Release Engineering
-- **Automated Quality Gate (`Scripts/verify_all.sh`)**: Enforces module import boundaries, zero-warning Swift 6 release builds, 12 Reliability/Chaos/Stress Verifier suites (303 assertions), and XCTest execution.
-- **10,000-Clip Stress Benchmark (Suite 11)**: Verifies FTS5 latency, `ClipProjectionCache` typing responsiveness, 1,000 concurrent queue operations, 10,000 120Hz frames, 500 Revolver race guards, and 200 XPC barriers.
-- **Direct Distribution Release Pipeline (`Scripts/release_notarize.sh`)**: Automated Hardened Runtime signing, dSYM symbol archival, ZIP + DMG packaging, SHA-256 checksums, and Apple Notary Service submission/stapling.
+### Quality Assurance
+- **Automated Quality Gate (`Scripts/verify_all.sh`):** Enforces module import boundaries, zero-warning Swift 6 release builds, coupling ceilings, and **22 `PasteArcReliabilityVerifier` suites (`946/946` assertions PASS)**.
