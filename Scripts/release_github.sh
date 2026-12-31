@@ -6,13 +6,6 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="${ROOT_DIR}/dist"
-if [[ -d "$(dirname "${ROOT_DIR}")/PasteArc.app" ]]; then
-  APP_BUNDLE="$(dirname "${ROOT_DIR}")/PasteArc.app"
-elif [[ -d "${ROOT_DIR}/PasteArc.app" ]]; then
-  APP_BUNDLE="${ROOT_DIR}/PasteArc.app"
-else
-  APP_BUNDLE="/Applications/PasteArc.app"
-fi
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${ROOT_DIR}/Config/Info.plist")"
 DMG_NAME="PasteArc-v${VERSION}-arm64.dmg"
@@ -21,6 +14,14 @@ SHA_FILE="${DIST_DIR}/SHA256SUMS.txt"
 
 echo "==> Building PasteArc v${VERSION} (arm64 release)..."
 bash "${ROOT_DIR}/Scripts/bundle_app.sh"
+
+if [[ -d "$(dirname "${ROOT_DIR}")/PasteArc.app" ]]; then
+  APP_BUNDLE="$(dirname "${ROOT_DIR}")/PasteArc.app"
+elif [[ -d "${ROOT_DIR}/PasteArc.app" ]]; then
+  APP_BUNDLE="${ROOT_DIR}/PasteArc.app"
+else
+  APP_BUNDLE="/Applications/PasteArc.app"
+fi
 
 mkdir -p "${DIST_DIR}"
 rm -f "${DMG_PATH}" "${SHA_FILE}"
