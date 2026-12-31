@@ -11,7 +11,7 @@ on:
 
 jobs:
   verify:
-    name: Architecture, Hygiene, Release Build & Stress Suite
+    name: Architecture, Hygiene, Release Build & 22-Suite Verifier
     runs-on: macos-15
     steps:
       - name: Checkout repository
@@ -22,20 +22,19 @@ jobs:
           xcode-select -p
           swift --version
 
-      - name: Run Full Quality Gate (Boundaries + Hygiene + Release Build + 12-Suite Verifier + XCTest)
+      - name: Run Full Quality Gate (Boundaries + Hygiene + Release Build + 22-Suite Verifier)
         run: bash Scripts/verify_all.sh
 
-      - name: Package Release Artifacts (Tag or Manual Dispatch)
+      - name: Package Open-Source Release Artifacts (Tag or Manual Dispatch)
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-        run: bash Scripts/release_notarize.sh
+        run: bash Scripts/release_github.sh
 
-      - name: Upload Release Artifacts & dSYM
+      - name: Upload Release DMG & SHA-256 Checksums
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: pastearc-release-arm64
           path: |
-            dist/*.zip
             dist/*.dmg
-            dist/*.sha256
+            dist/SHA256SUMS.txt
           retention-days: 30

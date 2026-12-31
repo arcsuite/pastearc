@@ -2,12 +2,13 @@
 
 ## Local-First & Zero-Telemetry Architecture
 
-PasteArc is designed from the ground up as a **100% offline, local-first macOS clipboard manager**:
+PasteArc is designed from the ground up as a **local-first, zero-telemetry macOS clipboard studio**:
 
-- **Zero Telemetry & Zero Analytics:** PasteArc contains no analytics SDKs, no crash uploaders, no accounts, and no background network polling.
-- **On-Demand Update Check Only:** The only network request PasteArc can make is an explicit, user-initiated check against GitHub Releases when you click **Check for Updates…** in Settings or the Workspace menu.
-- **RAM-Only Secret Vault:** Detected passwords, API keys, OTP codes, and concealed clipboard items from password managers are held strictly in volatile memory (RAM) with automatic expiry and are never written to SQLite or disk.
-- **On-Device Vision OCR:** Image text extraction runs exclusively on Apple Silicon via Apple's local Vision framework.
+- **Zero Telemetry & Zero Analytics:** PasteArc contains no analytics SDKs, no crash uploaders, no accounts, and no clipboard cloud sync.
+- **Minimal Network Transparency (GitHub Releases Only):** The only outbound connection PasteArc ever makes is an optional daily (24-hour) `ETag`-cached check against the GitHub Releases API (`api.github.com`) for new open-source versions, plus downloading the release DMG and `SHA256SUMS.txt` only when you explicitly choose to install an update. Zero personal data, clipboard contents, or device identifiers are transmitted, and automatic update checks can be disabled anytime in **Settings → General → Software Updates**.
+- **10-Second Code Verification:** Run `rg "URLSession" Sources/` to confirm that every network call in the codebase lives inside `SparkleUpdaterController.swift`.
+- **RAM-Only Secret Vault:** Detected passwords, API keys, OTP codes, payment cards, and concealed clipboard items from password managers are held strictly in volatile memory (RAM) with configurable auto-expiry (default 45s), instant purge on Mac sleep/lock or quit, and are never written to SQLite, Spotlight, Pinboards, Air Clips, or Paste Sequence.
+- **On-Device Intelligence:** Vision OCR, Color DNA, multilingual search, and offline macOS translation run locally on Apple Silicon.
 
 ## Code Signing & Verification (Ad-Hoc Releases)
 
