@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 import Observation
 import AppCore
@@ -6,12 +7,13 @@ import AppCore
 import Sparkle
 #endif
 
-/// Snapshot of the latest GitHub Release returned by the lightweight on-demand updater.
+/// Snapshot of the latest GitHub Release returned by the lightweight updater.
 public struct GitHubReleaseInfo: Sendable, Equatable {
     public let version: String
     public let tagName: String
     public let releasePageURL: URL
     public let dmgDownloadURL: URL?
+    public let checksumsURL: URL?
     public let releaseNotes: String
 
     public var primaryDownloadURL: URL {
@@ -19,30 +21,89 @@ public struct GitHubReleaseInfo: Sendable, Equatable {
     }
 }
 
+/// Live state for in-app DMG download & SHA-256 verification.
+public enum UpdateDownloadState: Sendable, Equatable {
+    case idle
+    case downloading(progress: Double)
+    case verifying
+    case ready(fileURL: URL, sha256Verified: Bool)
+    case failed(String)
+}
+
 /// Unified software update controller for PasteArc:
 /// 1. When both an HTTPS `SUFeedURL` and a valid 32-byte Base64 EdDSA `SUPublicEDKey` are configured
 ///    in `Info.plist`, delegates to Sparkle 2 (`SPUStandardUpdaterController`).
-/// 2. Otherwise (standard open-source GitHub Releases & Homebrew distribution), performs an explicit,
-///    zero-telemetry on-demand check against GitHub Releases API only when the user clicks
-///    "Check for Updates…" — keeping 0% idle CPU and zero background network calls.
+/// 2. Otherwise (standard open-source GitHub Releases & Homebrew distribution), supports:
+///    - Quiet, opt-out 24-hour background checks using HTTP `ETag` (`304 Not Modified`, zero telemetry)
+///    - Non-intrusive Liquid Glass update banners in Menu Bar & Main Stage (never interrupting modals)
+///    - Native "What's New & Update" sheet with Markdown release notes, smart Homebrew detection,
+///      and in-app DMG download with automatic SHA-256 verification against `SHA256SUMS.txt`.
 @MainActor
 @Observable
 public final class SparkleUpdaterController {
     public static let shared = SparkleUpdaterController()
+
+    private enum DefaultsKey {
+        static let autoCheck = "PasteArcAutoCheckUpdates"
+        static let lastCheckTimestamp = "PasteArcLastUpdateCheckTimestamp"
+        static let lastETag = "PasteArcLastUpdateETag"
+        static let skippedVersion = "PasteArcSkippedReleaseVersion"
+    }
+
+    private static let checkIntervalSeconds: TimeInterval = 24 * 60 * 60
 
     public private(set) var validationStatus: SparkleFeedValidationCore.Status = .unconfigured
     public private(set) var isFeedConfigured: Bool = false
     public private(set) var canCheckForUpdates: Bool = false
     public private(set) var isCheckingGitHub: Bool = false
     public private(set) var latestGitHubRelease: GitHubReleaseInfo?
+    public private(set) var availableUpdate: GitHubReleaseInfo?
+    public private(set) var isBannerDismissedForSession: Bool = false
+    public private(set) var downloadState: UpdateDownloadState = .idle
     public private(set) var lastStatusMessage: String?
 
-    public var automaticallyChecksForUpdates: Bool = true {
+    private var scheduledCheckTask: Task<Void, Never>?
+    private var activeDownloadTask: Task<Void, Never>?
+
+    public var automaticallyChecksForUpdates: Bool {
         didSet {
+            UserDefaults.standard.set(automaticallyChecksForUpdates, forKey: DefaultsKey.autoCheck)
             #if DIRECT_DISTRIBUTION && canImport(Sparkle)
             updaterController?.updater.automaticallyChecksForUpdates = automaticallyChecksForUpdates
             #endif
+            if automaticallyChecksForUpdates {
+                scheduleAutomaticCheckIfNeeded()
+            } else {
+                scheduledCheckTask?.cancel()
+                scheduledCheckTask = nil
+            }
         }
+    }
+
+    public var skippedReleaseVersion: String? {
+        get { UserDefaults.standard.string(forKey: DefaultsKey.skippedVersion) }
+        set {
+            if let newValue, !newValue.isEmpty {
+                UserDefaults.standard.set(newValue, forKey: DefaultsKey.skippedVersion)
+            } else {
+                UserDefaults.standard.removeObject(forKey: DefaultsKey.skippedVersion)
+            }
+        }
+    }
+
+    /// True when a newer release is available, not skipped, and not dismissed for this session.
+    public var hasBannerUpdate: Bool {
+        guard let update = availableUpdate else { return false }
+        if isBannerDismissedForSession { return false }
+        if let skipped = skippedReleaseVersion, skipped == update.version { return false }
+        return Self.isVersion(update.version, newerThan: currentShortVersion)
+    }
+
+    /// Detects whether PasteArc was installed via Homebrew Cask (Apple Silicon or Intel prefix).
+    public var isInstalledViaHomebrew: Bool {
+        let fm = FileManager.default
+        return fm.fileExists(atPath: "/opt/homebrew/Caskroom/pastearc")
+            || fm.fileExists(atPath: "/usr/local/Caskroom/pastearc")
     }
 
     #if DIRECT_DISTRIBUTION && canImport(Sparkle)
@@ -100,15 +161,25 @@ public final class SparkleUpdaterController {
         case .valid:
             return "Automatic updates are active."
         case .unconfigured:
-            return "Checks GitHub Releases on demand (no background telemetry). You're running v\(currentVersionString)."
+            if automaticallyChecksForUpdates {
+                return "Quietly checks GitHub Releases once per day (ETag cached, zero telemetry). Running v\(currentVersionString)."
+            }
+            return "Checks GitHub Releases only when you click Check for Updates. Running v\(currentVersionString)."
         case .insecureFeedScheme:
             return "Update check paused: the update feed must use a secure HTTPS connection."
         case .invalidFeedURL, .missingOrInvalidPublicEDKey:
-            return "Using GitHub Releases for manual update checks. You're running v\(currentVersionString)."
+            return "Using GitHub Releases for updates. Running v\(currentVersionString)."
         }
     }
 
     private init() {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: DefaultsKey.autoCheck) == nil {
+            self.automaticallyChecksForUpdates = true
+        } else {
+            self.automaticallyChecksForUpdates = defaults.bool(forKey: DefaultsKey.autoCheck)
+        }
+
         #if DIRECT_DISTRIBUTION && canImport(Sparkle)
         let rawFeed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String
         let rawKey = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String
@@ -134,9 +205,25 @@ public final class SparkleUpdaterController {
         #endif
     }
 
-    /// Triggers an interactive update check:
-    /// - Uses Sparkle 2 if a signed HTTPS appcast feed is configured.
-    /// - Otherwise checks GitHub Releases (`releases/latest`) on demand and reports the result cleanly.
+    /// Schedules a single quiet background check after startup if 24 hours have passed since the last check.
+    /// Zero polling timers, zero CPU while idle, strictly respects `automaticallyChecksForUpdates`.
+    public func scheduleAutomaticCheckIfNeeded() {
+        #if DIRECT_DISTRIBUTION
+        guard !isFeedConfigured, automaticallyChecksForUpdates else { return }
+        scheduledCheckTask?.cancel()
+        scheduledCheckTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, let self, self.automaticallyChecksForUpdates else { return }
+            let lastTimestamp = UserDefaults.standard.double(forKey: DefaultsKey.lastCheckTimestamp)
+            let elapsed = Date().timeIntervalSince1970 - lastTimestamp
+            if lastTimestamp == 0 || elapsed >= Self.checkIntervalSeconds {
+                self.checkGitHubReleases(interactive: false, onStatus: nil)
+            }
+        }
+        #endif
+    }
+
+    /// Triggers an interactive update check from Settings or Command Bar.
     public func checkForUpdates(onStatus: ((String) -> Void)? = nil) {
         #if DIRECT_DISTRIBUTION && canImport(Sparkle)
         if isFeedConfigured, let controller = updaterController {
@@ -144,7 +231,7 @@ public final class SparkleUpdaterController {
             return
         }
         #endif
-        checkGitHubReleases(onStatus: onStatus)
+        checkGitHubReleases(interactive: true, onStatus: onStatus)
     }
 
     /// Backwards-compatible overload for callers expecting an `onUnconfigured` callback.
@@ -152,15 +239,48 @@ public final class SparkleUpdaterController {
         checkForUpdates(onStatus: { _ in onUnconfigured?() })
     }
 
-    /// Checks GitHub Releases API (`releases/latest`) explicitly on user request.
-    public func checkGitHubReleases(onStatus: ((String) -> Void)? = nil) {
+    /// Opens the native Liquid Glass "What's New & Update" window for the currently available release.
+    public func presentUpdateWindow() {
+        guard let release = availableUpdate ?? latestGitHubRelease else { return }
+        UpdateWindowController.shared.show(release: release, updater: self)
+    }
+
+    /// Hides the inline update banner until the next app launch.
+    public func dismissBannerForSession() {
+        isBannerDismissedForSession = true
+    }
+
+    /// Persists the skipped version so banners stay hidden until a newer release ships.
+    public func skipVersion(_ version: String) {
+        skippedReleaseVersion = version
+        isBannerDismissedForSession = true
+        UpdateWindowController.shared.close()
+    }
+
+    /// Copies the Homebrew upgrade command via `PasteboardCoordinator.shared` (internal marker safe).
+    public func copyHomebrewUpgradeCommand() {
+        let cmd = homebrewUpgradeCommand
+        PasteboardCoordinator.shared.writeData(
+            Data(cmd.utf8),
+            forType: .string,
+            plainTextFallback: cmd,
+            isSensitive: false
+        )
+        lastStatusMessage = "Copied: \(cmd)"
+    }
+
+    /// Checks GitHub Releases API (`releases/latest`) with optional `ETag` caching for silent checks.
+    public func checkGitHubReleases(interactive: Bool = true, onStatus: ((String) -> Void)? = nil) {
         guard !isCheckingGitHub else { return }
         isCheckingGitHub = true
-        lastStatusMessage = "Checking GitHub Releases…"
+        if interactive {
+            lastStatusMessage = "Checking GitHub Releases…"
+        }
         let repo = githubRepoSlug
         let localVersion = currentShortVersion
         let releasesFallbackURL = githubReleasesURL
         let apiURL = makeGitHubURL(host: "api.github.com", path: "/repos/\(repo)/releases/latest")
+        let cachedETag = interactive ? nil : UserDefaults.standard.string(forKey: DefaultsKey.lastETag)
 
         Task { @MainActor [weak self] in
             defer { self?.isCheckingGitHub = false }
@@ -169,80 +289,192 @@ public final class SparkleUpdaterController {
             var request = URLRequest(url: apiURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             request.setValue("PasteArc/\(localVersion) (macOS)", forHTTPHeaderField: "User-Agent")
+            if let cachedETag, !cachedETag.isEmpty {
+                request.setValue(cachedETag, forHTTPHeaderField: "If-None-Match")
+            }
 
             do {
                 let (data, response) = try await URLSession.shared.data(for: request)
-                let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+                let httpResponse = response as? HTTPURLResponse
+                let statusCode = httpResponse?.statusCode ?? 0
+
+                if statusCode == 304 {
+                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: DefaultsKey.lastCheckTimestamp)
+                    return
+                }
                 if statusCode == 404 {
-                    let msg = "No public GitHub release found yet (running v\(localVersion))."
-                    self.lastStatusMessage = msg
-                    onStatus?(msg)
+                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: DefaultsKey.lastCheckTimestamp)
+                    if interactive {
+                        let msg = "No public GitHub release found yet (running v\(localVersion))."
+                        self.lastStatusMessage = msg
+                        onStatus?(msg)
+                    }
                     return
                 }
                 guard (200...299).contains(statusCode) else {
-                    let msg = "GitHub Releases returned HTTP \(statusCode). Try again later."
-                    self.lastStatusMessage = msg
-                    onStatus?(msg)
+                    if interactive {
+                        let msg = "GitHub Releases returned HTTP \(statusCode). Try again later."
+                        self.lastStatusMessage = msg
+                        onStatus?(msg)
+                    }
                     return
+                }
+
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: DefaultsKey.lastCheckTimestamp)
+                if let etag = httpResponse?.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
+                    UserDefaults.standard.set(etag, forKey: DefaultsKey.lastETag)
                 }
 
                 let decoded = try JSONDecoder().decode(GitHubLatestReleasePayload.self, from: data)
                 let remoteVersion = Self.normalizedVersion(decoded.tagName)
                 let releasePage = URL(string: decoded.htmlUrl) ?? releasesFallbackURL
                 let dmgAsset = decoded.assets.first(where: { $0.name.lowercased().hasSuffix(".dmg") })
-                let dmgURL = dmgAsset.flatMap { URL(string: $0.browserDownloadUrl) }
+                let checksumsAsset = decoded.assets.first(where: {
+                    let lower = $0.name.lowercased()
+                    return lower == "sha256sums.txt" || lower.contains("sha256")
+                })
 
                 let info = GitHubReleaseInfo(
                     version: remoteVersion,
                     tagName: decoded.tagName,
                     releasePageURL: releasePage,
-                    dmgDownloadURL: dmgURL,
+                    dmgDownloadURL: dmgAsset.flatMap { URL(string: $0.browserDownloadUrl) },
+                    checksumsURL: checksumsAsset.flatMap { URL(string: $0.browserDownloadUrl) },
                     releaseNotes: decoded.body?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 )
                 self.latestGitHubRelease = info
 
                 if Self.isVersion(remoteVersion, newerThan: localVersion) {
+                    self.availableUpdate = info
+                    self.isBannerDismissedForSession = false
                     let msg = "PasteArc v\(remoteVersion) is available!"
                     self.lastStatusMessage = msg
                     onStatus?(msg)
-                    self.presentUpdateAvailableAlert(for: info, localVersion: localVersion)
+                    if interactive {
+                        UpdateWindowController.shared.show(release: info, updater: self)
+                    }
                 } else {
-                    let msg = "You're up to date — PasteArc v\(localVersion) is the latest release."
+                    self.availableUpdate = nil
+                    if interactive {
+                        let msg = "You're up to date — PasteArc v\(localVersion) is the latest release."
+                        self.lastStatusMessage = msg
+                        onStatus?(msg)
+                    }
+                }
+            } catch {
+                if interactive {
+                    let msg = "Couldn't reach GitHub Releases. Check your connection and try again."
                     self.lastStatusMessage = msg
                     onStatus?(msg)
                 }
-            } catch {
-                let msg = "Couldn't reach GitHub Releases. Check your connection and try again."
-                self.lastStatusMessage = msg
-                onStatus?(msg)
             }
         }
     }
 
-    private func presentUpdateAvailableAlert(for release: GitHubReleaseInfo, localVersion: String) {
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = "PasteArc v\(release.version) is Available"
-        let trimmedNotes = release.releaseNotes.isEmpty
-            ? "You are currently running v\(localVersion)."
-            : String(release.releaseNotes.prefix(500))
-        alert.informativeText = "Installed: v\(localVersion) → Latest: v\(release.version)\n\n\(trimmedNotes)"
-        alert.addButton(withTitle: release.dmgDownloadURL != nil ? "Download DMG" : "Open Release Page")
-        alert.addButton(withTitle: "Copy Homebrew Upgrade")
-        alert.addButton(withTitle: "Later")
-
-        let response = alert.runModal()
-        switch response {
-        case .alertFirstButtonReturn:
-            NSWorkspace.shared.open(release.primaryDownloadURL)
-        case .alertSecondButtonReturn:
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(homebrewUpgradeCommand, forType: .string)
-            lastStatusMessage = "Copied: \(homebrewUpgradeCommand)"
-        default:
-            break
+    /// Downloads the release DMG directly in-app with live progress, verifies its SHA-256 checksum
+    /// against `SHA256SUMS.txt` when attached, and opens the verified DMG cleanly.
+    public func downloadAndVerifyDMG(for release: GitHubReleaseInfo) {
+        guard let dmgURL = release.dmgDownloadURL else {
+            NSWorkspace.shared.open(release.releasePageURL)
+            return
         }
+        activeDownloadTask?.cancel()
+        downloadState = .downloading(progress: 0)
+
+        activeDownloadTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                var request = URLRequest(url: dmgURL, timeoutInterval: 120)
+                request.setValue("PasteArc/\(self.currentShortVersion) (macOS)", forHTTPHeaderField: "User-Agent")
+
+                let (bytes, response) = try await URLSession.shared.bytes(for: request)
+                let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200...299).contains(statusCode) else {
+                    self.downloadState = .failed("Download failed (HTTP \(statusCode)).")
+                    return
+                }
+
+                let expectedLength = max(response.expectedContentLength, 0)
+                var downloaded = Data()
+                if expectedLength > 0, expectedLength < 250_000_000 {
+                    downloaded.reserveCapacity(Int(expectedLength))
+                }
+
+                var chunk = Data()
+                chunk.reserveCapacity(65_536)
+                var lastProgressUpdate = Date.distantPast
+
+                for try await byte in bytes {
+                    try Task.checkCancellation()
+                    chunk.append(byte)
+                    if chunk.count >= 65_536 {
+                        downloaded.append(chunk)
+                        chunk.removeAll(keepingCapacity: true)
+                        let now = Date()
+                        if expectedLength > 0, now.timeIntervalSince(lastProgressUpdate) >= 0.08 {
+                            lastProgressUpdate = now
+                            self.downloadState = .downloading(progress: min(Double(downloaded.count) / Double(expectedLength), 0.99))
+                        }
+                    }
+                }
+                if !chunk.isEmpty {
+                    downloaded.append(chunk)
+                }
+
+                self.downloadState = .verifying
+
+                var sha256Verified = false
+                if let checksumsURL = release.checksumsURL {
+                    let (sumData, sumResponse) = try await URLSession.shared.data(from: checksumsURL)
+                    let sumCode = (sumResponse as? HTTPURLResponse)?.statusCode ?? 0
+                    if (200...299).contains(sumCode), let sumText = String(data: sumData, encoding: .utf8) {
+                        let dmgName = dmgURL.lastPathComponent
+                        if let expectedHash = Self.parseSHA256(from: sumText, matchingFilename: dmgName) {
+                            let actualHash = SHA256.hash(data: downloaded)
+                                .map { String(format: "%02x", $0) }
+                                .joined()
+                            guard actualHash.caseInsensitiveCompare(expectedHash) == .orderedSame else {
+                                self.downloadState = .failed("SHA-256 checksum mismatch. Download discarded for your safety.")
+                                return
+                            }
+                            sha256Verified = true
+                        }
+                    }
+                }
+
+                let downloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                    ?? FileManager.default.temporaryDirectory
+                let destination = downloadsDir.appendingPathComponent(dmgURL.lastPathComponent)
+                try downloaded.write(to: destination, options: .atomic)
+
+                self.downloadState = .ready(fileURL: destination, sha256Verified: sha256Verified)
+                NSWorkspace.shared.open(destination)
+            } catch is CancellationError {
+                self.downloadState = .idle
+            } catch {
+                self.downloadState = .failed("Download failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func cancelDownload() {
+        activeDownloadTask?.cancel()
+        activeDownloadTask = nil
+        downloadState = .idle
+    }
+
+    /// Parses a standard `shasum -a 256` line (`<64-hex>  <filename>`) for a target asset filename.
+    public static func parseSHA256(from checksumsText: String, matchingFilename filename: String) -> String? {
+        for rawLine in checksumsText.split(whereSeparator: \.isNewline) {
+            let parts = rawLine.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            guard parts.count >= 2 else { continue }
+            let hash = String(parts[0]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = String(parts.last ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "* \t"))
+            if hash.count == 64, (name == filename || name.hasSuffix("/\(filename)")) {
+                return hash.lowercased()
+            }
+        }
+        return nil
     }
 
     /// Strips a leading `v` / `V` and any pre-release suffix for numeric SemVer comparison.

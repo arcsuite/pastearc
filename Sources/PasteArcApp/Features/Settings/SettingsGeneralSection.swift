@@ -360,6 +360,13 @@ struct SettingsGeneralSection: View {
                 fontScale: scale
             ) {
                 HStack(spacing: 6) {
+                    if let pending = updater.availableUpdate {
+                        Button("Update to v\(pending.version)…") {
+                            updater.presentUpdateWindow()
+                        }
+                        .nativeProminentCapsuleButton()
+                        .controlSize(.small)
+                    }
                     if updater.isCheckingGitHub {
                         ProgressView()
                             .controlSize(.small)
@@ -377,30 +384,27 @@ struct SettingsGeneralSection: View {
                 .fixedSize()
             }
             SettingsRowDivider()
+            SettingsToggleRow(
+                "Automatically Check for Updates",
+                subtitle: "Quietly checks GitHub Releases once per day (ETag cached, zero telemetry).",
+                isOn: Binding(
+                    get: { updater.automaticallyChecksForUpdates },
+                    set: { updater.automaticallyChecksForUpdates = $0 }
+                ),
+                fontScale: scale
+            )
+            SettingsRowDivider()
             SettingsControlRow(
                 "Homebrew Upgrade",
                 subtitle: updater.homebrewUpgradeCommand,
                 fontScale: scale
             ) {
                 Button("Copy Command") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(updater.homebrewUpgradeCommand, forType: .string)
+                    updater.copyHomebrewUpgradeCommand()
                     state.showStatus("Copied Homebrew upgrade command.")
                 }
                 .nativeGlassCapsuleButton()
                 .controlSize(.small)
-            }
-            if updater.isFeedConfigured {
-                SettingsRowDivider()
-                SettingsToggleRow(
-                    "Automatically Check for Updates",
-                    subtitle: "Quietly check for signed Direct Edition releases in the background.",
-                    isOn: Binding(
-                        get: { updater.automaticallyChecksForUpdates },
-                        set: { updater.automaticallyChecksForUpdates = $0 }
-                    ),
-                    fontScale: scale
-                )
             }
         }
     }

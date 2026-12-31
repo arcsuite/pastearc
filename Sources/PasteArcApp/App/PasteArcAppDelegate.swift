@@ -39,6 +39,7 @@ final class PasteArcAppDelegate: NSObject, NSApplicationDelegate {
         }
         onApplyDockPolicy?()
         PasteArcShortcutsProvider.updateAppShortcutParameters()
+        SparkleUpdaterController.shared.scheduleAutomaticCheckIfNeeded()
         if isLaunchedAsLoginItem() {
             return
         }

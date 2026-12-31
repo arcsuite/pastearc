@@ -131,6 +131,12 @@ struct MenuBarPopoverView: View {
         LiquidStageContainer(cornerRadius: 16, isSolid: isSolid) {
             VStack(spacing: 0) {
                 headerStrip
+                #if DIRECT_DISTRIBUTION
+                if SparkleUpdaterController.shared.hasBannerUpdate,
+                   let update = SparkleUpdaterController.shared.availableUpdate {
+                    updateAvailableStrip(release: update)
+                }
+                #endif
                 if coordinator.needsAccessibilityAttention {
                     accessibilityNoticeStrip
                 }
@@ -216,11 +222,21 @@ struct MenuBarPopoverView: View {
             Button {
                 onOpenSettings(.general)
             } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(ColorTokens.secondaryText)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Circle())
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(ColorTokens.secondaryText)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
+                    #if DIRECT_DISTRIBUTION
+                    if SparkleUpdaterController.shared.hasBannerUpdate {
+                        Circle()
+                            .fill(Color(red: 0.918, green: 0.702, blue: 0.220))
+                            .frame(width: 6, height: 6)
+                            .offset(x: -2, y: 2)
+                    }
+                    #endif
+                }
             }
             .buttonStyle(TactilePressButtonStyle())
             .help("Settings… (⌘,)")
@@ -228,6 +244,42 @@ struct MenuBarPopoverView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
     }
+
+    #if DIRECT_DISTRIBUTION
+    private func updateAvailableStrip(release: GitHubReleaseInfo) -> some View {
+        let gold = Color(red: 0.918, green: 0.702, blue: 0.220)
+        return HStack(spacing: 6) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(gold)
+            Text("PasteArc v\(release.version) is ready")
+                .font(.system(size: 10.5 * scale, weight: .semibold))
+                .foregroundStyle(ColorTokens.primaryText)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Button("What's New") {
+                onDismiss()
+                SparkleUpdaterController.shared.presentUpdateWindow()
+            }
+            .nativeProminentCapsuleButton()
+            .controlSize(.mini)
+            Button {
+                SparkleUpdaterController.shared.dismissBannerForSession()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(ColorTokens.secondaryText)
+                    .frame(width: 18, height: 18)
+            }
+            .buttonStyle(.plain)
+            .help("Dismiss until next launch")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(gold.opacity(colorScheme == .dark ? 0.14 : 0.10))
+        .transition(.opacity.combined(with: .move(edge: .top)))
+    }
+    #endif
 
     private var accessibilityNoticeStrip: some View {
         let isReset = coordinator.isAccessibilityPermissionReset

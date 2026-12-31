@@ -12,6 +12,48 @@ extension PasteArcRootView {
     var stageStatusBanners: some View {
         let isModalOverlayActive = coordinator.showFeatureGuide || coordinator.showNewSnippetSheet
 
+        #if DIRECT_DISTRIBUTION
+        if !isModalOverlayActive,
+           SparkleUpdaterController.shared.hasBannerUpdate,
+           let update = SparkleUpdaterController.shared.availableUpdate {
+            let gold = Color(red: 0.918, green: 0.702, blue: 0.220)
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(gold)
+                Text("PasteArc v\(update.version) is available")
+                    .font(.system(size: 11 * coordinator.userFontScale, weight: .semibold))
+                    .foregroundStyle(ColorTokens.primaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Button("What's New & Update") {
+                    SparkleUpdaterController.shared.presentUpdateWindow()
+                }
+                .nativeProminentCapsuleButton()
+                .controlSize(.mini)
+                .fixedSize()
+                Button {
+                    SparkleUpdaterController.shared.dismissBannerForSession()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(ColorTokens.secondaryText)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityLabel("Dismiss Update Banner")
+                .help("Dismiss until next launch")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6.5)
+            .background(gold.opacity(colorSchemeContrast == .increased ? 0.20 : 0.11))
+            .overlay(alignment: .bottom) { hairlineHorizontal }
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+        #endif
+
         if !isModalOverlayActive && coordinator.needsAccessibilityAttention && !coordinator.dismissAccessibilityBanner {
             let isReset = coordinator.isAccessibilityPermissionReset
             let affected = coordinator.accessibilityAffectedSummary
